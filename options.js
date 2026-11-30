@@ -1,5 +1,8 @@
 'use strict';
 
+// The settings page and toolbar popup. Uses SettingsStore, JudgeShortcut and the shortcut lists from shared.js,
+// and RecordKey from key-recorder.js for what happens while a shortcut waits for a new key.
+
 ( () =>
 {
 	const list = document.getElementById( 'shortcuts' );
@@ -17,16 +20,13 @@
 	 */
 	let settings = null;
 
-	/** @type {string|null} id of the action currently waiting for a key */
-	let recording = null;
+	/** What the key recorder (key-recorder.js) is doing: which row waits for a key, its preview, refusals, the held key */
+	let recorder = RECORDER_START;
 
 	/** @type {Record<string, {key: HTMLButtonElement, clear: HTMLButtonElement, error: HTMLElement, warning: HTMLElement}>} */
 	const rows = {};
 
 	let statusTimer = 0;
-
-	// Recording Space or Enter on a focused button would otherwise "click" it again and restart recording
-	let lastRecordedAt = 0;
 
 	const ShowStatus = ( text ) =>
 	{
@@ -60,15 +60,6 @@
 		}
 	};
 
-	/** @type {Record<string, string>} why the last key pressed for a row was refused, until the row is clicked again */
-	const recordErrors = {};
-
-	// Shown on the next Render, which every caller does right after
-	const ShowError = ( id, text ) =>
-	{
-		recordErrors[ id ] = text;
-	};
-
 	const Render = () =>
 	{
 		if( !settings )
@@ -80,14 +71,15 @@
 		{
 			const { key, clear, error, warning } = rows[ id ];
 			const shortcut = settings.shortcuts[ id ];
-			const isRecording = recording === id;
+			const isRecording = recorder.waiting === id;
 
 			key.classList.toggle( 'recording', isRecording );
 			key.classList.toggle( 'off', !isRecording && !shortcut );
 
 			if( isRecording )
 			{
-				key.textContent = 'Press a key…';
+				// Only modifiers held so far, like "Ctrl + …", or the prompt
+				key.textContent = recorder.preview ? `${ModifierNames( recorder.preview ).join( ' + ' )} + …` : 'Press a key…';
 				key.setAttribute( 'aria-label', `${name}: press the new shortcut, or Escape to cancel` );
 			}
 			else
@@ -103,7 +95,7 @@
 			const others = SHORTCUT_ACTIONS.slice( 0, index ).map( ( other ) => ( { name: other.name, shortcut: settings.shortcuts[ other.id ] } ) );
 			const judged = isRecording ? null : JudgeShortcut( shortcut, { action: name, others } );
 
-			const errorText = recordErrors[ id ] || ( judged?.verdict === 'refused' ? judged.message : '' );
+			const errorText = recorder.refused[ id ] || ( judged?.verdict === 'refused' ? judged.message : '' );
 			error.textContent = errorText;
 			error.hidden = !errorText;
 
@@ -115,10 +107,41 @@
 		steamStorePages.checked = settings.steamStorePages;
 	};
 
-	const StopRecording = () =>
+	/**
+	 * Hands one event to the key recorder, draws what it says, and saves what it asks for.
+	 * Returns whether the event was the recorder's, so options.js can keep it from doing anything else.
+	 * @param {RecorderEvent} event
+	 */
+	const Record = ( event ) =>
 	{
-		recording = null;
-		Render();
+		if( !settings )
+		{
+			return false;
+		}
+
+		const { state, effect, handled } = RecordKey( recorder, event, settings );
+		recorder = state;
+
+		if( effect && 'save' in effect )
+		{
+			Change( ( s ) =>
+			{
+				s.shortcuts[ effect.save ] = effect.shortcut;
+			} );
+		}
+		else if( effect && 'turnOff' in effect )
+		{
+			Change( ( s ) =>
+			{
+				s.shortcuts[ effect.turnOff ] = null;
+			} );
+		}
+		else
+		{
+			Render();
+		}
+
+		return handled;
 	};
 
 	for( const action of SHORTCUT_ACTIONS )
@@ -136,31 +159,13 @@
 		key.setAttribute( 'aria-describedby', description.id );
 		clear.setAttribute( 'aria-label', `Turn off ${action.name} shortcut` );
 
-		key.addEventListener( 'click', ( e ) =>
-		{
-			// detail is 0 for clicks synthesized by the keyboard, real mouse clicks always go through
-			if( e.detail === 0 && Date.now() - lastRecordedAt < 500 )
-			{
-				return;
-			}
-
-			ShowError( action.id, '' );
-			recording = recording === action.id ? null : action.id;
-			Render();
-		} );
-
-		// Clicking or tabbing away cancels recording
-		key.addEventListener( 'blur', () =>
-		{
-			if( recording === action.id )
-			{
-				StopRecording();
-			}
-		} );
+		// detail is 0 for clicks made by the keyboard (Space or Enter on the focused button)
+		key.addEventListener( 'click', ( e ) => Record( { type: 'click', id: action.id, byKeyboard: e.detail === 0 } ) );
+		key.addEventListener( 'blur', () => Record( { type: 'blur', id: action.id } ) );
 
 		clear.addEventListener( 'click', () =>
 		{
-			ShowError( action.id, '' );
+			recorder = { ...recorder, refused: { ...recorder.refused, [ action.id ]: '' } };
 			Change( ( s ) =>
 			{
 				s.shortcuts[ action.id ] = null;
@@ -171,81 +176,17 @@
 		list.append( row );
 	}
 
+	// Captured before anything else on the page, so keys meant for the recorder don't also scroll or press buttons
 	document.addEventListener( 'keydown', ( e ) =>
 	{
-		if( !recording || !settings )
+		if( Record( e ) )
 		{
-			return;
+			e.preventDefault();
+			e.stopPropagation();
 		}
-
-		const id = recording;
-		lastRecordedAt = Date.now();
-
-		e.preventDefault();
-		e.stopPropagation();
-
-		const noModifiers = !e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey;
-
-		if( e.key === 'Escape' && noModifiers )
-		{
-			StopRecording();
-			return;
-		}
-
-		if( ( e.key === 'Backspace' || e.key === 'Delete' ) && noModifiers )
-		{
-			recording = null;
-			Change( ( s ) =>
-			{
-				s.shortcuts[ id ] = null;
-			} );
-			return;
-		}
-
-		const shortcut = ShortcutFromEvent( e );
-
-		if( !shortcut )
-		{
-			// Only modifiers so far, show them while waiting for the actual key
-			rows[ id ].key.textContent = `${ModifierNames( {
-				ctrl: e.ctrlKey,
-				alt: e.altKey,
-				shift: e.shiftKey,
-				meta: e.metaKey,
-			} ).join( ' + ' )} + …`;
-			return;
-		}
-
-		// A new key can't take one another action already has, wherever that action is in the list
-		const action = SHORTCUT_ACTIONS.find( ( other ) => other.id === id );
-		const others = SHORTCUT_ACTIONS
-			.filter( ( other ) => other.id !== id )
-			.map( ( other ) => ( { name: other.name, shortcut: settings.shortcuts[ other.id ] } ) );
-		const judged = JudgeShortcut( shortcut, { action: action.name, others } );
-
-		if( judged.verdict === 'refused' )
-		{
-			ShowError( id, judged.message );
-			StopRecording();
-			return;
-		}
-
-		// Warnings save anyway, Render shows them on the row
-		recording = null;
-		Change( ( s ) =>
-		{
-			s.shortcuts[ id ] = shortcut;
-		} );
 	}, true );
 
-	document.addEventListener( 'keyup', ( e ) =>
-	{
-		// Releasing a modifier without pressing a key: go back to the prompt
-		if( recording && !e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey )
-		{
-			Render();
-		}
-	} );
+	document.addEventListener( 'keyup', ( e ) => Record( e ) );
 
 	// Each checkbox and the option in OPTIONS (shared.js) it switches
 	for( const [ checkbox, option ] of [ [ storeInBackground, 'storeInBackground' ], [ steamStorePages, 'steamStorePages' ] ] )
@@ -347,12 +288,7 @@
 		clearTimeout( resetTimer );
 		DisarmReset();
 
-		for( const { id } of SHORTCUT_ACTIONS )
-		{
-			ShowError( id, '' );
-		}
-
-		recording = null;
+		recorder = RECORDER_START;
 		Change( () => CloneDefaults() );
 	} );
 

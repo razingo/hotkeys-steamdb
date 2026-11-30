@@ -1,6 +1,6 @@
 'use strict';
 
-// Shared by content.js, options.js and tabs.js
+// Shared by content.js, options.js, key-recorder.js and tabs.js
 //
 // Settings are stored under "settings" in storage.sync, or storage.local when the user turns sync off.
 // That choice is stored as "syncSettings" in storage.local.

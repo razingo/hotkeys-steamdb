@@ -2,6 +2,17 @@
 
 What changed in each version. The newest is at the top.
 
+## 1.7.4
+
+### Fixed
+
+- On the settings page, holding Space a little longer than half a second while picking a new key saved Space, then started waiting for a key again. Now a key you're still holding is ignored until you let go, however long that takes.
+
+### For developers
+
+- What happens while a shortcut waits for a new key moved from `options.js` into its own file, `key-recorder.js`, loaded only by the settings page. Its one function, `RecordKey( state, event, settings )`, takes a click, keydown, keyup or blur and returns the new state and at most one effect (save a shortcut, or turn one off). The 500 ms timer is gone.
+- New `tests/key-recorder.spec.js` feeds it lists of events. The settings page tests now also hold Space and Enter the way a real keyboard does.
+
 ## 1.7.3
 
 ### Fixed

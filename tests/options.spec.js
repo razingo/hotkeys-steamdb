@@ -144,6 +144,28 @@ test( 'shows the warning for stored shortcuts too', async( { page } ) =>
 	await expect( page.getByText( 'Space is also the browser\'s shortcut to scroll down.', { exact: false } ) ).toBeVisible();
 } );
 
+// Holding a key the way a real keyboard does: the first press, then repeats (Playwright marks a second
+// keyboard.down of a key that's already down as a repeat), then the release. On a focused button, Space "clicks"
+// it when released and Enter on each press, which used to start recording again once 500 ms had passed.
+for( const [ name, key, shown ] of [ [ 'Space', 'Space', 'Space' ], [ 'Enter', 'Enter', 'Enter' ] ] )
+{
+	test( `holding ${name} records it once, and doesn't start recording again`, async( { page } ) =>
+	{
+		await OpenOptionsPage( page );
+
+		await KeyButton( page, 'Follow' ).click();
+		await page.keyboard.down( key );
+		await page.waitForTimeout( 600 );
+		await page.keyboard.down( key );
+		await page.keyboard.down( key );
+		await page.keyboard.up( key );
+		await page.waitForTimeout( 100 );
+
+		await expect( KeyButton( page, 'Follow' ) ).toHaveText( shown );
+		await expect( page.locator( '.key.recording' ) ).toHaveCount( 0 );
+	} );
+}
+
 // This used to undo the other computer's change: the page skipped changes while recording and then saved its old copy
 test( 'a change from another computer while a key is being recorded isn\'t lost', async( { page } ) =>
 {
