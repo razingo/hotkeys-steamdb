@@ -208,3 +208,67 @@ test( 'by default the rulebook judges for the computer it runs on', async( { pag
 	expect( result.mac ).toBe( true );
 	expect( result.cmdH ).toMatchObject( { verdict: 'refused', reason: 'reserved', message: expect.stringMatching( /^Cmd \+ H is the browser's shortcut to hide the browser/ ) } );
 } );
+
+// Messages name the keys for the OS they were judged for, not the machine running this, so the table above
+// can check wording for every OS too
+test( 'messages name keys the way the judged OS does: Cmd and Option on a Mac, Win and Alt elsewhere', async( { page } ) =>
+{
+	const cmdH = await Judge( page, { code: 'KeyH', mod: true }, PLATFORMS[ 'Chrome on a Mac' ] );
+	const optionLeft = await Judge( page, { code: 'ArrowLeft', alt: true, mod: true }, PLATFORMS[ 'Chrome on a Mac' ] );
+	const winK = await Judge( page, { code: 'KeyK', meta: true }, PLATFORMS[ 'Chrome on Windows' ] );
+
+	expect( cmdH.message ).toMatch( /^Cmd \+ H is the browser's shortcut to hide the browser/ );
+	expect( optionLeft.message ).toMatch( /^Option \+ Cmd \+ ArrowLeft is also the browser's shortcut to switch to the previous tab/ );
+	expect( winK.message ).toMatch( /^Win \+ K uses the Windows key/ );
+} );
+
+// Who wins a shared key, decided only in shared.js. The shortcuts here are the defaults (Q W E R T) with changes.
+const WithKeys = ( changes ) => `( () =>
+{
+	const shortcuts = JSON.parse( JSON.stringify( DEFAULT_SETTINGS.shortcuts ) );
+	Object.assign( shortcuts, ${JSON.stringify( changes )} );
+	return shortcuts;
+} )()`;
+
+test( 'JudgeSettings: with two actions on one key, only the later one is refused, naming the one that wins', async( { page } ) =>
+{
+	// Ignore moved to W, which Wishlist (earlier in the list) already has
+	const verdicts = await page.evaluate( `JudgeSettings( ${WithKeys( { ignore: { code: 'KeyW', label: 'W', ctrl: false, alt: false, shift: false, meta: false } } )}, ${JSON.stringify( PLATFORMS[ 'Chrome on Windows' ] )} )` );
+
+	expect( verdicts.wishlist ).toMatchObject( { verdict: 'ok' } );
+	expect( verdicts.ignore ).toEqual( { verdict: 'refused', reason: 'duplicate', message: 'W is already used by Wishlist. Pick another key.' } );
+	expect( Object.keys( verdicts ) ).toEqual( [ 'store', 'wishlist', 'follow', 'ignore', 'ignoreElsewhere' ] );
+} );
+
+test( 'JudgeSettings: the defaults are fine on every OS and browser', async( { page } ) =>
+{
+	for( const [ name, platform ] of Object.entries( PLATFORMS ) )
+	{
+		const verdicts = await page.evaluate( ( platform ) => JudgeSettings( DEFAULT_SETTINGS.shortcuts, platform ), platform );
+		expect( Object.values( verdicts ).map( ( v ) => v.verdict ), name ).toEqual( [ 'ok', 'ok', 'ok', 'ok', 'ok' ] );
+	}
+} );
+
+test( 'JudgeNewKey: a new key is refused if any other action has it, earlier or later in the list', async( { page } ) =>
+{
+	const Judge = ( id, code ) => page.evaluate( `JudgeNewKey( '${id}', { code: '${code}', label: '${code.slice( 3 )}', ctrl: false, alt: false, shift: false, meta: false }, DEFAULT_SETTINGS.shortcuts )` );
+
+	// Q is Store's (earlier), R is Ignore's (later)
+	expect( await Judge( 'wishlist', 'KeyQ' ) ).toMatchObject( { verdict: 'refused', message: 'Q is already used by Store. Pick another key.' } );
+	expect( await Judge( 'wishlist', 'KeyR' ) ).toMatchObject( { verdict: 'refused', message: 'R is already used by Ignore. Pick another key.' } );
+
+	// Its own current key is fine, and so is a free one
+	expect( await Judge( 'wishlist', 'KeyW' ) ).toMatchObject( { verdict: 'ok' } );
+	expect( await Judge( 'wishlist', 'KeyG' ) ).toMatchObject( { verdict: 'ok' } );
+} );
+
+test( 'ActionForKey: the first action in the list wins a shared key, and a turned-off one matches nothing', async( { page } ) =>
+{
+	const Press = ( shortcuts, code ) => page.evaluate( `ActionForKey( { code: '${code}', ctrlKey: false, altKey: false, shiftKey: false, metaKey: false }, ${shortcuts} )` );
+	const w = { code: 'KeyW', label: 'W', ctrl: false, alt: false, shift: false, meta: false };
+
+	expect( await Press( 'DEFAULT_SETTINGS.shortcuts', 'KeyR' ) ).toBe( 'ignore' );
+	expect( await Press( WithKeys( { ignore: w } ), 'KeyW' ) ).toBe( 'wishlist' );
+	expect( await Press( WithKeys( { wishlist: null } ), 'KeyW' ) ).toBeUndefined();
+	expect( await Press( 'DEFAULT_SETTINGS.shortcuts', 'KeyG' ) ).toBeUndefined();
+} );

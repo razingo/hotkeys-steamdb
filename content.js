@@ -1,6 +1,6 @@
 'use strict';
 
-// Uses SHORTCUT_ACTIONS, SettingsStore, EventMatches and ExtApi from shared.js, and FindHoverTarget from hover-target.js
+// Uses SHORTCUT_ACTIONS, SettingsStore, ActionForKey and ExtApi from shared.js, and FindHoverTarget from hover-target.js
 //
 // Runs on steamdb.info (buttons in the game popup) and on the Steam store: game pages, the front page,
 // store lists, recommendations and sale pages. hover-target.js finds what's under the mouse and how each
@@ -135,7 +135,7 @@
 			return;
 		}
 
-		const action = SHORTCUT_ACTIONS.find( ( { id } ) => EventMatches( e, settings.shortcuts[ id ] ) )?.id;
+		const action = ActionForKey( e, settings.shortcuts );
 
 		if( !action )
 		{
@@ -185,12 +185,12 @@
 				Press( todo.element, todo.flash );
 				break;
 
-			// A game in Steam's older store sections, or one of Steam's newer capsules (sent to its "..." button):
-			// steam-page-click.js does it from the page's own context
+			// A game in Steam's older store sections: steam-page-click.js uses Steam's own functions
 			case 'toggle':
 				SendToPage( `hotkeys-steamdb:toggle-${action}`, todo.element, todo.flash );
 				break;
 
+			// One of Steam's newer capsules, sent to its "..." button: steam-page-click.js picks from its menu
 			case 'capsule':
 				SendToPage( `hotkeys-steamdb:capsule-${action}`, todo.element, todo.flash );
 				break;

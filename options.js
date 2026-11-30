@@ -1,6 +1,6 @@
 'use strict';
 
-// The settings page and toolbar popup. Uses SettingsStore, JudgeShortcut and the shortcut lists from shared.js,
+// The settings page and toolbar popup. Uses SettingsStore, JudgeSettings and the shortcut lists from shared.js,
 // and RecordKey from key-recorder.js for what happens while a shortcut waits for a new key.
 
 ( () =>
@@ -67,7 +67,10 @@
 			return;
 		}
 
-		for( const [ index, { id, name } ] of SHORTCUT_ACTIONS.entries() )
+		// Stored shortcuts can break the rules too: synced from a Mac, or saved by an older version
+		const verdicts = JudgeSettings( settings.shortcuts );
+
+		for( const { id, name } of SHORTCUT_ACTIONS )
 		{
 			const { key, clear, error, warning } = rows[ id ];
 			const shortcut = settings.shortcuts[ id ];
@@ -90,10 +93,7 @@
 
 			clear.disabled = !shortcut || isRecording;
 
-			// Stored shortcuts can break the rules too: synced from a Mac, or saved by an older version.
-			// Earlier actions win a shared key, because content.js uses the first one that matches.
-			const others = SHORTCUT_ACTIONS.slice( 0, index ).map( ( other ) => ( { name: other.name, shortcut: settings.shortcuts[ other.id ] } ) );
-			const judged = isRecording ? null : JudgeShortcut( shortcut, { action: name, others } );
+			const judged = isRecording ? null : verdicts[ id ];
 
 			const errorText = recorder.refused[ id ] || ( judged?.verdict === 'refused' ? judged.message : '' );
 			error.textContent = errorText;
