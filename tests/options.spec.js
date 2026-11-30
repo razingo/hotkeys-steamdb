@@ -7,10 +7,11 @@ const { OpenOptionsPage, Key, SettingsWith } = require( './helpers' );
 const StoredSync = ( page ) => page.evaluate( () => window.__storage.sync.settings );
 const StoredLocal = ( page ) => page.evaluate( () => window.__storage.local );
 
+const Row = ( page, name ) => page.locator( '.row' )
+	.filter( { has: page.locator( '.row-name', { hasText: new RegExp( `^${name}$` ) } ) } );
+
 // The key button's accessible name changes while recording, so find it through its row
-const KeyButton = ( page, name ) => page.locator( '.row' )
-	.filter( { has: page.locator( '.row-name', { hasText: new RegExp( `^${name}$` ) } ) } )
-	.locator( '.key' );
+const KeyButton = ( page, name ) => Row( page, name ).locator( '.key' );
 
 test( 'shows the default shortcuts and options', async( { page } ) =>
 {
@@ -141,6 +142,45 @@ test( 'shows the warning for stored shortcuts too', async( { page } ) =>
 	await OpenOptionsPage( page, { sync: { settings: SettingsWith( { shortcuts: { wishlist: { code: 'Space', label: 'Space', ctrl: false, alt: false, shift: false, meta: false } } } ) } } );
 
 	await expect( page.getByText( 'Space is also the browser\'s shortcut to scroll down.', { exact: false } ) ).toBeVisible();
+} );
+
+// Shortcuts that come in through sync, or from an older version, skip the recorder, so the rows check them too
+
+test( 'a stored shortcut the browser keeps for itself says it won\'t work', async( { page } ) =>
+{
+	// The test browser runs on this computer, so Cmd on a Mac and Ctrl elsewhere
+	const mac = process.platform === 'darwin';
+	await OpenOptionsPage( page, { sync: { settings: SettingsWith( { shortcuts: { follow: Key( 'T', mac ? { meta: true } : { ctrl: true } ) } } ) } } );
+
+	await expect( Row( page, 'Follow' ).locator( '.row-error' ) ).toHaveText( /is the browser's shortcut to open a new tab, and browsers don't let extensions use it/ );
+
+	// Not the "it will do Follow instead" warning, which isn't true for a key the page never gets
+	await expect( page.locator( '.row-warning:visible' ) ).toHaveCount( 0 );
+} );
+
+test( 'a Cmd shortcut synced from a Mac gets a warning on Windows and Linux, and is kept', async( { page } ) =>
+{
+	test.skip( process.platform === 'darwin', 'Cmd shortcuts are fine on a Mac' );
+
+	await OpenOptionsPage( page, { sync: { settings: SettingsWith( { shortcuts: { follow: Key( 'K', { meta: true } ) } } ) } } );
+
+	await expect( Row( page, 'Follow' ).locator( '.row-warning' ) ).toHaveText( /uses the Windows key \(Cmd on a Mac\), which usually doesn't reach the browser here/ );
+	await expect( KeyButton( page, 'Follow' ) ).toHaveText( 'Win + K' );
+	expect( await StoredSync( page ) ).toMatchObject( { shortcuts: { follow: { code: 'KeyK', meta: true } } } );
+} );
+
+test( 'two actions on one key: only the one that loses gets a note, naming the one that wins', async( { page } ) =>
+{
+	await OpenOptionsPage( page, { sync: { settings: SettingsWith( { shortcuts: { ignore: Key( 'W' ) } } ) } } );
+
+	await expect( Row( page, 'Ignore' ).locator( '.row-error' ) ).toHaveText( 'W is already used by Wishlist. Pick another key.' );
+	await expect( Row( page, 'Wishlist' ).locator( '.row-error' ) ).toBeHidden();
+
+	// Fixing it clears the note
+	await KeyButton( page, 'Ignore' ).click();
+	await page.keyboard.press( 'KeyR' );
+
+	await expect( page.locator( '.row-error:visible' ) ).toHaveCount( 0 );
 } );
 
 test( 'Escape cancels, and Backspace or Delete turns a shortcut off', async( { page } ) =>

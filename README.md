@@ -88,6 +88,7 @@ Click the extension's toolbar icon, or open its **Options** from the extensions 
 - **Change a shortcut:** click it and press the new key or combination. <kbd>Esc</kbd> cancels.
 - **Turn a shortcut off:** press <kbd>Backspace</kbd> or <kbd>Delete</kbd> while it's waiting for a key, or click **×**.
 - **Browser shortcuts:** ones the browser or your system keeps for itself, such as <kbd>Ctrl</kbd> + <kbd>T</kbd> or <kbd>Ctrl</kbd> + <kbd>W</kbd> (<kbd>Cmd</kbd> on a Mac), can't be used. Common ones such as <kbd>Ctrl</kbd> + <kbd>F</kbd> or <kbd>Space</kbd> can, but you'll see a warning: on SteamDB popups and the Steam store they do this extension's action instead of the browser's. The list knows the differences between Windows, Linux and Mac, and between Chrome and Firefox.
+- **Notes on shortcuts that won't work here:** shortcuts that came in through sync are checked too. If one can't work on this computer, its row says why and what to do: a key the browser keeps for itself, two actions on the same key (the one higher in the list wins), or a <kbd>Cmd</kbd> shortcut from a Mac, which usually does nothing on Windows or Linux. Nothing is changed for you, so it still works when you're back on the Mac.
 - **Store page:** choose whether it opens in a background tab or switches to it.
 - **Also on the Steam store:** turn the shortcuts on Steam's own pages on or off.
 - **Sync settings between your browsers:** on by default, using your browser's sync when that's turned on. Turn it off to keep this browser's shortcuts to itself; the setting is per browser. When you turn it back on and the synced settings differ from this browser's, it asks which ones to keep.
@@ -125,7 +126,7 @@ The extension (everything that goes into the ZIP):
 | File | Purpose |
 |------|---------|
 | `manifest.json` | Extension manifest (Manifest V3, Chrome and Firefox) |
-| `shared.js` | Shortcut list, default keys, settings storage and key matching. Used by `content.js`, `options.js` and `tabs.js` |
+| `shared.js` | Shortcut list, default keys, the rules for which keys can be used, settings storage and key matching. Used by `content.js`, `options.js` and `tabs.js` |
 | `content.js` | Runs on steamdb.info and the Steam store: finds the buttons and handles the shortcuts |
 | `steam-page-click.js` | Runs in the Steam store page's own context and does the clicking for `content.js` |
 | `background.js` | Opens the store page in a new tab |

@@ -52,13 +52,30 @@ var ExtApi = globalThis.browser ?? globalThis.chrome;
 
 var MODIFIER_KEYS = new Set( [ 'Control', 'Alt', 'AltGraph', 'Shift', 'Meta', 'OS', 'CapsLock', 'Fn' ] );
 
-var IS_MAC = /Mac|iPhone|iPad/.test( navigator.platform || navigator.userAgent );
+/**
+ * The OS and browser the shortcut rules are judged for. Normally the one this runs in,
+ * but tests pass their own so every OS and browser gets checked on any machine.
+ * @typedef {{mac: boolean, windows: boolean, linux: boolean, firefox: boolean}} Platform
+ */
 
-var IS_FIREFOX = /Firefox\//.test( navigator.userAgent );
+/** @returns {Platform} */
+var DetectPlatform = ( nav = navigator ) =>
+{
+	const system = nav.platform || nav.userAgent;
+	const mac = /Mac|iPhone|iPad/.test( system );
+	const windows = /Win/.test( system );
 
-var IS_WINDOWS = /Win/.test( navigator.platform || navigator.userAgent );
+	return {
+		mac,
+		windows,
+		linux: !mac && !windows && /Linux/.test( system ),
+		firefox: /Firefox\//.test( nav.userAgent ),
+	};
+};
 
-var IS_LINUX = !IS_MAC && !IS_WINDOWS && /Linux/.test( navigator.platform || navigator.userAgent );
+var PLATFORM = DetectPlatform();
+
+var IS_MAC = PLATFORM.mac;
 
 /** A stored shortcut is either null (turned off) or a full shortcut object. Anything else is ignored. */
 var IsValidShortcut = ( s ) => s === null || ( !!s && typeof s === 'object' &&
@@ -324,10 +341,10 @@ var SameShortcut = ( a, b ) => !!a && !!b &&
  * Common browser shortcuts, written as "Mod+Shift+KeyT", where Mod is Ctrl (Cmd on a Mac).
  * Reserved ones are kept by the browser and never reach extensions. The others do reach the page,
  * so this extension's shortcut would replace what the browser does while it's active.
- * An entry with `when: false` doesn't exist in this browser or on this system, so its keys are free to use.
+ * An entry with `when` only exists where it says true for the platform; elsewhere its keys are free to use.
  * Quitting differs the most: Cmd + Q on a Mac, Ctrl + Q in Firefox on Linux, Ctrl + Shift + Q in Firefox on Windows.
  * Chrome on Windows and Linux has no quit key at all (it's Alt + F, then X).
- * @type {{keys: string, does: string, reserved?: boolean, when?: boolean}[]}
+ * @type {{keys: string, does: string, reserved?: boolean, when?: ( p: Platform ) => boolean}[]}
  */
 var BROWSER_SHORTCUTS = [
 	{ keys: 'Mod+KeyT', does: 'open a new tab', reserved: true },
@@ -335,14 +352,15 @@ var BROWSER_SHORTCUTS = [
 	{ keys: 'Mod+KeyW', does: 'close the tab', reserved: true },
 	{ keys: 'Mod+Shift+KeyT', does: 'reopen a closed tab', reserved: true },
 	// Chrome opens an incognito window, Firefox brings back the last window you closed
-	{ keys: 'Mod+Shift+KeyN', does: IS_FIREFOX ? 'reopen a closed window' : 'open a private window', reserved: true },
-	{ keys: 'Mod+Shift+KeyP', does: 'open a private window', reserved: true, when: IS_FIREFOX },
+	{ keys: 'Mod+Shift+KeyN', does: 'open a private window', reserved: true, when: ( p ) => !p.firefox },
+	{ keys: 'Mod+Shift+KeyN', does: 'reopen a closed window', reserved: true, when: ( p ) => p.firefox },
+	{ keys: 'Mod+Shift+KeyP', does: 'open a private window', reserved: true, when: ( p ) => p.firefox },
 	{ keys: 'Mod+Shift+KeyW', does: 'close the window', reserved: true },
-	{ keys: 'Mod+KeyQ', does: 'quit the browser', reserved: true, when: IS_MAC || ( IS_FIREFOX && IS_LINUX ) },
-	{ keys: 'Mod+Shift+KeyQ', does: 'quit the browser', reserved: true, when: IS_FIREFOX && IS_WINDOWS },
+	{ keys: 'Mod+KeyQ', does: 'quit the browser', reserved: true, when: ( p ) => p.mac || ( p.firefox && p.linux ) },
+	{ keys: 'Mod+Shift+KeyQ', does: 'quit the browser', reserved: true, when: ( p ) => p.firefox && p.windows },
 	// macOS takes these for every app before the page sees them
-	{ keys: 'Mod+KeyH', does: 'hide the browser', reserved: true, when: IS_MAC },
-	{ keys: 'Mod+KeyM', does: 'minimize the window', reserved: true, when: IS_MAC },
+	{ keys: 'Mod+KeyH', does: 'hide the browser', reserved: true, when: ( p ) => p.mac },
+	{ keys: 'Mod+KeyM', does: 'minimize the window', reserved: true, when: ( p ) => p.mac },
 	{ keys: 'Ctrl+Tab', does: 'switch to the next tab', reserved: true },
 	{ keys: 'Ctrl+Shift+Tab', does: 'switch to the previous tab', reserved: true },
 	{ keys: 'Mod+KeyF', does: 'find in the page' },
@@ -364,7 +382,8 @@ var BROWSER_SHORTCUTS = [
 	{ keys: 'Mod+KeyO', does: 'open a file' },
 	{ keys: 'Mod+Shift+KeyC', does: 'inspect the page' },
 	{ keys: 'Mod+Shift+KeyB', does: 'show or hide the bookmarks bar' },
-	{ keys: 'Mod+Shift+KeyM', does: IS_FIREFOX ? 'open Responsive Design Mode' : 'switch to another profile' },
+	{ keys: 'Mod+Shift+KeyM', does: 'switch to another profile', when: ( p ) => !p.firefox },
+	{ keys: 'Mod+Shift+KeyM', does: 'open Responsive Design Mode', when: ( p ) => p.firefox },
 	{ keys: 'Mod+Shift+Delete', does: 'clear browsing data' },
 	{ keys: 'Mod+Equal', does: 'zoom in' },
 	{ keys: 'Mod+Minus', does: 'zoom out' },
@@ -372,50 +391,50 @@ var BROWSER_SHORTCUTS = [
 	...[ 1, 2, 3, 4, 5, 6, 7, 8, 9 ].map( ( n ) => ( { keys: `Mod+Digit${n}`, does: 'switch to a tab by number' } ) ),
 
 	// Windows and Linux
-	{ keys: 'Mod+KeyK', does: 'search the web', when: !IS_MAC },
-	{ keys: 'Mod+KeyE', does: 'search the web', when: !IS_MAC },
-	{ keys: 'Mod+KeyH', does: 'open your history', when: !IS_MAC },
-	{ keys: 'Mod+KeyJ', does: 'open your downloads', when: !IS_MAC },
-	{ keys: 'Mod+KeyU', does: 'view the page source', when: !IS_MAC },
-	{ keys: 'Mod+KeyY', does: 'redo', when: !IS_MAC },
-	{ keys: 'Mod+Shift+KeyI', does: 'open the developer tools', when: !IS_MAC },
-	{ keys: 'Mod+Shift+KeyJ', does: 'open the console', when: !IS_MAC },
-	{ keys: 'Mod+Shift+KeyO', does: 'open your bookmarks', when: !IS_MAC },
-	{ keys: 'Alt+ArrowLeft', does: 'go back', when: !IS_MAC },
-	{ keys: 'Alt+ArrowRight', does: 'go forward', when: !IS_MAC },
-	{ keys: 'Alt+Home', does: 'open your home page', when: !IS_MAC },
-	{ keys: 'Alt+KeyD', does: 'go to the address bar', when: !IS_MAC },
-	{ keys: 'Alt+KeyF', does: 'open the browser menu', when: !IS_MAC },
+	{ keys: 'Mod+KeyK', does: 'search the web', when: ( p ) => !p.mac },
+	{ keys: 'Mod+KeyE', does: 'search the web', when: ( p ) => !p.mac },
+	{ keys: 'Mod+KeyH', does: 'open your history', when: ( p ) => !p.mac },
+	{ keys: 'Mod+KeyJ', does: 'open your downloads', when: ( p ) => !p.mac },
+	{ keys: 'Mod+KeyU', does: 'view the page source', when: ( p ) => !p.mac },
+	{ keys: 'Mod+KeyY', does: 'redo', when: ( p ) => !p.mac },
+	{ keys: 'Mod+Shift+KeyI', does: 'open the developer tools', when: ( p ) => !p.mac },
+	{ keys: 'Mod+Shift+KeyJ', does: 'open the console', when: ( p ) => !p.mac },
+	{ keys: 'Mod+Shift+KeyO', does: 'open your bookmarks', when: ( p ) => !p.mac },
+	{ keys: 'Alt+ArrowLeft', does: 'go back', when: ( p ) => !p.mac },
+	{ keys: 'Alt+ArrowRight', does: 'go forward', when: ( p ) => !p.mac },
+	{ keys: 'Alt+Home', does: 'open your home page', when: ( p ) => !p.mac },
+	{ keys: 'Alt+KeyD', does: 'go to the address bar', when: ( p ) => !p.mac },
+	{ keys: 'Alt+KeyF', does: 'open the browser menu', when: ( p ) => !p.mac },
 
 	// A Mac has its own keys for many of the same things (Chrome's Mac list; Cmd + Option is Mod+Alt here)
-	{ keys: 'Mod+KeyE', does: 'search for the selected text', when: IS_MAC },
-	{ keys: 'Mod+KeyY', does: 'open your history', when: IS_MAC },
-	{ keys: 'Mod+Shift+KeyJ', does: 'open your downloads', when: IS_MAC },
-	{ keys: 'Mod+Shift+KeyI', does: 'email a link to the page', when: IS_MAC },
-	{ keys: 'Mod+Shift+KeyH', does: 'open your home page', when: IS_MAC },
-	{ keys: 'Mod+Comma', does: 'open the settings', when: IS_MAC },
-	{ keys: 'Mod+Alt+KeyI', does: 'open the developer tools', when: IS_MAC },
-	{ keys: 'Mod+Alt+KeyJ', does: 'open the console', when: IS_MAC },
-	{ keys: 'Mod+Alt+KeyU', does: 'view the page source', when: IS_MAC },
-	{ keys: 'Mod+Alt+KeyB', does: 'open your bookmarks', when: IS_MAC },
-	{ keys: 'Mod+Alt+KeyF', does: 'search the web', when: IS_MAC },
-	{ keys: 'Mod+Alt+KeyP', does: 'open the page setup', when: IS_MAC },
-	{ keys: 'Mod+Alt+ArrowLeft', does: 'switch to the previous tab', when: IS_MAC },
-	{ keys: 'Mod+Alt+ArrowRight', does: 'switch to the next tab', when: IS_MAC },
-	{ keys: 'Mod+BracketLeft', does: 'go back', when: IS_MAC },
-	{ keys: 'Mod+BracketRight', does: 'go forward', when: IS_MAC },
-	{ keys: 'Mod+ArrowLeft', does: 'go back', when: IS_MAC },
-	{ keys: 'Mod+ArrowRight', does: 'go forward', when: IS_MAC },
+	{ keys: 'Mod+KeyE', does: 'search for the selected text', when: ( p ) => p.mac },
+	{ keys: 'Mod+KeyY', does: 'open your history', when: ( p ) => p.mac },
+	{ keys: 'Mod+Shift+KeyJ', does: 'open your downloads', when: ( p ) => p.mac },
+	{ keys: 'Mod+Shift+KeyI', does: 'email a link to the page', when: ( p ) => p.mac },
+	{ keys: 'Mod+Shift+KeyH', does: 'open your home page', when: ( p ) => p.mac },
+	{ keys: 'Mod+Comma', does: 'open the settings', when: ( p ) => p.mac },
+	{ keys: 'Mod+Alt+KeyI', does: 'open the developer tools', when: ( p ) => p.mac },
+	{ keys: 'Mod+Alt+KeyJ', does: 'open the console', when: ( p ) => p.mac },
+	{ keys: 'Mod+Alt+KeyU', does: 'view the page source', when: ( p ) => p.mac },
+	{ keys: 'Mod+Alt+KeyB', does: 'open your bookmarks', when: ( p ) => p.mac },
+	{ keys: 'Mod+Alt+KeyF', does: 'search the web', when: ( p ) => p.mac },
+	{ keys: 'Mod+Alt+KeyP', does: 'open the page setup', when: ( p ) => p.mac },
+	{ keys: 'Mod+Alt+ArrowLeft', does: 'switch to the previous tab', when: ( p ) => p.mac },
+	{ keys: 'Mod+Alt+ArrowRight', does: 'switch to the next tab', when: ( p ) => p.mac },
+	{ keys: 'Mod+BracketLeft', does: 'go back', when: ( p ) => p.mac },
+	{ keys: 'Mod+BracketRight', does: 'go forward', when: ( p ) => p.mac },
+	{ keys: 'Mod+ArrowLeft', does: 'go back', when: ( p ) => p.mac },
+	{ keys: 'Mod+ArrowRight', does: 'go forward', when: ( p ) => p.mac },
 
 	// Chrome's Mac list only has F7, the others are Windows and Linux keys
-	{ keys: 'F1', does: 'open help', when: !IS_MAC },
-	{ keys: 'F3', does: 'find the next match', when: !IS_MAC },
-	{ keys: 'F5', does: 'reload the page', when: !IS_MAC },
-	{ keys: 'F6', does: 'go to the address bar', when: !IS_MAC },
+	{ keys: 'F1', does: 'open help', when: ( p ) => !p.mac },
+	{ keys: 'F3', does: 'find the next match', when: ( p ) => !p.mac },
+	{ keys: 'F5', does: 'reload the page', when: ( p ) => !p.mac },
+	{ keys: 'F6', does: 'go to the address bar', when: ( p ) => !p.mac },
 	{ keys: 'F7', does: 'turn on caret browsing' },
-	{ keys: 'F10', does: 'open the browser menu', when: !IS_MAC },
-	{ keys: 'F11', does: 'go full screen', when: !IS_MAC },
-	{ keys: 'F12', does: 'open the developer tools', when: !IS_MAC },
+	{ keys: 'F10', does: 'open the browser menu', when: ( p ) => !p.mac },
+	{ keys: 'F11', does: 'go full screen', when: ( p ) => !p.mac },
+	{ keys: 'F12', does: 'open the developer tools', when: ( p ) => !p.mac },
 	{ keys: 'Space', does: 'scroll down' },
 	{ keys: 'Shift+Space', does: 'scroll up' },
 	{ keys: 'PageUp', does: 'scroll up' },
@@ -427,25 +446,26 @@ var BROWSER_SHORTCUTS = [
 	{ keys: 'ArrowLeft', does: 'scroll' },
 	{ keys: 'ArrowRight', does: 'scroll' },
 	{ keys: 'Enter', does: 'open links and press buttons' },
-	{ keys: 'Slash', does: 'quick find', when: IS_FIREFOX },
-	{ keys: 'Quote', does: 'quick find in links', when: IS_FIREFOX },
+	{ keys: 'Slash', does: 'quick find', when: ( p ) => p.firefox },
+	{ keys: 'Quote', does: 'quick find in links', when: ( p ) => p.firefox },
 ];
 
 /**
  * The browser shortcut this would clash with, if any
  * @param {Shortcut|null} s
+ * @param {Platform} [platform]
  * @returns {{keys: string, does: string, reserved?: boolean}|null}
  */
-var BrowserShortcutFor = ( s ) =>
+var BrowserShortcutFor = ( s, platform = PLATFORM ) =>
 {
 	if( !s )
 	{
 		return null;
 	}
 
-	return BROWSER_SHORTCUTS.find( ( { keys, when = true } ) =>
+	const found = BROWSER_SHORTCUTS.find( ( { keys, when } ) =>
 	{
-		if( !when )
+		if( when && !when( platform ) )
 		{
 			return false;
 		}
@@ -453,15 +473,91 @@ var BrowserShortcutFor = ( s ) =>
 		const parts = keys.split( '+' );
 		const code = parts.pop();
 		const mod = parts.includes( 'Mod' );
-		const ctrl = parts.includes( 'Ctrl' ) || ( mod && !IS_MAC );
-		const meta = mod && IS_MAC;
+		const ctrl = parts.includes( 'Ctrl' ) || ( mod && !platform.mac );
+		const meta = mod && platform.mac;
 
 		return s.code === code &&
 			s.ctrl === ctrl &&
 			s.meta === meta &&
 			s.shift === parts.includes( 'Shift' ) &&
 			s.alt === parts.includes( 'Alt' );
-	} ) ?? null;
+	} );
+
+	if( !found )
+	{
+		return null;
+	}
+
+	const { keys, does, reserved } = found;
+	return reserved ? { keys, does, reserved } : { keys, does };
+};
+
+/**
+ * The shortcut rulebook: is this shortcut ok for this action on this computer?
+ * The key recorder asks before saving a new key, and the settings page asks for every row it shows,
+ * so shortcuts that came in through sync get the same notes as ones recorded here.
+ *
+ * `others` are the shortcuts that win over this one if they're the same key. When recording, that's
+ * every other action. For stored settings it's the actions listed earlier, because content.js uses the
+ * first action that matches.
+ *
+ * @param {Shortcut|null} shortcut
+ * @param {{action: string, others?: {name: string, shortcut: Shortcut|null}[], platform?: Platform}} context
+ *        action is the name shown in messages, such as "Wishlist"
+ * @returns {{verdict: 'ok'|'refused'|'warned', reason: string, message: string}}
+ */
+var JudgeShortcut = ( shortcut, { action, others = [], platform = PLATFORM } ) =>
+{
+	const Refused = ( reason, message ) => ( { verdict: 'refused', reason, message } );
+	const Warned = ( reason, message ) => ( { verdict: 'warned', reason, message } );
+
+	if( !shortcut )
+	{
+		return { verdict: 'ok', reason: '', message: '' };
+	}
+
+	const name = FormatShortcut( shortcut );
+
+	// Shift + Tab moves back the other way, so it's just as needed as Tab itself
+	if( shortcut.code === 'Tab' && !shortcut.ctrl && !shortcut.alt && !shortcut.meta )
+	{
+		return Refused( 'tab', `${shortcut.shift ? 'Shift + Tab is' : 'Tab is'} needed to move around pages, pick another key.` );
+	}
+
+	// Some keys (on-screen keyboards, a few media keys) have no key code. Saved like that, the shortcut
+	// would be thrown away as broken next time the settings load, and quietly turn back into the default.
+	if( !shortcut.code )
+	{
+		return Refused( 'no-code', 'This key can\'t be used for a shortcut, pick another one.' );
+	}
+
+	const browserShortcut = BrowserShortcutFor( shortcut, platform );
+
+	if( browserShortcut?.reserved )
+	{
+		return Refused( 'reserved', `${name} is the browser's shortcut to ${browserShortcut.does}, and browsers don't let extensions use it. Pick another key.` );
+	}
+
+	const taken = others.find( ( other ) => SameShortcut( other.shortcut, shortcut ) );
+
+	if( taken )
+	{
+		return Refused( 'duplicate', `${name} is already used by ${taken.name}. Pick another key.` );
+	}
+
+	// Windows keeps nearly all Windows key shortcuts for itself, and on Linux many go to the desktop.
+	// Usually this is a Cmd shortcut that synced over from a Mac.
+	if( shortcut.meta && !platform.mac )
+	{
+		return Warned( 'other-os', `${name} uses the Windows key (Cmd on a Mac), which usually doesn't reach the browser here. If it came from a Mac, pick a new key.` );
+	}
+
+	if( browserShortcut )
+	{
+		return Warned( 'browser-clash', `${name} is also the browser's shortcut to ${browserShortcut.does}. On SteamDB popups and the Steam store, it will do ${action} instead.` );
+	}
+
+	return { verdict: 'ok', reason: '', message: '' };
 };
 
 /** @param {KeyboardEvent} e @param {Shortcut|null} s */

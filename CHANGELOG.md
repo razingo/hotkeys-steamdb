@@ -2,6 +2,20 @@
 
 What changed in each version. The newest is at the top.
 
+## 1.7.0
+
+### New
+
+- The settings page now checks shortcuts that came in through sync, not just the ones you press there. If one can't work on this computer, its row says why: a key the browser keeps for itself, a key another action already uses (the one higher in the list wins), or a Cmd shortcut from a Mac, which usually does nothing on Windows or Linux. Your settings aren't changed, so a Mac shortcut still works on the Mac.
+
+### Fixed
+
+- A synced shortcut the browser keeps for itself said "it will do Wishlist instead", which wasn't true, since the page never gets that key. It now says the browser keeps it.
+
+### For developers
+
+- The rules for which keys can be used live in one place, `JudgeShortcut` in `shared.js`, used both when recording a key and when showing the settings. The OS and browser are passed in, so the tests check Windows, Mac and Linux in Chrome and Firefox on any machine.
+
 ## 1.6.0
 
 The first version for the browser stores. Needs Chrome 111 or newer (or Edge, Brave, Opera and other Chromium-based browsers of the same age), or Firefox 140 or newer.
