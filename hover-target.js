@@ -14,7 +14,7 @@
  *  - open: open the Steam store page at href
  *  - click: press the element (on Steam, steam-page-click.js does the click)
  *  - toggle: Steam's own wishlist and ignore functions, for games in Steam's older store sections
- *  - capsule: the option in the ... menu of one of Steam's newer capsules
+ *  - capsule: the option in the ... menu of one of Steam's newer capsules (element is that ... button)
  * @typedef {{how: 'open', href: string, flash: HTMLElement} | {how: 'click'|'toggle'|'capsule', element: HTMLElement, flash: HTMLElement}} HoverAction
  * @typedef {{actions: Record<string, HoverAction>}} HoverTarget
  */
@@ -251,7 +251,8 @@ var FindHoverTarget = ( () =>
 	// doesn't count, so the page's own buttons still work.
 	// Steam's newer capsules (Discounts & Events, the Personal Calendar, ...) are links marked "Focusable".
 	// While the mouse is over one, Steam shows a "..." button next to it, whose menu Wishlist and Ignore use.
-	const HasCapsuleMenuButton = ( link ) =>
+	// That button is found here and handed to steam-page-click.js, which only opens the menu and picks the option.
+	const CapsuleMenuButton = ( link ) =>
 	{
 		let container = link;
 
@@ -261,11 +262,11 @@ var FindHoverTarget = ( () =>
 
 			if( buttons.length )
 			{
-				return buttons.length === 1;
+				return buttons.length === 1 ? buttons[ 0 ] : null;
 			}
 		}
 
-		return false;
+		return null;
 	};
 
 	// Tiles on Steam's sale pages (e.g. /specials) show their own "Add to wishlist" / "Remove from wishlist" button
@@ -309,12 +310,14 @@ var FindHoverTarget = ( () =>
 			return null;
 		}
 
-		if( link.closest( '.Focusable' ) && HasCapsuleMenuButton( link ) )
+		const menuButton = link.closest( '.Focusable' ) ? CapsuleMenuButton( link ) : null;
+
+		if( menuButton )
 		{
-			return { link, capsule: true };
+			return { link, menuButton };
 		}
 
-		return { link, capsule: false, tileWishlist: FindTileWishlistButton( link ) ?? undefined };
+		return { link, tileWishlist: FindTileWishlistButton( link ) ?? undefined };
 	};
 
 	// Turns the buttons a finder found into actions: Store opens its link, the rest get clicked
@@ -373,15 +376,16 @@ var FindHoverTarget = ( () =>
 			return null;
 		}
 
-		const { link, capsule, tileWishlist } = found;
+		const { link, menuButton, tileWishlist } = found;
 
-		if( capsule )
+		// The event goes to the "..." button, the flash stays on the game you're looking at
+		if( menuButton )
 		{
 			return {
 				actions: {
 					store: { how: 'open', href: link.href, flash: link },
-					wishlist: { how: 'capsule', element: link, flash: link },
-					ignore: { how: 'capsule', element: link, flash: link },
+					wishlist: { how: 'capsule', element: menuButton, flash: link },
+					ignore: { how: 'capsule', element: menuButton, flash: link },
 				},
 			};
 		}

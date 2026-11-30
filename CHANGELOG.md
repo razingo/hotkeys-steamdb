@@ -2,6 +2,18 @@
 
 What changed in each version. The newest is at the top.
 
+## 1.7.2
+
+### Fixed
+
+- On the Steam store, when a game's menu opened but the Wishlist or Ignore choice never showed up, the game flashed as if it had worked and nothing happened. It now flashes amber, like when there's nothing to do. This covers the "..." menu on Steam's newer capsules and the options menu in store lists.
+
+### For developers
+
+- `hover-target.js` finds a capsule's "..." button and sends the event straight to it, so `steam-page-click.js` no longer looks for it a second time.
+- `steam-page-click.js` doesn't flash anything any more. When it can't do something it sends `hotkeys-steamdb:unavailable` back, and `content.js` flashes amber on the element it flashed green, and only for something it sent.
+- The test that compared event names by reading the source text is gone; the key-press tests send every event.
+
 ## 1.7.1
 
 Nothing changes when you use it: every shortcut does what it did in 1.7.0.

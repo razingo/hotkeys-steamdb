@@ -104,25 +104,6 @@ test( 'every element options.js and tabs.js look up exists in options.html', () 
 	}
 } );
 
-test( 'steam-page-click.js listens for every event content.js sends it', () =>
-{
-	const listens = [ ...Read( 'steam-page-click.js' ).matchAll( /addEventListener\( '(hotkeys-steamdb:[\w-]+)'/g ) ].map( ( match ) => match[ 1 ] );
-	const content = Read( 'content.js' );
-
-	// content.js sends "click" as is, and toggle-/capsule- followed by the action, for Wishlist and Ignore
-	expect( content ).toContain( "'hotkeys-steamdb:click'" );
-	expect( content ).toContain( '`hotkeys-steamdb:toggle-${action}`' );
-	expect( content ).toContain( '`hotkeys-steamdb:capsule-${action}`' );
-
-	expect( listens.sort() ).toEqual( [
-		'hotkeys-steamdb:capsule-ignore',
-		'hotkeys-steamdb:capsule-wishlist',
-		'hotkeys-steamdb:click',
-		'hotkeys-steamdb:toggle-ignore',
-		'hotkeys-steamdb:toggle-wishlist',
-	] );
-} );
-
 test( 'background.js handles the open-store message content.js sends', () =>
 {
 	const content = Read( 'content.js' );

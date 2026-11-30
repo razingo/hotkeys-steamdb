@@ -140,6 +140,28 @@ test.describe( 'capsules', () =>
 		expect( await SentMessages( page ) ).toEqual( [ OpenStoreMessage( 'https://store.steampowered.com/app/555/Cat_Cafe/' ) ] );
 	} );
 
+	test( 'when the menu never shows the choice, the game flashes amber, not its "..." button', async( { page } ) =>
+	{
+		// The menu opens, but its options never become visible
+		await page.addStyleTag( { content: '.contextMenuPopup { display: none !important; }' } );
+		const link = page.locator( 'a[href*="/app/444/"]' );
+
+		await link.hover();
+		await page.keyboard.press( 'KeyW' );
+
+		// It waits half a second for the option first
+		await expect( link ).toHaveCSS( 'outline-color', 'rgb(224, 161, 0)', { timeout: 2000 } );
+		await expect( page.locator( '[data-app="444"] .menu-button' ) ).toHaveCSS( 'outline-style', 'none' );
+		expect( ( await Clicks( page ) ).capsuleWishlist ).toEqual( [] );
+	} );
+
+	test( 'the page can\'t make the extension flash something it didn\'t send anything to', async( { page } ) =>
+	{
+		await page.evaluate( () => document.getElementById( 'plain-game' ).dispatchEvent( new CustomEvent( 'hotkeys-steamdb:unavailable', { bubbles: true } ) ) );
+
+		await expect( page.locator( '#plain-game' ) ).toHaveCSS( 'outline-style', 'none' );
+	} );
+
 	test( 'empty space between capsules: keys are left alone, and the box isn\'t touched', async( { page } ) =>
 	{
 		await page.hover( '.capsules .gap' );
