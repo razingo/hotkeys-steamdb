@@ -127,7 +127,8 @@ The extension (everything that goes into the ZIP):
 |------|---------|
 | `manifest.json` | Extension manifest (Manifest V3, Chrome and Firefox) |
 | `shared.js` | Shortcut list, default keys, the rules for which keys can be used, settings storage and key matching. Used by `content.js`, `options.js` and `tabs.js` |
-| `content.js` | Runs on steamdb.info and the Steam store: finds the buttons and handles the shortcuts |
+| `hover-target.js` | Finds the game under the mouse on steamdb.info and the Steam store, and how each shortcut works there |
+| `content.js` | Runs on steamdb.info and the Steam store: listens for the shortcuts and does them |
 | `steam-page-click.js` | Runs in the Steam store page's own context and does the clicking for `content.js` |
 | `background.js` | Opens the store page in a new tab |
 | `options.html`, `options.css`, `options.js`, `tabs.js` | Settings page and toolbar popup |
@@ -147,17 +148,17 @@ Around it (not part of the extension):
 
 ### How the files depend on each other
 
-- **`manifest.json`** loads `shared.js` before `content.js` on both sites (`content.js` needs names from `shared.js`), and `steam-page-click.js` on the Steam store only, in the page's own context. It also points to `background.js`, `options.html` and the icons.
+- **`manifest.json`** loads `shared.js`, then `hover-target.js`, then `content.js` on both sites (`content.js` needs names from both), and `steam-page-click.js` on the Steam store only, in the page's own context. It also points to `background.js`, `options.html` and the icons.
 - **`options.html`** loads `options.css`, then `shared.js`, `tabs.js` and `options.js`, in that order. `options.js` and `tabs.js` look up elements by id in `options.html`.
-- **`shared.js`** keeps its top-level names as `var`, not `const`, because Firefox runs each content script file separately and `content.js` couldn't see them otherwise.
+- **`shared.js`** keeps its top-level names as `var`, not `const`, because Firefox runs each content script file separately and `content.js` couldn't see them otherwise. `hover-target.js` does the same for its one shared name, `FindHoverTarget`, and keeps its helpers inside.
 - **`content.js` and `steam-page-click.js`** talk through five page events: `hotkeys-steamdb:click`, `:toggle-wishlist`, `:toggle-ignore`, `:capsule-wishlist` and `:capsule-ignore`.
 - **`content.js` and `background.js`** talk through one message, `open-store`, to open a store page in a new tab.
-- **A new shortcut action** in `shared.js` needs a default key there, a cooldown group in `content.js`, and a way for `content.js` to find its button.
+- **A new shortcut action** in `shared.js` needs a default key and a cooldown group there, and a way for `hover-target.js` to find it on the page.
 - **`build.ps1`** has the list of files that go into the ZIP. `tests/helpers.js` reads the same list, so the tests check exactly what ships.
 - **The version** lives in `manifest.json`. The newest heading in `CHANGELOG.md` and the version example in the bug report form have to match it.
 - **The default keys** live in `shared.js`. This README's shortcut table and its "Reset to defaults" line list them too, and so do the bug report form's shortcut choices, such as "Store (Q)". The settings page names the shortcuts rather than keys, so it stays right when you change them.
 
-`tests/package.spec.js` checks these links, so changing one side without the other fails the tests. The one it can't check is how `content.js` finds a new action's button; that needs its own tests on a mock page.
+`tests/package.spec.js` checks these links, so changing one side without the other fails the tests. The one it can't check is how `hover-target.js` finds a new action on the page; that needs its own tests on a mock page, in `tests/hover-target.spec.js`.
 
 ## Development
 

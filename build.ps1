@@ -16,6 +16,7 @@ $files = @(
 	'manifest.json'
 	'background.js'
 	'content.js'
+	'hover-target.js'
 	'shared.js'
 	'steam-page-click.js'
 	'options.html'

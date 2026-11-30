@@ -2,6 +2,16 @@
 
 What changed in each version. The newest is at the top.
 
+## 1.7.1
+
+Nothing changes when you use it: every shortcut does what it did in 1.7.0.
+
+### For developers
+
+- Finding the game under the mouse moved from `content.js` into its own file, `hover-target.js`. Its one shared name, `FindHoverTarget()`, says for each shortcut how it works there (open the store page, click a button, use Steam's own wishlist and ignore functions, or a capsule's menu) and what to flash. `content.js` only listens for the keys and does it.
+- Each action in `SHORTCUT_ACTIONS` now has its cooldown group, instead of a separate list in `content.js`.
+- New tests in `tests/hover-target.spec.js` call `FindHoverTarget()` directly on the sample pages, without pressing keys or waiting out the cooldown.
+
 ## 1.7.0
 
 ### New
