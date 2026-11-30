@@ -40,11 +40,12 @@ test( 'every file build.ps1 packages exists', () =>
 	}
 } );
 
-test( 'content scripts load shared.js first and only run on SteamDB and the Steam store', () =>
+test( 'content scripts load shared.js and hover-target.js first and only run on SteamDB and the Steam store', () =>
 {
 	const [ script, steamPageClick ] = manifest.content_scripts;
 
-	expect( script.js ).toEqual( [ 'shared.js', 'content.js' ] );
+	// content.js uses names from both
+	expect( script.js ).toEqual( [ 'shared.js', 'hover-target.js', 'content.js' ] );
 	expect( script.matches ).toEqual( [ 'https://steamdb.info/*', 'https://store.steampowered.com/*' ] );
 
 	// Clicks Steam's javascript: links from the page's own context
@@ -136,12 +137,17 @@ test( 'background.js handles the open-store message content.js sends', () =>
 test( 'every shortcut action has a default key and a cooldown group', () =>
 {
 	const shared = Read( 'shared.js' );
-	const actions = [ ...shared.match( /var SHORTCUT_ACTIONS = \[([\s\S]*?)\];/ )[ 1 ].matchAll( /id: '(\w+)'/g ) ].map( ( match ) => match[ 1 ] );
+	const list = shared.match( /var SHORTCUT_ACTIONS = \[([\s\S]*?)\];/ )[ 1 ];
+	const actions = [ ...list.matchAll( /id: '(\w+)'/g ) ].map( ( match ) => match[ 1 ] );
 	const defaults = [ ...shared.match( /shortcuts: \{([\s\S]*?)\},/ )[ 1 ].matchAll( /(\w+): PlainKey/g ) ].map( ( match ) => match[ 1 ] );
-	const cooldowns = [ ...Read( 'content.js' ).match( /const COOLDOWN_GROUP = \{([\s\S]*?)\};/ )[ 1 ].matchAll( /(\w+):/g ) ].map( ( match ) => match[ 1 ] );
 
 	expect( defaults.sort() ).toEqual( [ ...actions ].sort() );
-	expect( cooldowns.sort() ).toEqual( [ ...actions ].sort() );
+
+	// One entry per line, each with a known cooldown group
+	for( const line of list.split( '\n' ).filter( ( l ) => l.includes( 'id:' ) ) )
+	{
+		expect( line ).toMatch( /cooldown: '(store|steam-request)'/ );
+	}
 } );
 
 test( 'the README and the bug report form list the same default keys as shared.js', () =>
@@ -197,10 +203,21 @@ test( 'the README sections the issue forms link to exist', () =>
 
 // Firefox runs each content script file separately: a top-level const or let in shared.js
 // can't be seen from content.js, which then stops working (this happened before 1.5.0)
-test( 'shared.js declares its top-level names with var, so Firefox content scripts can see them', () =>
+test( 'shared.js and hover-target.js declare their top-level names with var, so Firefox content scripts can see them', () =>
 {
-	const source = fs.readFileSync( path.join( ROOT, 'shared.js' ), 'utf8' );
-	const topLevel = source.split( '\n' ).filter( ( line ) => /^(const|let|class)\s/.test( line ) );
+	for( const file of [ 'shared.js', 'hover-target.js' ] )
+	{
+		const source = fs.readFileSync( path.join( ROOT, file ), 'utf8' );
+		const topLevel = source.split( '\n' ).filter( ( line ) => /^(const|let|class)\s/.test( line ) );
 
-	expect( topLevel ).toEqual( [] );
+		expect( topLevel, file ).toEqual( [] );
+	}
+} );
+
+// Everything else in hover-target.js stays inside it, so it can't clash with names in the page or other scripts
+test( 'hover-target.js shares only FindHoverTarget', () =>
+{
+	const shared = [ ...Read( 'hover-target.js' ).matchAll( /^var (\w+)/gm ) ].map( ( match ) => match[ 1 ] );
+
+	expect( shared ).toEqual( [ 'FindHoverTarget' ] );
 } );

@@ -14,14 +14,15 @@
  * @typedef {{shortcuts: Record<string, Shortcut|null>, storeInBackground: boolean, steamStorePages: boolean}} Settings
  */
 
-// Adding an action here also needs a default key below, a cooldown group in content.js (COOLDOWN_GROUP) and
-// a way for content.js to find its button. tests/package.spec.js checks the first two.
+// Adding an action here also needs a default key below and a way for hover-target.js to find it on the page.
+// tests/package.spec.js checks the default key. The list order matters: when two actions share a key, the first wins.
+// cooldown: actions in the same group share one cooldown. Everything that sends a request to Steam is "steam-request".
 var SHORTCUT_ACTIONS = [
-	{ id: 'store', name: 'Store', description: 'Open the Steam store page' },
-	{ id: 'wishlist', name: 'Wishlist', description: 'Add to or remove from wishlist' },
-	{ id: 'follow', name: 'Follow', description: 'Follow or unfollow' },
-	{ id: 'ignore', name: 'Ignore', description: 'Ignore or unignore' },
-	{ id: 'ignoreElsewhere', name: 'Ignore: played elsewhere', description: 'Steam store pages only: ignore as played on another platform' },
+	{ id: 'store', name: 'Store', description: 'Open the Steam store page', cooldown: 'store' },
+	{ id: 'wishlist', name: 'Wishlist', description: 'Add to or remove from wishlist', cooldown: 'steam-request' },
+	{ id: 'follow', name: 'Follow', description: 'Follow or unfollow', cooldown: 'steam-request' },
+	{ id: 'ignore', name: 'Ignore', description: 'Ignore or unignore', cooldown: 'steam-request' },
+	{ id: 'ignoreElsewhere', name: 'Ignore: played elsewhere', description: 'Steam store pages only: ignore as played on another platform', cooldown: 'steam-request' },
 ];
 
 /** @param {string} letter @returns {Shortcut} */
