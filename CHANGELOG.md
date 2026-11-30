@@ -2,6 +2,20 @@
 
 What changed in each version. The newest is at the top.
 
+## 1.7.3
+
+### Fixed
+
+- With sync on, a change made on another computer could be undone. If it arrived while the settings page here was waiting for you to press a new key, the page ignored it, and saving your key then wrote back its old copy of everything. Now the settings page always shows the latest settings, and each change is made to what's stored at that moment.
+- If your settings ever couldn't be read, the next change on the settings page saved the defaults plus that change over them. Now nothing is saved and the page says "Could not save".
+- Two changes close together (like turning sync on) could leave an open tab or the settings page with the older of the two.
+
+### For developers
+
+- `SettingsStore` in `shared.js` is the only thing that reads or writes settings: `load`, `update(change)` (read, change, write only if something changed), `watch(callback)` and `setSync(on, keep)`. It replaces `LoadSettings`, `SaveSettings`, `IsSyncEnabled` and `SetSyncEnabled`.
+- The on/off options are listed once, in `OPTIONS`. The defaults, loading and the sync comparison are built from it.
+- New `tests/settings-store.spec.js` tests the store directly. The pretend storage in `tests/helpers.js` can now fail or delay reads, and `SettingsWith` is built from the real defaults.
+
 ## 1.7.2
 
 ### Fixed

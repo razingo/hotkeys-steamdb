@@ -144,6 +144,37 @@ test( 'shows the warning for stored shortcuts too', async( { page } ) =>
 	await expect( page.getByText( 'Space is also the browser\'s shortcut to scroll down.', { exact: false } ) ).toBeVisible();
 } );
 
+// This used to undo the other computer's change: the page skipped changes while recording and then saved its old copy
+test( 'a change from another computer while a key is being recorded isn\'t lost', async( { page } ) =>
+{
+	await OpenOptionsPage( page, { sync: { settings: SettingsWith() } } );
+
+	await KeyButton( page, 'Store' ).click();
+	await expect( KeyButton( page, 'Store' ) ).toHaveText( 'Press a key…' );
+
+	// Follow changes to G on another computer, and sync brings it here while Store waits for its key
+	await page.evaluate( ( settings ) => browser.storage.sync.set( { settings } ), SettingsWith( { shortcuts: { follow: Key( 'G' ) } } ) );
+	await expect( KeyButton( page, 'Follow' ) ).toHaveText( 'G' );
+
+	await page.keyboard.press( 'KeyZ' );
+
+	await expect( KeyButton( page, 'Store' ) ).toHaveText( 'Z' );
+	await expect.poll( async() => ( await StoredSync( page ) ).shortcuts ).toMatchObject( { store: { code: 'KeyZ' }, follow: { code: 'KeyG' } } );
+	await expect( KeyButton( page, 'Follow' ) ).toHaveText( 'G' );
+} );
+
+test( 'when the settings can\'t be read, a change isn\'t saved over them', async( { page } ) =>
+{
+	await OpenOptionsPage( page, { sync: { settings: SettingsWith( { shortcuts: { wishlist: Key( 'Z' ) } } ) } } );
+	await expect( KeyButton( page, 'Wishlist' ) ).toHaveText( 'Z' );
+
+	await page.evaluate( () => window.__failReads = true );
+	await page.locator( '#steam-store-pages' ).click( { force: true } );
+
+	await expect( page.locator( '#status' ) ).toHaveText( /^Could not save/ );
+	expect( await StoredSync( page ) ).toEqual( SettingsWith( { shortcuts: { wishlist: Key( 'Z' ) } } ) );
+} );
+
 // Shortcuts that come in through sync, or from an older version, skip the recorder, so the rows check them too
 
 test( 'a stored shortcut the browser keeps for itself says it won\'t work', async( { page } ) =>
