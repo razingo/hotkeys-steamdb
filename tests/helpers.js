@@ -4,18 +4,22 @@
 const fs = require( 'node:fs' );
 const path = require( 'node:path' );
 const vm = require( 'node:vm' );
+const childProcess = require( 'node:child_process' );
 
 const ROOT = path.join( __dirname, '..' );
 
 /**
  * Runs in the test page before any of its scripts: a small stand-in for the browser's extension API
- * (storage.sync, storage.local, storage.onChanged and runtime.sendMessage).
- * Messages the content script sends end up in window.__sentMessages, and window.__writes counts storage writes.
+ * (storage.sync, storage.local, storage.onChanged, runtime messages and tabs.create).
+ * Messages the content script sends go to the real background.js, loaded into the same page by OpenWithContentScript,
+ * and are also kept in window.__sentMessages. Tabs it opens end up in window.__createdTabs, as it asked for them
+ * (the tab the message came from is id 7 at position 3). window.__writes counts storage writes.
  * With contextInvalidated, sendMessage throws like it does in a tab that was open while the extension updated.
+ * With replyLost, background.js gets the message but its answer never arrives.
  * Tests can also make storage misbehave while the page runs:
  * - window.__failReads = true makes every read fail
  * - window.__readDelays = [ ms, ... ] holds back the next reads' answers (read now, answered later), one per read in order
- * @param {{sync?: object, local?: object, contextInvalidated?: boolean}} storage
+ * @param {{sync?: object, local?: object, contextInvalidated?: boolean, replyLost?: boolean}} storage
  */
 const InstallFakeExtensionApi = ( storage ) =>
 {
@@ -72,7 +76,11 @@ const InstallFakeExtensionApi = ( storage ) =>
 
 	window.__storage = data;
 	window.__sentMessages = [];
+	window.__createdTabs = [];
 	window.__writes = 0;
+
+	const messageListeners = [];
+	const SENDER = { tab: { id: 7, index: 3 } };
 
 	// The extension's scripts use `browser` when it exists, so this takes priority over Chromium's own `chrome` object
 	window.browser = {
@@ -90,9 +98,35 @@ const InstallFakeExtensionApi = ( storage ) =>
 				}
 
 				window.__sentMessages.push( message );
-				return Promise.resolve( { success: true } );
+
+				// Like the browser: listeners get a copy, the first sendResponse is the answer, and a listener
+				// that returns true keeps the answer open until it calls sendResponse later
+				const answer = new Promise( ( resolve ) =>
+				{
+					let waiting = false;
+
+					for( const listener of messageListeners )
+					{
+						waiting = listener( JSON.parse( JSON.stringify( message ) ), SENDER, resolve ) === true || waiting;
+					}
+
+					if( !waiting )
+					{
+						resolve( undefined );
+					}
+				} );
+
+				return storage.replyLost ? answer.then( () => Promise.reject( new Error( 'The message port closed before a response was received.' ) ) ) : answer;
 			},
+			onMessage: { addListener: ( listener ) => messageListeners.push( listener ) },
 			getManifest: () => ( { version: 'test' } ),
+		},
+		tabs: {
+			create: async( options ) =>
+			{
+				window.__createdTabs.push( options );
+				return { id: 100 + window.__createdTabs.length };
+			},
 		},
 	};
 };
@@ -112,10 +146,13 @@ const ContentScriptsFor = ( url ) =>
  * Opens a fake page at a real-looking address and runs the manifest's content scripts on it, as the extension would.
  * They all run in the page's own context here; tests/extension.spec.js covers the real separation.
  * @param {import('@playwright/test').Page} page
- * @param {{url: string, html: string, storage?: {sync?: object, local?: object, contextInvalidated?: boolean}}} options
+ * @param {{url: string, html: string, storage?: {sync?: object, local?: object, contextInvalidated?: boolean, replyLost?: boolean}}} options
  */
 const OpenWithContentScript = async( page, { url, html, storage = {} } ) =>
 {
+	// A pretend clock that runs normally, so tests can skip ahead past the cooldown with page.clock.runFor
+	// instead of waiting for it. The content scripts' cooldown reads the page's clock, so this covers it.
+	await page.clock.install();
 	await page.addInitScript( InstallFakeExtensionApi, storage );
 	await page.route( url, ( route ) => route.fulfill( { contentType: 'text/html', body: html } ) );
 	await page.goto( url );
@@ -124,6 +161,9 @@ const OpenWithContentScript = async( page, { url, html, storage = {} } ) =>
 	{
 		await page.addScriptTag( { path: path.join( ROOT, script ) } );
 	}
+
+	// The real background script, which opens store tabs. shared.js is already on the page from the content scripts.
+	await page.addScriptTag( { path: path.join( ROOT, 'background.js' ) } );
 
 	// The content script loads its settings asynchronously before it starts listening for keys
 	await page.evaluate( () => new Promise( ( resolve ) => setTimeout( resolve, 50 ) ) );
@@ -493,15 +533,61 @@ const SettingsWith = ( { shortcuts = {}, ...options } = {} ) =>
 	return { ...defaults, shortcuts: { ...defaults.shortcuts, ...shortcuts }, ...options };
 };
 
-/** The files that go into the extension, read from build.ps1 so there's one list */
+/** Where build.ps1 unpacks the built extension. tests/global-setup.js builds it before the tests run. */
+const BUILT = path.join( ROOT, 'dist', 'extension' );
+
+/** The files in the built extension, as paths with forward slashes, exactly as in the ZIP */
 const ExtensionFiles = () =>
 {
-	const script = fs.readFileSync( path.join( ROOT, 'build.ps1' ), 'utf8' );
-	const list = script.match( /\$files = @\(([\s\S]*?)\)/ )[ 1 ];
-	const files = [ ...list.matchAll( /'([^']+)'/g ) ].map( ( match ) => match[ 1 ] );
-	const icons = fs.readdirSync( path.join( ROOT, 'icons' ) ).filter( ( name ) => name.endsWith( '.png' ) ).map( ( name ) => `icons/${name}` );
+	if( !fs.existsSync( BUILT ) )
+	{
+		throw new Error( 'dist/extension is missing. The tests build it first; run them with npx playwright test.' );
+	}
 
-	return [ ...files, ...icons ];
+	return fs.readdirSync( BUILT, { recursive: true, withFileTypes: true } )
+		.filter( ( entry ) => entry.isFile() )
+		.map( ( entry ) => path.relative( BUILT, path.join( entry.parentPath, entry.name ) ).split( path.sep ).join( '/' ) );
 };
 
-module.exports = { ROOT, InstallFakeExtensionApi, OpenWithContentScript, OpenOptionsPage, SteamDbPage, SteamStorePage, SteamListPage, SteamFrontPage, SteamSalePage, Key, SettingsWith, ExtensionFiles };
+/**
+ * Runs one of the repository's PowerShell scripts: with pwsh where it's installed (GitHub's Linux runners),
+ * otherwise with Windows PowerShell. Throws with the script's output if it fails.
+ * @param {string} script path from the repository root, or an absolute path
+ * @param {string[]} args
+ * @param {{cwd?: string, quiet?: boolean}} [options]
+ * @returns {string} what it printed
+ */
+const RunPowerShell = ( script, args, { cwd = ROOT, quiet = false } = {} ) =>
+{
+	const file = path.isAbsolute( script ) ? script : path.join( ROOT, script );
+
+	for( const shell of [ 'pwsh', 'powershell' ] )
+	{
+		const result = childProcess.spawnSync( shell, [ '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', file, ...args ], { cwd, encoding: 'utf8' } );
+
+		// Not installed: try the next one
+		if( result.error && /** @type {NodeJS.ErrnoException} */ ( result.error ).code === 'ENOENT' )
+		{
+			continue;
+		}
+
+		const output = `${result.stdout ?? ''}${result.stderr ?? ''}`;
+
+		if( result.status !== 0 )
+		{
+			throw new Error( `${path.basename( file )} failed:
+${output}` );
+		}
+
+		if( !quiet )
+		{
+			process.stdout.write( output );
+		}
+
+		return output;
+	}
+
+	throw new Error( 'This needs PowerShell: pwsh, or Windows PowerShell on Windows' );
+};
+
+module.exports = { ROOT, BUILT, RunPowerShell, InstallFakeExtensionApi, OpenWithContentScript, OpenOptionsPage, SteamDbPage, SteamStorePage, SteamListPage, SteamFrontPage, SteamSalePage, Key, SettingsWith, ExtensionFiles };

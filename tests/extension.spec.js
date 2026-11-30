@@ -10,21 +10,15 @@ const fs = require( 'node:fs' );
 const os = require( 'node:os' );
 const path = require( 'node:path' );
 const { test, expect, chromium } = require( '@playwright/test' );
-const { ROOT, SteamDbPage, SteamStorePage, SteamListPage, SteamFrontPage, SteamSalePage, ExtensionFiles } = require( './helpers' );
+const { BUILT, SteamDbPage, SteamStorePage, SteamListPage, SteamFrontPage, SteamSalePage } = require( './helpers' );
 
 test.skip( ( { browserName } ) => browserName !== 'chromium', 'Playwright can only load extensions into Chromium' );
 
-/** Copies just the packaged files, as in the ZIP, so the test uses what users get */
+/** A fresh copy of the built extension (dist/extension, the same files as the ZIP), so each test starts clean */
 const CopyExtension = () =>
 {
 	const dir = fs.mkdtempSync( path.join( os.tmpdir(), 'hotkeys-steamdb-' ) );
-
-	for( const file of ExtensionFiles() )
-	{
-		fs.mkdirSync( path.dirname( path.join( dir, file ) ), { recursive: true } );
-		fs.copyFileSync( path.join( ROOT, file ), path.join( dir, file ) );
-	}
-
+	fs.cpSync( BUILT, dir, { recursive: true } );
 	return dir;
 };
 

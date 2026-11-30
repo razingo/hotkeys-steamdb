@@ -197,6 +197,38 @@ test( 'when the settings can\'t be read, a change isn\'t saved over them', async
 	expect( await StoredSync( page ) ).toEqual( SettingsWith( { shortcuts: { wishlist: Key( 'Z' ) } } ) );
 } );
 
+test( 'when a change can\'t be saved, the page shows what\'s really stored again', async( { page } ) =>
+{
+	await OpenOptionsPage( page, { sync: { settings: SettingsWith( { shortcuts: { wishlist: Key( 'Z' ) } } ) } } );
+	await expect( page.locator( '#steam-store-pages' ) ).toBeChecked();
+
+	await page.evaluate( () => window.__failReads = true );
+	await page.locator( '#steam-store-pages' ).click( { force: true } );
+
+	await expect( page.locator( '#status' ) ).toHaveText( /^Could not save/ );
+	await expect( page.locator( '#steam-store-pages' ) ).toBeChecked();
+
+	// Same for a recorded key
+	await KeyButton( page, 'Wishlist' ).click();
+	await page.keyboard.press( 'KeyG' );
+	await expect( KeyButton( page, 'Wishlist' ) ).toHaveText( 'Z' );
+} );
+
+test( '"Saved" isn\'t shown when nothing changed', async( { page } ) =>
+{
+	await OpenOptionsPage( page, { sync: { settings: SettingsWith( { shortcuts: { ignore: null } } ) } } );
+
+	// Turning off a shortcut that's already off: Backspace while recording it
+	await KeyButton( page, 'Ignore' ).click();
+	await page.keyboard.press( 'Backspace' );
+
+	await expect( KeyButton( page, 'Ignore' ) ).toHaveText( 'Off' );
+	await page.waitForTimeout( 200 );
+
+	// Checked once, not retried: a "Saved" would clear itself after 2 seconds and pass a retrying check
+	expect( await page.locator( '#status' ).textContent() ).toBe( '' );
+} );
+
 // Shortcuts that come in through sync, or from an older version, skip the recorder, so the rows check them too
 
 test( 'a stored shortcut the browser keeps for itself says it won\'t work', async( { page } ) =>

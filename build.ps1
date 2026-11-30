@@ -1,32 +1,35 @@
 # Builds the ZIP to upload to the Chrome Web Store, Firefox Add-ons and Edge Add-ons.
 # Usage: powershell -ExecutionPolicy Bypass -File build.ps1
-# Output: dist/popup-hotkeys-for-steamdb-<version>.zip, with manifest.json at the top level.
+# Output: dist/popup-hotkeys-for-steamdb-<version>.zip, with manifest.json at the top level,
+# and the same files unpacked in dist/extension, for Firefox's validator, the tests and "Load unpacked".
 # Older builds in dist/ are removed first, so the only ZIP there is the one to upload.
+# The tests run this first (tests/global-setup.js), so they always check what this builds.
 
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
 
 $root = $PSScriptRoot
-$version = ( Get-Content -Raw -Encoding UTF8 ( Join-Path $root 'manifest.json' ) | ConvertFrom-Json ).version
+$manifest = Get-Content -Raw -Encoding UTF8 ( Join-Path $root 'manifest.json' ) | ConvertFrom-Json
+$version = $manifest.version
 
-# Only what the extension loads, plus the license. README, docs/, build files and .git stay out.
-# tests/helpers.js reads this list too (so the tests check what really ships): keep one 'quoted' name per line.
-# A file the manifest or options.html loads has to be here, or the ZIP won't work. The tests check that.
-$files = @(
-	'manifest.json'
-	'background.js'
-	'content.js'
-	'hover-target.js'
-	'key-recorder.js'
-	'shared.js'
-	'steam-page-click.js'
-	'options.html'
-	'options.css'
-	'options.js'
-	'tabs.js'
-	'LICENSE'
-)
-$files += Get-ChildItem -Path ( Join-Path $root 'icons' ) -Filter '*.png' | ForEach-Object { "icons/$( $_.Name )" }
+# Exactly what the extension loads, worked out from the manifest and the settings page, plus the license.
+# So a new script only needs adding where it's loaded. README, docs/, tests, build files and .git stay out,
+# and so does any stray image in icons/ that the manifest doesn't name. tests/package.spec.js checks the result.
+$files = @( 'manifest.json' )
+$files += $manifest.icons.PSObject.Properties.Value
+$files += $manifest.action.default_icon.PSObject.Properties.Value
+$files += $manifest.action.default_popup
+$files += $manifest.options_ui.page
+$files += $manifest.background.service_worker
+$files += $manifest.background.scripts
+$files += $manifest.content_scripts | ForEach-Object { $_.js }
+
+# The settings page loads its own scripts and stylesheet. Links to other sites don't match, they have a colon.
+$optionsPage = Get-Content -Raw -Encoding UTF8 ( Join-Path $root $manifest.options_ui.page )
+$files += [regex]::Matches( $optionsPage, '(?:src|href)="([\w./-]+\.(?:js|css))"' ) | ForEach-Object { $_.Groups[ 1 ].Value }
+
+$files += 'LICENSE'
+$files = @( $files | Select-Object -Unique )
 
 $dist = Join-Path $root 'dist'
 New-Item -ItemType Directory -Force $dist | Out-Null
@@ -82,4 +85,7 @@ finally
 	}
 }
 
-Write-Host "Built $zipPath ($( $files.Count ) files)"
+# The same files unpacked, straight from the ZIP, so what gets checked is exactly what gets uploaded
+[System.IO.Compression.ZipFile]::ExtractToDirectory( $zipPath, $unpacked )
+
+Write-Host "Built $zipPath ($( $files.Count ) files), unpacked in dist/extension"

@@ -1,0 +1,136 @@
+// @ts-check
+'use strict';
+
+// SettingsPage from settings-page.js, fed lists of events on a blank page. No settings page, no real timers:
+// each test says what happened and checks the state and the effects options.js would carry out.
+
+const path = require( 'node:path' );
+const { test, expect } = require( '@playwright/test' );
+const { ROOT } = require( './helpers' );
+
+test.beforeEach( async( { page } ) =>
+{
+	await page.route( 'https://extension.test/', ( route ) => route.fulfill( { contentType: 'text/html', body: '<!doctype html><title>test</title>' } ) );
+	await page.goto( 'https://extension.test/' );
+	await page.addScriptTag( { path: path.join( ROOT, 'settings-page.js' ) } );
+} );
+
+/** Runs the events from the start (sync off, as reported by the store) and collects every effect */
+const Feed = ( page, events ) => page.evaluate( ( events ) =>
+{
+	let { state } = SettingsPage( SETTINGS_PAGE_START, { type: 'stored', syncOn: false } );
+	const effects = [];
+
+	for( const event of events )
+	{
+		const result = SettingsPage( state, event );
+		state = result.state;
+		effects.push( ...result.effects );
+	}
+
+	return { state, effects };
+}, events );
+
+const On = { type: 'sync-switch', on: true };
+const Off = { type: 'sync-switch', on: false };
+const Done = ( result, extra = {} ) => ( { type: 'sync-done', on: true, result, ...extra } );
+
+test.describe( 'the sync switch', () =>
+{
+	test( 'turning it on asks the store, and says so when it worked', async( { page } ) =>
+	{
+		const { state, effects } = await Feed( page, [ On, Done( 'uploaded' ) ] );
+
+		expect( effects ).toEqual( [ { setSync: { on: true } }, { status: 'Sync turned on' } ] );
+		expect( state ).toMatchObject( { switchOn: true, syncBusy: false, asking: false } );
+	} );
+
+	test( 'different settings on both sides: it asks, with the switch on, and focus on the first answer', async( { page } ) =>
+	{
+		const { state, effects } = await Feed( page, [ On, Done( 'conflict' ) ] );
+
+		expect( effects.at( -1 ) ).toEqual( { focus: 'sync-keep-this' } );
+		expect( state ).toMatchObject( { switchOn: true, asking: true, syncBusy: false } );
+
+		// The store reporting "sync is still off" meanwhile doesn't flip the switch back while asking
+		expect( ( await Feed( page, [ On, Done( 'conflict' ), { type: 'stored', syncOn: false } ] ) ).state.switchOn ).toBe( true );
+	} );
+
+	test( 'answering the question turns sync on that way, and puts focus back on the switch', async( { page } ) =>
+	{
+		const { state, effects } = await Feed( page, [ On, Done( 'conflict' ), { type: 'sync-answer', keep: 'synced' }, Done( 'adopted', { keep: 'synced' } ) ] );
+
+		expect( effects.slice( 2 ) ).toEqual( [
+			{ setSync: { on: true, keep: 'synced' } },
+			{ status: 'Sync turned on, using the synced settings' },
+			{ focus: 'sync-settings' },
+		] );
+		expect( state ).toMatchObject( { switchOn: true, asking: false } );
+	} );
+
+	test( 'switching it off again while asking just stops asking, nothing is changed', async( { page } ) =>
+	{
+		const { state, effects } = await Feed( page, [ On, Done( 'conflict' ), Off ] );
+
+		expect( effects.filter( ( effect ) => 'setSync' in effect ) ).toHaveLength( 1 );
+		expect( state ).toMatchObject( { switchOn: false, asking: false } );
+	} );
+
+	test( 'flicking it while a change is running is ignored, so only one runs at a time', async( { page } ) =>
+	{
+		const { state, effects } = await Feed( page, [ On, Off ] );
+
+		expect( effects ).toEqual( [ { setSync: { on: true } } ] );
+		expect( state ).toMatchObject( { switchOn: true, syncBusy: true } );
+	} );
+
+	test( 'when it fails, the switch goes back and the reason is shown', async( { page } ) =>
+	{
+		const { state, effects } = await Feed( page, [ On, { type: 'sync-failed', on: true, message: 'Storage read failed' } ] );
+
+		expect( effects.at( -1 ) ).toEqual( { status: 'Could not change sync: Storage read failed' } );
+		expect( state ).toMatchObject( { switchOn: false, syncBusy: false } );
+	} );
+} );
+
+test.describe( 'Reset', () =>
+{
+	test( 'the first click only asks, the second resets', async( { page } ) =>
+	{
+		const once = await Feed( page, [ { type: 'reset-click' } ] );
+		expect( once.effects ).toEqual( [ { armReset: 4000 } ] );
+		expect( once.state.resetArmed ).toBe( true );
+
+		const twice = await Feed( page, [ { type: 'reset-click' }, { type: 'reset-click' } ] );
+		expect( twice.effects.at( -1 ) ).toEqual( { reset: true } );
+		expect( twice.state.resetArmed ).toBe( false );
+	} );
+
+	test( 'waiting too long or clicking elsewhere starts over', async( { page } ) =>
+	{
+		for( const end of [ 'reset-timeout', 'reset-blur' ] )
+		{
+			const { state, effects } = await Feed( page, [ { type: 'reset-click' }, { type: end }, { type: 'reset-click' } ] );
+
+			expect( effects.filter( ( effect ) => 'reset' in effect ), end ).toEqual( [] );
+			expect( state.resetArmed, end ).toBe( true );
+		}
+	} );
+} );
+
+test.describe( 'saving', () =>
+{
+	test( '"Saved" only when something was saved', async( { page } ) =>
+	{
+		expect( ( await Feed( page, [ { type: 'saved', written: true } ] ) ).effects ).toEqual( [ { status: 'Saved' } ] );
+		expect( ( await Feed( page, [ { type: 'saved', written: false } ] ) ).effects ).toEqual( [] );
+	} );
+
+	test( 'a failed save puts the stored settings back on screen and says why', async( { page } ) =>
+	{
+		expect( ( await Feed( page, [ { type: 'save-failed', message: 'Storage read failed' } ] ) ).effects ).toEqual( [
+			{ putBack: true },
+			{ status: 'Could not save: Storage read failed' },
+		] );
+	} );
+} );

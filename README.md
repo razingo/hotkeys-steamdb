@@ -62,7 +62,7 @@ The extension isn't in the browser stores yet, so it's loaded from source.
 
 ### Chrome, Edge, Brave, Opera
 
-1. Download this repository (**Code → Download ZIP**) and unzip it, or clone it. If you cloned it and ran `npm install` for the tests, Chrome won't load that folder because of `node_modules`. Build the ZIP with `build.ps1`, unzip it into a new, empty folder and load that folder instead.
+1. Download this repository (**Code → Download ZIP**) and unzip it, or clone it. If you cloned it and ran `npm install` for the tests, Chrome won't load that folder because of `node_modules`. Build it with `build.ps1` and load the `dist/extension` folder it creates instead.
 2. Open `chrome://extensions` (or `edge://extensions`).
 3. Turn on **Developer mode**.
 4. Click **Load unpacked** and choose the folder that contains `manifest.json`.
@@ -88,7 +88,7 @@ Click the extension's toolbar icon, or open its **Options** from the extensions 
 - **Change a shortcut:** click it and press the new key or combination. <kbd>Esc</kbd> cancels.
 - **Turn a shortcut off:** press <kbd>Backspace</kbd> or <kbd>Delete</kbd> while it's waiting for a key, or click **×**.
 - **Browser shortcuts:** ones the browser or your system keeps for itself, such as <kbd>Ctrl</kbd> + <kbd>T</kbd> or <kbd>Ctrl</kbd> + <kbd>W</kbd> (<kbd>Cmd</kbd> on a Mac), can't be used. Common ones such as <kbd>Ctrl</kbd> + <kbd>F</kbd> or <kbd>Space</kbd> can, but you'll see a warning: on SteamDB popups and the Steam store they do this extension's action instead of the browser's. The list knows the differences between Windows, Linux and Mac, and between Chrome and Firefox.
-- **Notes on shortcuts that won't work here:** shortcuts that came in through sync are checked too. If one can't work on this computer, its row says why and what to do: a key the browser keeps for itself, two actions on the same key (the one higher in the list wins), or a <kbd>Cmd</kbd> shortcut from a Mac, which usually does nothing on Windows or Linux. Nothing is changed for you, so it still works when you're back on the Mac.
+- **Notes on shortcuts that won't work here:** shortcuts that came in through sync are checked too. If one can't work on this computer, its row says why and what to do: a key the browser keeps for itself, two actions on the same key (the one higher in the list wins), or a <kbd>Cmd</kbd> shortcut from a Mac, which usually does nothing on Windows or Linux. A shortcut shown in red does nothing until you change it. Nothing is changed for you, so it still works when you're back on the Mac.
 - **Store page:** choose whether it opens in a background tab or switches to it.
 - **Also on the Steam store:** turn the shortcuts on Steam's own pages on or off.
 - **Sync settings between your browsers:** on by default, using your browser's sync when that's turned on. Turn it off to keep this browser's shortcuts to itself; the setting is per browser. When you turn it back on and the synced settings differ from this browser's, it asks which ones to keep.
@@ -130,9 +130,10 @@ The extension (everything that goes into the ZIP):
 | `hover-target.js` | Finds the game under the mouse on steamdb.info and the Steam store, and how each shortcut works there |
 | `content.js` | Runs on steamdb.info and the Steam store: listens for the shortcuts and does them |
 | `steam-page-click.js` | Runs in the Steam store page's own context and does the clicking for `content.js` |
-| `background.js` | Opens the store page in a new tab |
+| `background.js` | Opens the store page in a new tab, for Steam store links only. Uses `shared.js` |
 | `options.html`, `options.css`, `options.js`, `tabs.js` | Settings page and toolbar popup |
 | `key-recorder.js` | What the settings page does while a shortcut waits for a new key: recording, refusing, cancelling, and ignoring a key that's still held down |
+| `settings-page.js` | The rest of the settings page's state: the sync switch and its "which settings to keep?" question, Reset's two clicks, and what the status line says after saving |
 | `icons/` | Extension icons (16, 32, 48 and 128 px) |
 | `LICENSE` | MIT license |
 
@@ -142,29 +143,31 @@ Around it (not part of the extension):
 |------|---------|
 | `README.md`, `CHANGELOG.md` | This page, and what changed in each version |
 | `docs/` | Screenshots for this README |
-| `build.ps1` | Builds the ZIP for the browser stores in `dist/` and removes older builds there |
+| `build.ps1` | Builds the ZIP for the browser stores in `dist/`, unpacked in `dist/extension` too, and removes older builds there. The files come from what `manifest.json` and `options.html` load, plus the license |
+| `bump.ps1` | Raises the version in `manifest.json`, the bug report form and `CHANGELOG.md` |
 | `tests/`, `playwright.config.js`, `package.json`, `package-lock.json` | Automated tests and the exact versions of the test tools |
 | `.github/` | The bug report and idea forms, and the workflow that runs the tests on GitHub |
 | `.gitignore`, `.gitattributes` | Keep builds and test output out of git, and line endings consistent |
 
 ### How the files depend on each other
 
-- **`manifest.json`** loads `shared.js`, then `hover-target.js`, then `content.js` on both sites (`content.js` needs names from both), and `steam-page-click.js` on the Steam store only, in the page's own context. It also points to `background.js`, `options.html` and the icons.
-- **`options.html`** loads `options.css`, then `shared.js`, `key-recorder.js`, `tabs.js` and `options.js`, in that order. `key-recorder.js` needs `shared.js`, and `options.js` needs both. `options.js` and `tabs.js` look up elements by id in `options.html`. Only the settings page loads `key-recorder.js`; Steam and SteamDB pages never do.
+- **`manifest.json`** loads `shared.js`, then `hover-target.js`, then `content.js` on both sites (`content.js` needs names from both), and `steam-page-click.js` on the Steam store only, in the page's own context. It also points to `background.js` (Firefox loads `shared.js` before it from the manifest; Chrome's service worker loads `shared.js` itself), `options.html` and the icons.
+- **`options.html`** loads `options.css`, then `shared.js`, `key-recorder.js`, `settings-page.js`, `tabs.js` and `options.js`, in that order. `key-recorder.js` needs `shared.js`, and `options.js` needs all three. `options.js` and `tabs.js` look up elements by id in `options.html`, and each option's checkbox is marked with `data-option` and the option's id in `OPTIONS`. Only the settings page loads `key-recorder.js` and `settings-page.js`; Steam and SteamDB pages never do.
 - **`shared.js`** keeps its top-level names as `var`, not `const`, because Firefox runs each content script file separately and `content.js` couldn't see them otherwise. `hover-target.js` does the same for its one shared name, `FindHoverTarget`, and keeps its helpers inside.
-- **`content.js` and `steam-page-click.js`** talk through page events. Five go to the page: `hotkeys-steamdb:click`, `:toggle-wishlist`, `:toggle-ignore`, `:capsule-wishlist` and `:capsule-ignore`. One comes back, `:unavailable`, when the page couldn't do it; `content.js` then flashes amber. `hover-target.js` decides everything that can be read from the page's markup (for a capsule, it finds the ⋯ button the event goes to), so `steam-page-click.js` only checks what only the page can see, such as Steam's own wishlist functions. The key-press tests send every event, so renaming one side breaks them.
-- **`content.js` and `background.js`** talk through one message, `open-store`, to open a store page in a new tab.
+- **`content.js` and `steam-page-click.js`** talk through page events. Five go to the page: `hotkeys-steamdb:click`, `:toggle-wishlist`, `:toggle-ignore`, `:capsule-wishlist` and `:capsule-ignore`. One comes back, `:unavailable`, when the page couldn't do it; `content.js` then flashes amber. `content.js` keeps the five names in one table, and a combination that isn't in it flashes amber instead of sending an event nobody listens for. `hover-target.js` decides everything that can be read from the page's markup (for a capsule, it finds the ⋯ button the event goes to), so `steam-page-click.js` only checks what only the page can see, such as Steam's own wishlist functions. The key-press tests send every event, so renaming one side breaks them.
+- **`content.js` and `background.js`** talk through one message, `open-store`, to open a store page in a new tab. Both check the link with `IsSteamStoreLink` from `shared.js`. If `background.js` says no or its answer never comes, nothing opens and the game flashes amber; only when the extension can't be reached at all (a tab left open during an update) does `content.js` open the page itself. The tests run the real `background.js` behind the pretend extension API, see `tests/store-opener.spec.js`.
+- **A new option** is one line in `OPTIONS` in `shared.js` plus a checkbox with `data-option` in `options.html`; `options.js` wires it up by itself.
 - **A new shortcut action** in `shared.js` needs a default key and a cooldown group there, and a way for `hover-target.js` to find it on the page.
 - **Two actions on one key:** the order of `SHORTCUT_ACTIONS` decides which one wins, and only `shared.js` applies it: `ActionForKey` for key presses in `content.js`, `JudgeSettings` for the settings page's rows and `JudgeNewKey` for a key just recorded in `key-recorder.js`.
-- **`build.ps1`** has the list of files that go into the ZIP. `tests/helpers.js` reads the same list, so the tests check exactly what ships.
-- **The version** lives in `manifest.json`. The newest heading in `CHANGELOG.md` and the version example in the bug report form have to match it.
+- **`build.ps1`** works out the files that go into the ZIP from `manifest.json` and `options.html`, so a new script only needs adding where it's loaded. The tests run the build first (`tests/global-setup.js`), load the built extension and check that it has exactly what the extension loads, plus the license.
+- **The version** lives in `manifest.json`. The newest heading in `CHANGELOG.md` and the version example in the bug report form have to match it; `bump.ps1` changes all three, and the tests fail while the new CHANGELOG section is still empty.
 - **The default keys** live in `shared.js`. This README's shortcut table and its "Reset to defaults" line list them too, and so do the bug report form's shortcut choices, such as "Store (Q)". The settings page names the shortcuts rather than keys, so it stays right when you change them.
 
 `tests/package.spec.js` checks these links, so changing one side without the other fails the tests. The one it can't check is how `hover-target.js` finds a new action on the page; that needs its own tests on a mock page, in `tests/hover-target.spec.js`.
 
 ## Development
 
-The extension itself has no dependencies or build step. The tests need [Node.js](https://nodejs.org/) 20 or newer.
+The extension itself has no dependencies. The tests need [Node.js](https://nodejs.org/) 20 or newer, and PowerShell to build the extension first: Windows PowerShell, which comes with Windows, or [PowerShell 7](https://learn.microsoft.com/powershell/scripting/install/installing-powershell) (`pwsh`) on Mac and Linux.
 
 ```powershell
 npm install
@@ -172,15 +175,20 @@ npx playwright install chromium firefox
 npm test
 ```
 
-To build the ZIP and run Firefox's add-on validator on it, as GitHub does:
+The tests build the extension first, with `build.ps1`, so they always check what would ship. To build it yourself and run Firefox's add-on validator on it, as GitHub does:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File build.ps1
-Expand-Archive dist\popup-hotkeys-for-steamdb-*.zip dist\extension
 npm run lint
 ```
 
-The tests run the extension's scripts in Chromium and Firefox on mock SteamDB and Steam store pages, test the settings page, and load the packaged extension into Chromium. GitHub runs them, plus Firefox's add-on validator (`web-ext lint`), on every push.
+To raise the version for a release (`patch` for fixes, `minor` for something new):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File bump.ps1 patch
+```
+
+The tests run the extension's scripts in Chromium and Firefox on mock SteamDB and Steam store pages, test the settings page, and load the packaged extension into Chromium. The mock pages use Playwright's pretend clock, so tests skip ahead past the one-second cooldown instead of waiting for it. GitHub runs them, plus Firefox's add-on validator (`web-ext lint`), on every push.
 
 ## Troubleshooting
 

@@ -2,6 +2,7 @@
 'use strict';
 
 // FindHoverTarget from hover-target.js, called directly on the same sample pages the key-press tests use.
+// On SteamDB buttons are clicked right there (click); on Steam through the page's own context (page-click).
 // No keys and no cooldown: each test just asks "what's under the mouse, and how would each shortcut work here?"
 
 const { test, expect } = require( '@playwright/test' );
@@ -50,6 +51,16 @@ const Target = ( page ) => page.evaluate( () =>
 	} ] ) );
 } );
 
+// Which site the target is on, so content.js can apply the "Also on the Steam store" setting
+test( 'the target says which site it\'s on', async( { page } ) =>
+{
+	await OpenWithContentScript( page, { url: STEAMDB, html: SteamDbPage() } );
+	expect( await page.evaluate( () => FindHoverTarget().site ) ).toBe( 'steamdb' );
+
+	await OpenWithContentScript( page, { url: GAME_PAGE, html: SteamStorePage() } );
+	expect( await page.evaluate( () => FindHoverTarget().site ) ).toBe( 'steam' );
+} );
+
 test.describe( 'SteamDB popup', () =>
 {
 	test( 'with the SteamDB extension: Store opens the game, the others click their buttons', async( { page } ) =>
@@ -88,10 +99,10 @@ test.describe( 'Steam game page', () =>
 		await OpenWithContentScript( page, { url: GAME_PAGE, html: SteamStorePage() } );
 
 		expect( await Target( page ) ).toEqual( {
-			wishlist: { how: 'click', element: 'Add to your wishlist', flash: 'Add to your wishlist' },
-			follow: { how: 'click', element: 'Follow', flash: 'Follow' },
-			ignore: { how: 'click', element: 'Ignore', flash: 'Ignore' },
-			ignoreElsewhere: { how: 'click', element: expect.stringMatching( /^Played on Another Platform/ ), flash: 'Ignore' },
+			wishlist: { how: 'page-click', element: 'Add to your wishlist', flash: 'Add to your wishlist' },
+			follow: { how: 'page-click', element: 'Follow', flash: 'Follow' },
+			ignore: { how: 'page-click', element: 'Ignore', flash: 'Ignore' },
+			ignoreElsewhere: { how: 'page-click', element: expect.stringMatching( /^Played on Another Platform/ ), flash: 'Ignore' },
 		} );
 	} );
 
@@ -106,11 +117,11 @@ test.describe( 'Steam game page', () =>
 		} );
 	} );
 
-	test( 'signed out there\'s nothing to do', async( { page } ) =>
+	test( 'signed out there\'s nothing to do, so there\'s no target', async( { page } ) =>
 	{
 		await OpenWithContentScript( page, { url: GAME_PAGE, html: SteamStorePage( { signedIn: false } ) } );
 
-		expect( await Target( page ) ).toEqual( {} );
+		expect( await Target( page ) ).toBeNull();
 	} );
 } );
 
@@ -174,8 +185,8 @@ test.describe( 'Steam front page', () =>
 
 		expect( await Target( page ) ).toEqual( {
 			store: { how: 'open', href: 'https://store.steampowered.com/app/666/Older/', flash: 'Visit Product Page' },
-			wishlist: { how: 'click', element: 'Add to your wishlist', flash: 'Add to your wishlist' },
-			ignore: { how: 'click', element: 'Ignore', flash: 'Ignore' },
+			wishlist: { how: 'page-click', element: 'Add to your wishlist', flash: 'Add to your wishlist' },
+			ignore: { how: 'page-click', element: 'Ignore', flash: 'Ignore' },
 		} );
 	} );
 
@@ -220,7 +231,7 @@ test.describe( 'Steam sale page', () =>
 
 		expect( await Target( page ) ).toEqual( {
 			store: { how: 'open', href: link, flash: link },
-			wishlist: { how: 'click', element: 'Add to wishlist', flash: 'Add to wishlist' },
+			wishlist: { how: 'page-click', element: 'Add to wishlist', flash: 'Add to wishlist' },
 		} );
 	} );
 

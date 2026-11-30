@@ -29,11 +29,11 @@ test.describe( 'steamdb.info popup with the SteamDB extension', () =>
 
 	test( 'W, E and R press Wishlist, Follow and Ignore', async( { page } ) =>
 	{
-		// They share a 1 second cooldown, so wait between presses
+		// They share a 1 second cooldown, so skip ahead between presses (the page's clock is a pretend one)
 		await page.keyboard.press( 'KeyW' );
-		await page.waitForTimeout( 1100 );
+		await page.clock.runFor( 1100 );
 		await page.keyboard.press( 'KeyE' );
-		await page.waitForTimeout( 1100 );
+		await page.clock.runFor( 1100 );
 		await page.keyboard.press( 'KeyR' );
 
 		expect( await Clicks( page ) ).toMatchObject( { wishlist: 1, follow: 1, ignore: 1 } );
@@ -47,7 +47,7 @@ test.describe( 'steamdb.info popup with the SteamDB extension', () =>
 
 		expect( await Clicks( page ) ).toMatchObject( { wishlist: 1, follow: 0 } );
 
-		await page.waitForTimeout( 1100 );
+		await page.clock.runFor( 1100 );
 		await page.keyboard.press( 'KeyE' );
 
 		expect( ( await Clicks( page ) ).follow ).toBe( 1 );
@@ -185,6 +185,18 @@ test.describe( 'settings', () =>
 
 		expect( ( await Clicks( page ) ).follow ).toBe( 0 );
 		expect( await KeysSeenByPage( page ) ).toEqual( [ 'KeyE' ] );
+	} );
+
+	// Versions before 1.5.4 let you save Shift + Tab. It's still stored, but the rulebook refuses it, so it does nothing
+	test( 'a refused shortcut does nothing: a stored Shift + Tab still moves focus back', async( { page } ) =>
+	{
+		const settings = SettingsWith( { shortcuts: { store: { code: 'Tab', label: 'Tab', ctrl: false, alt: false, shift: true, meta: false } } } );
+		await OpenWithContentScript( page, { url: URL, html: SteamDbPage(), storage: { sync: { settings } } } );
+
+		await page.keyboard.press( 'Shift+Tab' );
+
+		expect( await SentMessages( page ) ).toEqual( [] );
+		expect( await KeysSeenByPage( page ) ).toEqual( [ 'ShiftLeft', 'Tab' ] );
 	} );
 
 	test( 'the store page can open in the foreground', async( { page } ) =>

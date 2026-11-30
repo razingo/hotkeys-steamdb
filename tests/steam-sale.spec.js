@@ -14,7 +14,7 @@ test( 'W presses the hovered tile\'s wishlist button, and again to remove', asyn
 	await OpenWithContentScript( page, { url: URL, html: SteamSalePage() } );
 	await page.hover( '.tile[data-app="2222"] img' );
 	await page.keyboard.press( 'KeyW' );
-	await page.waitForTimeout( 1100 );
+	await page.clock.runFor( 1100 );
 	await page.keyboard.press( 'KeyW' );
 
 	expect( ( await Clicks( page ) ).wishlist ).toEqual( [ '2222', 'remove:2222' ] );

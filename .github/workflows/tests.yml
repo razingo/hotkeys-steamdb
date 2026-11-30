@@ -36,9 +36,6 @@ jobs:
         shell: pwsh
         run: ./build.ps1
 
-      - name: Unpack the ZIP
-        run: unzip -q dist/*.zip -d dist/extension
-
       - name: Check the extension with Firefox's validator
         run: npm run lint
 

@@ -6,16 +6,20 @@
 const fs = require( 'node:fs' );
 const path = require( 'node:path' );
 const { test, expect } = require( '@playwright/test' );
-const { ROOT, ExtensionFiles } = require( './helpers' );
+const { ROOT, BUILT, ExtensionFiles } = require( './helpers' );
 
 const manifest = JSON.parse( fs.readFileSync( path.join( ROOT, 'manifest.json' ), 'utf8' ) );
+const Read = ( file ) => fs.readFileSync( path.join( ROOT, file ), 'utf8' );
 
 test.skip( ( { browserName } ) => browserName !== 'chromium', 'No browser needed, runs once' );
 
-test( 'every file the manifest refers to exists and is packaged', () =>
+/** Everything the extension loads: what the manifest names, and the scripts and stylesheet the settings page loads */
+const Referenced = () =>
 {
-	const packaged = new Set( ExtensionFiles() );
-	const referenced = [
+	const optionsPage = Read( manifest.options_ui.page );
+
+	return [
+		'manifest.json',
 		...Object.values( manifest.icons ),
 		...Object.values( manifest.action.default_icon ),
 		manifest.action.default_popup,
@@ -23,20 +27,32 @@ test( 'every file the manifest refers to exists and is packaged', () =>
 		manifest.background.service_worker,
 		...manifest.background.scripts,
 		...manifest.content_scripts.flatMap( ( script ) => script.js ),
+		...[ ...optionsPage.matchAll( /(?:src|href)="([\w./-]+\.(?:js|css))"/g ) ].map( ( match ) => match[ 1 ] ),
 	];
+};
 
-	for( const file of referenced )
+test( 'every file the extension loads exists and is in the build', () =>
+{
+	const packaged = new Set( ExtensionFiles() );
+
+	for( const file of Referenced() )
 	{
 		expect( fs.existsSync( path.join( ROOT, file ) ), `${file} exists` ).toBe( true );
 		expect( packaged.has( file ), `${file} is in the ZIP built by build.ps1` ).toBe( true );
 	}
 } );
 
-test( 'every file build.ps1 packages exists', () =>
+// build.ps1 works the list out from the manifest and the settings page, so this checks it got it right:
+// nothing missing, nothing extra (like a stray image in icons/), and every file the same as in the repository
+test( 'the build has exactly what the extension loads, plus the license', () =>
 {
-	for( const file of ExtensionFiles() )
+	const expected = [ ...new Set( [ ...Referenced(), 'LICENSE' ] ) ].sort();
+
+	expect( ExtensionFiles().sort() ).toEqual( expected );
+
+	for( const file of expected )
 	{
-		expect( fs.existsSync( path.join( ROOT, file ) ), `${file} exists` ).toBe( true );
+		expect( fs.readFileSync( path.join( BUILT, file ) ).equals( fs.readFileSync( path.join( ROOT, file ) ) ), `${file} is the same as in the repository` ).toBe( true );
 	}
 } );
 
@@ -73,7 +89,6 @@ test( 'version is a plain x.y.z number, as the stores require', () =>
 
 // The links between files that nothing else would catch if one side changed
 
-const Read = ( file ) => fs.readFileSync( path.join( ROOT, file ), 'utf8' );
 
 test( 'every script and stylesheet options.html loads is packaged, with shared.js first', () =>
 {
@@ -92,12 +107,30 @@ test( 'every script and stylesheet options.html loads is packaged, with shared.j
 	expect( scripts[ 0 ] ).toBe( 'shared.js' );
 	expect( scripts.indexOf( 'key-recorder.js' ) ).toBeGreaterThan( 0 );
 	expect( scripts.indexOf( 'key-recorder.js' ) ).toBeLessThan( scripts.indexOf( 'options.js' ) );
+
+	// options.js also uses SettingsPage from settings-page.js
+	expect( scripts.indexOf( 'settings-page.js' ) ).toBeGreaterThan( -1 );
+	expect( scripts.indexOf( 'settings-page.js' ) ).toBeLessThan( scripts.indexOf( 'options.js' ) );
 } );
 
-// The settings page is the only place that records keys, so Steam and SteamDB pages don't load the recorder
-test( 'key-recorder.js isn\'t a content script', () =>
+// A new option is one line in OPTIONS plus one checkbox marked with its id, which options.js wires up by itself
+test( 'every option in OPTIONS has exactly one checkbox on the settings page, and every checkbox has an option', () =>
 {
-	expect( manifest.content_scripts.flatMap( ( entry ) => entry.js ) ).not.toContain( 'key-recorder.js' );
+	const list = Read( 'shared.js' ).match( /var OPTIONS = \[([\s\S]*?)\];/ )[ 1 ];
+	const options = [ ...list.matchAll( /id: '(\w+)'/g ) ].map( ( match ) => match[ 1 ] );
+	const boxes = [ ...Read( 'options.html' ).matchAll( /data-option="(\w+)"/g ) ].map( ( match ) => match[ 1 ] );
+
+	expect( options.length ).toBeGreaterThan( 0 );
+	expect( [ ...boxes ].sort() ).toEqual( [ ...options ].sort() );
+} );
+
+// Only the settings page records keys and has a sync switch, so Steam and SteamDB pages don't load those files
+test( 'key-recorder.js and settings-page.js aren\'t content scripts', () =>
+{
+	const contentScripts = manifest.content_scripts.flatMap( ( entry ) => entry.js );
+
+	expect( contentScripts ).not.toContain( 'key-recorder.js' );
+	expect( contentScripts ).not.toContain( 'settings-page.js' );
 } );
 
 test( 'every element options.js and tabs.js look up exists in options.html', () =>
@@ -111,17 +144,6 @@ test( 'every element options.js and tabs.js look up exists in options.html', () 
 			expect( ids.has( id ), `#${id} (used by ${file}) is in options.html` ).toBe( true );
 		}
 	}
-} );
-
-test( 'background.js handles the open-store message content.js sends', () =>
-{
-	const content = Read( 'content.js' );
-	const background = Read( 'background.js' );
-
-	expect( content ).toContain( "type: 'open-store', url: href, background:" );
-	expect( background ).toContain( "message.type !== 'open-store'" );
-	expect( background ).toContain( 'message.url' );
-	expect( background ).toContain( 'message.background' );
 } );
 
 test( 'every shortcut action has a default key and a cooldown group', () =>
@@ -175,6 +197,17 @@ test( 'the changelog and the bug report form have the manifest\'s version', () =
 {
 	expect( Read( 'CHANGELOG.md' ).match( /^## (\d+\.\d+\.\d+)/m )[ 1 ] ).toBe( manifest.version );
 	expect( Read( '.github/ISSUE_TEMPLATE/bug_report.yml' ).match( /placeholder: (\d+\.\d+\.\d+)/ )[ 1 ] ).toBe( manifest.version );
+} );
+
+// bump.ps1 adds an empty section to fill in. A release shouldn't go out with it still empty.
+test( 'the newest changelog section is filled in', () =>
+{
+	const newest = Read( 'CHANGELOG.md' ).split( /^## /m )[ 1 ];
+	const bullets = newest.split( '\n' ).filter( ( line ) => line.startsWith( '-' ) );
+
+	expect( newest.trim().split( '\n' ).length, 'it says something' ).toBeGreaterThan( 1 );
+	expect( bullets.filter( ( line ) => line.trim() === '-' ), 'no empty "- " lines left from bump.ps1' ).toEqual( [] );
+	expect( newest, 'no empty parts left from bump.ps1' ).not.toMatch( /^### .+\n\n(?=###|$)/m );
 } );
 
 test( 'the README sections the issue forms link to exist', () =>

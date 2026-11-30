@@ -29,11 +29,11 @@
 				<h2 id="options-heading">Options</h2>
 				<div class="toggles">
 					<label class="toggle">
-						<input type="checkbox" role="switch" id="store-in-background">
+						<input type="checkbox" role="switch" id="store-in-background" data-option="storeInBackground">
 						<span>Open the store page in a background tab (stay on the page you're on)</span>
 					</label>
 					<label class="toggle">
-						<input type="checkbox" role="switch" id="steam-store-pages" aria-describedby="steam-store-pages-note">
+						<input type="checkbox" role="switch" id="steam-store-pages" data-option="steamStorePages" aria-describedby="steam-store-pages-note">
 						<span>
 							Also on the Steam store
 							<span id="steam-store-pages-note" class="toggle-note muted small">On game pages, the Wishlist, Follow and both Ignore shortcuts press Steam's own buttons. Elsewhere on the store (the front page, lists, recommendations, sale pages), hover over a game and use Store, Wishlist or Ignore. Needs you to be signed in to Steam.</span>
@@ -126,6 +126,7 @@
 
 	<script src="shared.js"></script>
 	<script src="key-recorder.js"></script>
+	<script src="settings-page.js"></script>
 	<script src="tabs.js"></script>
 	<script src="options.js"></script>
 </body>

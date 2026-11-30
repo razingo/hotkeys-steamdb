@@ -1,6 +1,6 @@
 'use strict';
 
-// Shared by content.js, options.js, key-recorder.js and tabs.js
+// Shared by content.js, options.js, key-recorder.js, tabs.js and background.js
 //
 // Settings are stored under "settings" in storage.sync, or storage.local when the user turns sync off.
 // That choice is stored as "syncSettings" in storage.local.
@@ -36,7 +36,8 @@ var PlainKey = ( letter ) => ( {
 } );
 
 // The on/off settings that aren't shortcuts. The defaults, loading and the "same settings?" check used by sync
-// are all built from this list, so a new option is one line here plus its checkbox on the settings page.
+// are all built from this list, so a new option is one line here plus its checkbox on the settings page
+// (an input with data-option="<its id>" in options.html; tests/package.spec.js checks they match).
 var OPTIONS = [
 	// Open the store page in a background tab instead of switching to it
 	{ id: 'storeInBackground', default: true },
@@ -57,6 +58,24 @@ var DEFAULT_SETTINGS = {
 };
 
 var ExtApi = globalThis.browser ?? globalThis.chrome;
+
+/**
+ * Whether a link may be opened by the Store shortcut: only pages on the Steam store, over https.
+ * content.js checks it before asking for a tab (and before its own fallback), and background.js checks it again.
+ * @param {string} url
+ */
+var IsSteamStoreLink = ( url ) =>
+{
+	try
+	{
+		const { protocol, hostname } = new URL( url );
+		return protocol === 'https:' && hostname === 'store.steampowered.com';
+	}
+	catch
+	{
+		return false;
+	}
+};
 
 var MODIFIER_KEYS = new Set( [ 'Control', 'Alt', 'AltGraph', 'Shift', 'Meta', 'OS', 'CapsLock', 'Fn' ] );
 
@@ -82,8 +101,6 @@ var DetectPlatform = ( nav = navigator ) =>
 };
 
 var PLATFORM = DetectPlatform();
-
-var IS_MAC = PLATFORM.mac;
 
 /** A stored shortcut is either null (turned off) or a full shortcut object. Anything else is ignored. */
 var IsValidShortcut = ( s ) => s === null || ( !!s && typeof s === 'object' &&
@@ -680,9 +697,16 @@ var JudgeNewKey = ( id, shortcut, shortcuts, platform = PLATFORM ) =>
 
 /**
  * Which action a key press means, or undefined. The first one in the list wins a shared key.
- * @param {KeyboardEvent} e @param {Record<string, Shortcut|null>} shortcuts
+ * Only active shortcuts count: one the rulebook refuses on this computer (say a Shift + Tab saved before 1.5.4)
+ * does nothing, so the key reaches the page as usual. It stays stored, and the settings page shows why.
+ * Warned ones stay active: a warning means it saves, but may not reach you.
+ * @param {KeyboardEvent} e @param {Record<string, Shortcut|null>} shortcuts @param {Platform} [platform]
  */
-var ActionForKey = ( e, shortcuts ) => SHORTCUT_ACTIONS.find( ( { id } ) => EventMatches( e, shortcuts[ id ] ) )?.id;
+var ActionForKey = ( e, shortcuts, platform = PLATFORM ) =>
+{
+	const verdicts = JudgeSettings( shortcuts, platform );
+	return SHORTCUT_ACTIONS.find( ( { id } ) => verdicts[ id ].verdict !== 'refused' && EventMatches( e, shortcuts[ id ] ) )?.id;
+};
 
 /** @param {KeyboardEvent} e @param {Shortcut|null} s */
 var EventMatches = ( e, s ) => !!s &&

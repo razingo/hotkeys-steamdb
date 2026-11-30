@@ -2,6 +2,23 @@
 
 What changed in each version. The newest is at the top.
 
+## 1.7.6
+
+### Fixed
+
+- Q only ever opens Steam store pages. If the extension refused a link, or its answer got lost, the page used to open it anyway, sometimes as a second tab. Now nothing opens and the game flashes amber. Only in a tab left open while the extension updated does Q still open the page itself, in front, because a page can't open background tabs.
+- When a change on the settings page couldn't be saved, it said so but kept showing the unsaved value. Now it shows what's really stored again. "Saved" only appears when something was actually saved.
+- A shortcut the settings page shows in red no longer does anything. One case slipped through before: a Shift + Tab saved before 1.5.4 still opened the store page and stopped focus from moving back.
+- Flicking the sync switch on and off quickly can't start two sync changes at once any more.
+
+### For developers
+
+- `IsSteamStoreLink` in `shared.js` is the one rule for which links Q may open, checked by `content.js` and again by `background.js`, which now loads `shared.js`. The tests run the real `background.js` (`tests/store-opener.spec.js`).
+- `settings-page.js` holds the settings page's own state (the sync switch and its question, Reset, the status after saving) as one function, `SettingsPage( state, event )`, like `RecordKey`. Option checkboxes are marked with `data-option`, so a new option is one line in `OPTIONS` plus its checkbox.
+- `ActionForKey` skips shortcuts the rulebook refuses.
+- `build.ps1` works out the files to ship from `manifest.json` and `options.html` and unpacks them into `dist/extension`. The tests build first and check that build. New `bump.ps1` raises the version everywhere and adds a CHANGELOG section that the tests won't let through empty.
+- The hover target says how a click is done on Steam (`page-click`) and which site it's on, and `content.js` keeps the page event names in one table. Tests skip ahead past the cooldown with a pretend clock, and CI fails a run when a test only passed on its retry.
+
 ## 1.7.5
 
 Nothing changes when you use it: every shortcut and every note on the settings page is the same as in 1.7.4.
