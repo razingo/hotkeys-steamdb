@@ -92,12 +92,30 @@ test( 'every script and stylesheet options.html loads is packaged, with shared.j
 	expect( scripts[ 0 ] ).toBe( 'shared.js' );
 	expect( scripts.indexOf( 'key-recorder.js' ) ).toBeGreaterThan( 0 );
 	expect( scripts.indexOf( 'key-recorder.js' ) ).toBeLessThan( scripts.indexOf( 'options.js' ) );
+
+	// options.js also uses SettingsPage from settings-page.js
+	expect( scripts.indexOf( 'settings-page.js' ) ).toBeGreaterThan( -1 );
+	expect( scripts.indexOf( 'settings-page.js' ) ).toBeLessThan( scripts.indexOf( 'options.js' ) );
 } );
 
-// The settings page is the only place that records keys, so Steam and SteamDB pages don't load the recorder
-test( 'key-recorder.js isn\'t a content script', () =>
+// A new option is one line in OPTIONS plus one checkbox marked with its id, which options.js wires up by itself
+test( 'every option in OPTIONS has exactly one checkbox on the settings page, and every checkbox has an option', () =>
 {
-	expect( manifest.content_scripts.flatMap( ( entry ) => entry.js ) ).not.toContain( 'key-recorder.js' );
+	const list = Read( 'shared.js' ).match( /var OPTIONS = \[([\s\S]*?)\];/ )[ 1 ];
+	const options = [ ...list.matchAll( /id: '(\w+)'/g ) ].map( ( match ) => match[ 1 ] );
+	const boxes = [ ...Read( 'options.html' ).matchAll( /data-option="(\w+)"/g ) ].map( ( match ) => match[ 1 ] );
+
+	expect( options.length ).toBeGreaterThan( 0 );
+	expect( [ ...boxes ].sort() ).toEqual( [ ...options ].sort() );
+} );
+
+// Only the settings page records keys and has a sync switch, so Steam and SteamDB pages don't load those files
+test( 'key-recorder.js and settings-page.js aren\'t content scripts', () =>
+{
+	const contentScripts = manifest.content_scripts.flatMap( ( entry ) => entry.js );
+
+	expect( contentScripts ).not.toContain( 'key-recorder.js' );
+	expect( contentScripts ).not.toContain( 'settings-page.js' );
 } );
 
 test( 'every element options.js and tabs.js look up exists in options.html', () =>

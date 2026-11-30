@@ -1,17 +1,21 @@
 'use strict';
 
 // The settings page and toolbar popup. Uses SettingsStore, JudgeSettings and the shortcut lists from shared.js,
-// and RecordKey from key-recorder.js for what happens while a shortcut waits for a new key.
+// RecordKey from key-recorder.js for what happens while a shortcut waits for a new key, and SettingsPage from
+// settings-page.js for the sync switch, Reset and the status after saving. This file wires the page to those
+// and draws what they say.
 
 ( () =>
 {
 	const list = document.getElementById( 'shortcuts' );
 	const template = /** @type {HTMLTemplateElement} */ ( document.getElementById( 'shortcut-row' ) );
-	const storeInBackground = /** @type {HTMLInputElement} */ ( document.getElementById( 'store-in-background' ) );
-	const steamStorePages = /** @type {HTMLInputElement} */ ( document.getElementById( 'steam-store-pages' ) );
 	const syncSettings = /** @type {HTMLInputElement} */ ( document.getElementById( 'sync-settings' ) );
+	const syncChoice = document.getElementById( 'sync-choice' );
 	const resetButton = document.getElementById( 'reset' );
 	const status = document.getElementById( 'status' );
+
+	// One checkbox per on/off option, marked with data-option="<its id in OPTIONS>" in options.html
+	const optionBoxes = /** @type {HTMLInputElement[]} */ ( [ ...document.querySelectorAll( 'input[data-option]' ) ] );
 
 	/**
 	 * What the page shows. SettingsStore.watch at the bottom fills it in and keeps it current, also while a key
@@ -19,6 +23,14 @@
 	 * @type {Settings|null}
 	 */
 	let settings = null;
+
+	/** The settings as the store last reported them, to put back on screen when a change couldn't be saved */
+	let stored = null;
+
+	/** The sync switch, its question, Reset's two clicks (settings-page.js) */
+	let page = SETTINGS_PAGE_START;
+	let resetTimer = 0;
+	const RESET_LABEL = resetButton.textContent;
 
 	/** What the key recorder (key-recorder.js) is doing: which row waits for a key, its preview, refusals, the held key */
 	let recorder = RECORDER_START;
@@ -43,25 +55,87 @@
 	 */
 	const Change = async( change ) =>
 	{
+		// On a copy, so the stored settings are still there to put back if saving fails
 		if( settings )
 		{
-			settings = change( settings ) ?? settings;
+			const copy = JSON.parse( JSON.stringify( settings ) );
+			settings = change( copy ) ?? copy;
 			Render();
 		}
 
 		try
 		{
-			await SettingsStore.update( change );
-			ShowStatus( 'Saved' );
+			Page( { type: 'saved', written: await SettingsStore.update( change ) } );
 		}
 		catch( error )
 		{
-			ShowStatus( `Could not save: ${error.message}` );
+			Page( { type: 'save-failed', message: error.message } );
+		}
+	};
+
+	/** Turns sync on or off through the store, and tells SettingsPage how it went */
+	const RunSync = async( { on, keep } ) =>
+	{
+		try
+		{
+			Page( { type: 'sync-done', on, keep, result: await SettingsStore.setSync( on, keep ) } );
+		}
+		catch( error )
+		{
+			Page( { type: 'sync-failed', on, message: error.message } );
+		}
+	};
+
+	/**
+	 * Hands one event to SettingsPage, draws its new state, then carries out what it asks for
+	 * @param {SettingsPageEvent} event
+	 */
+	const Page = ( event ) =>
+	{
+		const { state, effects } = SettingsPage( page, event );
+		page = state;
+		Render();
+
+		for( const effect of effects )
+		{
+			if( 'setSync' in effect )
+			{
+				RunSync( effect.setSync );
+			}
+			else if( 'focus' in effect )
+			{
+				document.getElementById( effect.focus ).focus();
+			}
+			else if( 'status' in effect )
+			{
+				ShowStatus( effect.status );
+			}
+			else if( 'armReset' in effect )
+			{
+				clearTimeout( resetTimer );
+				resetTimer = setTimeout( () => Page( { type: 'reset-timeout' } ), effect.armReset );
+			}
+			else if( 'reset' in effect )
+			{
+				clearTimeout( resetTimer );
+				recorder = RECORDER_START;
+				Change( () => CloneDefaults() );
+			}
+			else if( 'putBack' in effect )
+			{
+				settings = stored;
+				Render();
+			}
 		}
 	};
 
 	const Render = () =>
 	{
+		syncSettings.checked = page.switchOn;
+		syncChoice.hidden = !page.asking;
+		resetButton.textContent = page.resetArmed ? 'Click again to reset' : RESET_LABEL;
+		resetButton.classList.toggle( 'confirm', page.resetArmed );
+
 		if( !settings )
 		{
 			return;
@@ -103,8 +177,10 @@
 			warning.hidden = !warning.textContent;
 		}
 
-		storeInBackground.checked = settings.storeInBackground;
-		steamStorePages.checked = settings.steamStorePages;
+		for( const box of optionBoxes )
+		{
+			box.checked = settings[ box.dataset.option ];
+		}
 	};
 
 	/**
@@ -188,12 +264,12 @@
 
 	document.addEventListener( 'keyup', ( e ) => Record( e ) );
 
-	// Each checkbox and the option in OPTIONS (shared.js) it switches
-	for( const [ checkbox, option ] of [ [ storeInBackground, 'storeInBackground' ], [ steamStorePages, 'steamStorePages' ] ] )
+	for( const box of optionBoxes )
 	{
-		checkbox.addEventListener( 'change', () =>
+		box.addEventListener( 'change', () =>
 		{
-			const on = checkbox.checked;
+			const option = box.dataset.option;
+			const on = box.checked;
 			Change( ( s ) =>
 			{
 				s[ option ] = on;
@@ -201,101 +277,15 @@
 		} );
 	}
 
-	const syncChoice = document.getElementById( 'sync-choice' );
+	syncSettings.addEventListener( 'change', () => Page( { type: 'sync-switch', on: syncSettings.checked } ) );
+	document.getElementById( 'sync-keep-this' ).addEventListener( 'click', () => Page( { type: 'sync-answer', keep: 'this' } ) );
+	document.getElementById( 'sync-keep-synced' ).addEventListener( 'click', () => Page( { type: 'sync-answer', keep: 'synced' } ) );
 
-	/** Turns sync on or off; keep says which settings win if the synced ones differ from this browser's */
-	const ChangeSync = async( enabled, keep ) =>
-	{
-		try
-		{
-			const result = await SettingsStore.setSync( enabled, keep );
-
-			// Different settings on both sides: ask before replacing either. The switch stays on while asking.
-			if( result === 'conflict' )
-			{
-				syncChoice.hidden = false;
-				document.getElementById( 'sync-keep-this' ).focus();
-				return;
-			}
-
-			syncChoice.hidden = true;
-			syncSettings.checked = enabled;
-
-			// The store's watch below brings in the synced settings
-			if( result === 'adopted' )
-			{
-				ShowStatus( 'Sync turned on, using the synced settings' );
-			}
-			else
-			{
-				ShowStatus( enabled ? 'Sync turned on' : 'Sync turned off' );
-			}
-		}
-		catch( error )
-		{
-			syncChoice.hidden = true;
-			syncSettings.checked = !enabled;
-			ShowStatus( `Could not change sync: ${error.message}` );
-		}
-	};
-
-	syncSettings.addEventListener( 'change', () =>
-	{
-		if( !syncSettings.checked && !syncChoice.hidden )
-		{
-			// Switched off again while we were asking: nothing was changed yet, so just stop asking
-			syncChoice.hidden = true;
-			return;
-		}
-
-		ChangeSync( syncSettings.checked );
-	} );
-
-	// The question disappears once answered, so put keyboard focus back on the switch instead of losing it
-	const AnswerSyncQuestion = async( keep ) =>
-	{
-		await ChangeSync( true, keep );
-		syncSettings.focus();
-	};
-
-	document.getElementById( 'sync-keep-this' ).addEventListener( 'click', () => AnswerSyncQuestion( 'this' ) );
-	document.getElementById( 'sync-keep-synced' ).addEventListener( 'click', () => AnswerSyncQuestion( 'synced' ) );
-
-	// Reset asks for a second click, so one stray click can't wipe out your own shortcuts
-	const RESET_LABEL = resetButton.textContent;
-	let resetArmedUntil = 0;
-	let resetTimer = 0;
-
-	const DisarmReset = () =>
-	{
-		resetArmedUntil = 0;
-		resetButton.textContent = RESET_LABEL;
-		resetButton.classList.remove( 'confirm' );
-	};
-
-	resetButton.addEventListener( 'click', () =>
-	{
-		if( Date.now() > resetArmedUntil )
-		{
-			resetArmedUntil = Date.now() + 4000;
-			resetButton.textContent = 'Click again to reset';
-			resetButton.classList.add( 'confirm' );
-			clearTimeout( resetTimer );
-			resetTimer = setTimeout( DisarmReset, 4000 );
-			return;
-		}
-
-		clearTimeout( resetTimer );
-		DisarmReset();
-
-		recorder = RECORDER_START;
-		Change( () => CloneDefaults() );
-	} );
-
+	resetButton.addEventListener( 'click', () => Page( { type: 'reset-click' } ) );
 	resetButton.addEventListener( 'blur', () =>
 	{
 		clearTimeout( resetTimer );
-		DisarmReset();
+		Page( { type: 'reset-blur' } );
 	} );
 
 	// Shows the stored settings, and keeps them current when they change in another window (the popup and the
@@ -304,13 +294,7 @@
 	SettingsStore.watch( ( latest, syncOn ) =>
 	{
 		settings = latest;
-
-		// While asking which settings to keep, the switch shows "on" before sync really is, so leave it be
-		if( syncChoice.hidden )
-		{
-			syncSettings.checked = syncOn;
-		}
-
-		Render();
+		stored = latest;
+		Page( { type: 'stored', syncOn } );
 	} );
 } )();

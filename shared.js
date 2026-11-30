@@ -36,7 +36,8 @@ var PlainKey = ( letter ) => ( {
 } );
 
 // The on/off settings that aren't shortcuts. The defaults, loading and the "same settings?" check used by sync
-// are all built from this list, so a new option is one line here plus its checkbox on the settings page.
+// are all built from this list, so a new option is one line here plus its checkbox on the settings page
+// (an input with data-option="<its id>" in options.html; tests/package.spec.js checks they match).
 var OPTIONS = [
 	// Open the store page in a background tab instead of switching to it
 	{ id: 'storeInBackground', default: true },
