@@ -698,9 +698,16 @@ var JudgeNewKey = ( id, shortcut, shortcuts, platform = PLATFORM ) =>
 
 /**
  * Which action a key press means, or undefined. The first one in the list wins a shared key.
- * @param {KeyboardEvent} e @param {Record<string, Shortcut|null>} shortcuts
+ * Only active shortcuts count: one the rulebook refuses on this computer (say a Shift + Tab saved before 1.5.4)
+ * does nothing, so the key reaches the page as usual. It stays stored, and the settings page shows why.
+ * Warned ones stay active: a warning means it saves, but may not reach you.
+ * @param {KeyboardEvent} e @param {Record<string, Shortcut|null>} shortcuts @param {Platform} [platform]
  */
-var ActionForKey = ( e, shortcuts ) => SHORTCUT_ACTIONS.find( ( { id } ) => EventMatches( e, shortcuts[ id ] ) )?.id;
+var ActionForKey = ( e, shortcuts, platform = PLATFORM ) =>
+{
+	const verdicts = JudgeSettings( shortcuts, platform );
+	return SHORTCUT_ACTIONS.find( ( { id } ) => verdicts[ id ].verdict !== 'refused' && EventMatches( e, shortcuts[ id ] ) )?.id;
+};
 
 /** @param {KeyboardEvent} e @param {Shortcut|null} s */
 var EventMatches = ( e, s ) => !!s &&

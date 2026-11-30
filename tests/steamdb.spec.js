@@ -187,6 +187,18 @@ test.describe( 'settings', () =>
 		expect( await KeysSeenByPage( page ) ).toEqual( [ 'KeyE' ] );
 	} );
 
+	// Versions before 1.5.4 let you save Shift + Tab. It's still stored, but the rulebook refuses it, so it does nothing
+	test( 'a refused shortcut does nothing: a stored Shift + Tab still moves focus back', async( { page } ) =>
+	{
+		const settings = SettingsWith( { shortcuts: { store: { code: 'Tab', label: 'Tab', ctrl: false, alt: false, shift: true, meta: false } } } );
+		await OpenWithContentScript( page, { url: URL, html: SteamDbPage(), storage: { sync: { settings } } } );
+
+		await page.keyboard.press( 'Shift+Tab' );
+
+		expect( await SentMessages( page ) ).toEqual( [] );
+		expect( await KeysSeenByPage( page ) ).toEqual( [ 'ShiftLeft', 'Tab' ] );
+	} );
+
 	test( 'the store page can open in the foreground', async( { page } ) =>
 	{
 		const settings = SettingsWith( { storeInBackground: false } );

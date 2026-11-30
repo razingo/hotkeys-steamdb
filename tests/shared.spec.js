@@ -262,6 +262,19 @@ test( 'JudgeNewKey: a new key is refused if any other action has it, earlier or 
 	expect( await Judge( 'wishlist', 'KeyG' ) ).toMatchObject( { verdict: 'ok' } );
 } );
 
+test( 'ActionForKey: a shortcut the rulebook refuses does nothing, a warned one still works', async( { page } ) =>
+{
+	const Press = ( shortcuts, event, platform ) => page.evaluate( `ActionForKey( ${JSON.stringify( event )}, ${shortcuts}, ${JSON.stringify( platform )} )` );
+	const shiftTab = { code: 'Tab', label: 'Tab', ctrl: false, alt: false, shift: true, meta: false };
+	const winK = { code: 'KeyK', label: 'K', ctrl: false, alt: false, shift: false, meta: true };
+	const Event = ( s ) => ( { code: s.code, ctrlKey: s.ctrl, altKey: s.alt, shiftKey: s.shift, metaKey: s.meta } );
+
+	expect( await Press( WithKeys( { store: shiftTab } ), Event( shiftTab ), PLATFORMS[ 'Chrome on Windows' ] ) ).toBeUndefined();
+
+	// A Cmd shortcut synced from a Mac only gets a warning on Windows, so it stays active
+	expect( await Press( WithKeys( { store: winK } ), Event( winK ), PLATFORMS[ 'Chrome on Windows' ] ) ).toBe( 'store' );
+} );
+
 test( 'ActionForKey: the first action in the list wins a shared key, and a turned-off one matches nothing', async( { page } ) =>
 {
 	const Press = ( shortcuts, code ) => page.evaluate( `ActionForKey( { code: '${code}', ctrlKey: false, altKey: false, shiftKey: false, metaKey: false }, ${shortcuts} )` );
