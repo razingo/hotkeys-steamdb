@@ -13,11 +13,14 @@
 /**
  * How to do one action on the hover target:
  *  - open: open the Steam store page at href
- *  - click: press the element (on Steam, steam-page-click.js does the click)
+ *  - click: press the element right here (on SteamDB)
+ *  - page-click: press the element from the Steam page's own context, through steam-page-click.js, because
+ *    Steam's Wishlist button is a javascript: link and browsers don't run those when an extension clicks them
  *  - toggle: Steam's own wishlist and ignore functions, for games in Steam's older store sections
  *  - capsule: the option in the ... menu of one of Steam's newer capsules (element is that ... button)
- * @typedef {{how: 'open', href: string, flash: HTMLElement} | {how: 'click'|'toggle'|'capsule', element: HTMLElement, flash: HTMLElement}} HoverAction
- * @typedef {{actions: Record<string, HoverAction>}} HoverTarget
+ * @typedef {{how: 'open', href: string, flash: HTMLElement} | {how: 'click'|'page-click'|'toggle'|'capsule', element: HTMLElement, flash: HTMLElement}} HoverAction
+ * @typedef {{site: 'steam'|'steamdb', actions: Record<string, HoverAction>}} HoverTarget
+ *   site: where this is, so content.js can apply the "Also on the Steam store" setting without working it out itself
  */
 
 /** @type {() => HoverTarget|null} */
@@ -34,15 +37,8 @@ var FindHoverTarget = ( () =>
 
 	const CLICKABLE = 'a, button, [role="button"]';
 
-	const IsVisible = ( el ) =>
-	{
-		if( typeof el.checkVisibility === 'function' )
-		{
-			return el.checkVisibility( { checkOpacity: true, checkVisibilityCSS: true } );
-		}
-
-		return el.getClientRects().length > 0 && getComputedStyle( el ).visibility !== 'hidden';
-	};
+	// A fully transparent element doesn't count as shown. Every browser the manifest allows has checkVisibility.
+	const IsVisible = ( el ) => el.checkVisibility( { checkOpacity: true, checkVisibilityCSS: true } );
 
 	const LabelOf = ( el ) => ( el.textContent || el.getAttribute( 'aria-label' ) || '' ).trim().replace( /\s+/g, ' ' );
 
@@ -322,7 +318,8 @@ var FindHoverTarget = ( () =>
 		return { link, tileWishlist: FindTileWishlistButton( link ) ?? undefined };
 	};
 
-	// Turns the buttons a finder found into actions: Store opens its link, the rest get clicked
+	// Turns the buttons a finder found into actions: Store opens its link, the rest get clicked.
+	// Nothing to press (a signed-out game page, say) means no target, like everywhere else.
 	/** @param {Record<string, HTMLElement|undefined>} buttons */
 	const PressButtons = ( buttons ) =>
 	{
@@ -340,10 +337,10 @@ var FindHoverTarget = ( () =>
 			const flash = IsVisible( element ) ? element : ( buttons.ignore ?? element );
 			const href = action === 'store' ? element.closest( 'a[href]' )?.href : undefined;
 
-			actions[ action ] = href ? { how: 'open', href, flash } : { how: 'click', element, flash };
+			actions[ action ] = href ? { how: 'open', href, flash } : { how: IS_STEAM_STORE ? 'page-click' : 'click', element, flash };
 		}
 
-		return { actions };
+		return Object.keys( actions ).length ? { actions } : null;
 	};
 
 	// A game in Steam's older store sections: Store opens its page, Wishlist and Ignore use Steam's own functions
@@ -402,12 +399,15 @@ var FindHoverTarget = ( () =>
 		if( IS_STEAM_STORE )
 		{
 			// Whatever is under the mouse comes first, then the game page's own buttons
-			return FromDynamicItem( FindSteamDynamicItem() ) ??
+			const target = FromDynamicItem( FindSteamDynamicItem() ) ??
 				FromButtons( FindSteamHoveredBox() ) ??
 				FromHoveredGame( FindSteamHoveredGame() ) ??
 				FromButtons( FindSteamStoreButtons() );
+
+			return target && { site: 'steam', ...target };
 		}
 
-		return FromButtons( FindPopupButtons() );
+		const target = FromButtons( FindPopupButtons() );
+		return target && { site: 'steamdb', ...target };
 	};
 } )();

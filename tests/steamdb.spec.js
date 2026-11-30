@@ -29,11 +29,11 @@ test.describe( 'steamdb.info popup with the SteamDB extension', () =>
 
 	test( 'W, E and R press Wishlist, Follow and Ignore', async( { page } ) =>
 	{
-		// They share a 1 second cooldown, so wait between presses
+		// They share a 1 second cooldown, so skip ahead between presses (the page's clock is a pretend one)
 		await page.keyboard.press( 'KeyW' );
-		await page.waitForTimeout( 1100 );
+		await page.clock.runFor( 1100 );
 		await page.keyboard.press( 'KeyE' );
-		await page.waitForTimeout( 1100 );
+		await page.clock.runFor( 1100 );
 		await page.keyboard.press( 'KeyR' );
 
 		expect( await Clicks( page ) ).toMatchObject( { wishlist: 1, follow: 1, ignore: 1 } );
@@ -47,7 +47,7 @@ test.describe( 'steamdb.info popup with the SteamDB extension', () =>
 
 		expect( await Clicks( page ) ).toMatchObject( { wishlist: 1, follow: 0 } );
 
-		await page.waitForTimeout( 1100 );
+		await page.clock.runFor( 1100 );
 		await page.keyboard.press( 'KeyE' );
 
 		expect( ( await Clicks( page ) ).follow ).toBe( 1 );

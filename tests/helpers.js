@@ -150,6 +150,9 @@ const ContentScriptsFor = ( url ) =>
  */
 const OpenWithContentScript = async( page, { url, html, storage = {} } ) =>
 {
+	// A pretend clock that runs normally, so tests can skip ahead past the cooldown with page.clock.runFor
+	// instead of waiting for it. The content scripts' cooldown reads the page's clock, so this covers it.
+	await page.clock.install();
 	await page.addInitScript( InstallFakeExtensionApi, storage );
 	await page.route( url, ( route ) => route.fulfill( { contentType: 'text/html', body: html } ) );
 	await page.goto( url );

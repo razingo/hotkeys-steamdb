@@ -10,8 +10,8 @@ const SentMessages = ( page ) => page.evaluate( () => window.__sentMessages );
 
 const OpenStoreMessage = ( url ) => ( { type: 'open-store', url, background: true } );
 
-// Wishlist and Ignore share a 1 second cooldown
-const Cooldown = ( page ) => page.waitForTimeout( 1100 );
+// Wishlist and Ignore share a 1 second cooldown. The page's clock is a pretend one, so this skips ahead instantly.
+const Cooldown = ( page ) => page.clock.runFor( 1100 );
 
 const OpenFrontPage = ( { page } ) => OpenWithContentScript( page, { url: 'https://store.steampowered.com/', html: SteamFrontPage() } );
 
@@ -104,7 +104,8 @@ test.describe( 'recommendation box', () =>
 		await Cooldown( page );
 		await page.keyboard.press( 'KeyR' );
 
-		expect( await Clicks( page ) ).toMatchObject( { olderBoxWishlist: 1, olderBoxIgnore: 1, wishlist: [] } );
+		// Its buttons are javascript: links, which the browser runs a moment after the click
+		await expect.poll( () => Clicks( page ) ).toMatchObject( { olderBoxWishlist: 1, olderBoxIgnore: 1, wishlist: [] } );
 	} );
 } );
 

@@ -16,7 +16,7 @@ const PressEach = async( page, keys ) =>
 	{
 		if( index > 0 )
 		{
-			await page.waitForTimeout( 1100 );
+			await page.clock.runFor( 1100 );
 		}
 
 		await page.keyboard.press( key );

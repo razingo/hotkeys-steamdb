@@ -102,8 +102,6 @@ var DetectPlatform = ( nav = navigator ) =>
 
 var PLATFORM = DetectPlatform();
 
-var IS_MAC = PLATFORM.mac;
-
 /** A stored shortcut is either null (turned off) or a full shortcut object. Anything else is ignored. */
 var IsValidShortcut = ( s ) => s === null || ( !!s && typeof s === 'object' &&
 	typeof s.code === 'string' && s.code !== '' &&
