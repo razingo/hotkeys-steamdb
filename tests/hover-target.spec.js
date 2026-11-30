@@ -25,7 +25,23 @@ const Target = ( page ) => page.evaluate( () =>
 		return null;
 	}
 
-	const Name = ( el ) => el.dataset.dsAppid ? `game ${el.dataset.dsAppid}` : ( el.textContent.trim() || el.getAttribute( 'href' ) );
+	// A button with only a symbol, like a capsule's "...", is named by its tag and class
+	const Name = ( el ) =>
+	{
+		const text = el.textContent.trim();
+
+		if( el.dataset.dsAppid )
+		{
+			return `game ${el.dataset.dsAppid}`;
+		}
+
+		if( text && !/\w/.test( text ) )
+		{
+			return `${el.localName}.${el.className}`;
+		}
+
+		return text || el.getAttribute( 'href' );
+	};
 
 	return Object.fromEntries( Object.entries( target.actions ).map( ( [ action, todo ] ) => [ action, {
 		how: todo.how,
@@ -163,7 +179,7 @@ test.describe( 'Steam front page', () =>
 		} );
 	} );
 
-	test( 'a capsule uses its ... menu for Wishlist and Ignore', async( { page } ) =>
+	test( 'a capsule uses its ... menu for Wishlist and Ignore, and flashes the game', async( { page } ) =>
 	{
 		await page.hover( 'a[href*="/app/444/"]' );
 
@@ -171,8 +187,8 @@ test.describe( 'Steam front page', () =>
 
 		expect( await Target( page ) ).toEqual( {
 			store: { how: 'open', href: link, flash: link },
-			wishlist: { how: 'capsule', element: link, flash: link },
-			ignore: { how: 'capsule', element: link, flash: link },
+			wishlist: { how: 'capsule', element: 'button.menu-button', flash: link },
+			ignore: { how: 'capsule', element: 'button.menu-button', flash: link },
 		} );
 	} );
 

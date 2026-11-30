@@ -22,7 +22,9 @@
 	const IS_STEAM_STORE = location.hostname === 'store.steampowered.com';
 
 	const FLASH_OK = '#66c0f4';
-	const FLASH_COOLDOWN = '#e0a100';
+
+	// Amber: the key was seen but nothing happened, because of the cooldown or because Steam's page couldn't do it
+	const FLASH_NOTHING_DONE = '#e0a100';
 
 	// Remembers each button's own outline while it's flashing. Without this, a second flash within 300 ms
 	// would save the first flash's outline as "the original" and leave it on for good.
@@ -68,13 +70,39 @@
 		return true;
 	};
 
+	// Which element was flashed for each one sent to steam-page-click.js. When it answers "unavailable",
+	// the amber flash goes where the green one was: for a capsule that's the game, not its "..." button.
+	/** @type {WeakMap<HTMLElement, HTMLElement>} */
+	const sentTo = new WeakMap();
+
+	/** Sends an event to steam-page-click.js, which does it from the page's own context */
+	const SendToPage = ( name, element, flash ) =>
+	{
+		sentTo.set( element, flash );
+		element.dispatchEvent( new CustomEvent( name, { bubbles: true } ) );
+	};
+
+	if( IS_STEAM_STORE )
+	{
+		document.addEventListener( 'hotkeys-steamdb:unavailable', ( e ) =>
+		{
+			const flash = e.target instanceof HTMLElement && sentTo.get( e.target );
+
+			// Only for something this script sent, so the page can't make anything else flash
+			if( flash )
+			{
+				Flash( flash, FLASH_NOTHING_DONE );
+			}
+		} );
+	}
+
 	// On Steam, the click is done by steam-page-click.js in the page's own context: Steam's Wishlist button is a
 	// javascript: link, and browsers don't run those when an extension's content script clicks them.
-	const Press = ( button ) =>
+	const Press = ( button, flash ) =>
 	{
 		if( IS_STEAM_STORE )
 		{
-			button.dispatchEvent( new CustomEvent( 'hotkeys-steamdb:click', { bubbles: true } ) );
+			SendToPage( 'hotkeys-steamdb:click', button, flash );
 			return;
 		}
 
@@ -147,7 +175,7 @@
 		if( !TryStartCooldown( action ) )
 		{
 			// Too soon after the previous one: ignore the press, with an amber flash so it's clear why
-			Flash( todo.flash, FLASH_COOLDOWN );
+			Flash( todo.flash, FLASH_NOTHING_DONE );
 			return;
 		}
 
@@ -160,17 +188,17 @@
 				break;
 
 			case 'click':
-				Press( todo.element );
+				Press( todo.element, todo.flash );
 				break;
 
-			// A game in Steam's older store sections, or one of Steam's newer capsules:
+			// A game in Steam's older store sections, or one of Steam's newer capsules (sent to its "..." button):
 			// steam-page-click.js does it from the page's own context
 			case 'toggle':
-				todo.element.dispatchEvent( new CustomEvent( `hotkeys-steamdb:toggle-${action}`, { bubbles: true } ) );
+				SendToPage( `hotkeys-steamdb:toggle-${action}`, todo.element, todo.flash );
 				break;
 
 			case 'capsule':
-				todo.element.dispatchEvent( new CustomEvent( `hotkeys-steamdb:capsule-${action}`, { bubbles: true } ) );
+				SendToPage( `hotkeys-steamdb:capsule-${action}`, todo.element, todo.flash );
 				break;
 		}
 	}, true );
