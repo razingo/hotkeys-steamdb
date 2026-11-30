@@ -382,8 +382,11 @@ var ShortcutFromEvent = ( e ) =>
 	};
 };
 
-/** @param {Partial<Shortcut>} s */
-var ModifierNames = ( s ) =>
+/**
+ * The modifier keys' names, the way the given OS calls them (this computer's by default)
+ * @param {Partial<Shortcut>} s @param {Platform} [platform]
+ */
+var ModifierNames = ( s, platform = PLATFORM ) =>
 {
 	const parts = [];
 
@@ -394,7 +397,7 @@ var ModifierNames = ( s ) =>
 
 	if( s.alt )
 	{
-		parts.push( IS_MAC ? 'Option' : 'Alt' );
+		parts.push( platform.mac ? 'Option' : 'Alt' );
 	}
 
 	if( s.shift )
@@ -404,14 +407,14 @@ var ModifierNames = ( s ) =>
 
 	if( s.meta )
 	{
-		parts.push( IS_MAC ? 'Cmd' : 'Win' );
+		parts.push( platform.mac ? 'Cmd' : 'Win' );
 	}
 
 	return parts;
 };
 
-/** @param {Shortcut|null} s */
-var FormatShortcut = ( s ) => s ? [ ...ModifierNames( s ), s.label ].join( ' + ' ) : '';
+/** @param {Shortcut|null} s @param {Platform} [platform] */
+var FormatShortcut = ( s, platform = PLATFORM ) => s ? [ ...ModifierNames( s, platform ), s.label ].join( ' + ' ) : '';
 
 /** @param {Shortcut|null} a @param {Shortcut|null} b */
 var SameShortcut = ( a, b ) => !!a && !!b &&
@@ -577,13 +580,11 @@ var BrowserShortcutFor = ( s, platform = PLATFORM ) =>
 };
 
 /**
- * The shortcut rulebook: is this shortcut ok for this action on this computer?
- * The key recorder asks before saving a new key, and the settings page asks for every row it shows,
- * so shortcuts that came in through sync get the same notes as ones recorded here.
+ * The shortcut rulebook's rules for one key: is this shortcut ok for this action on this computer?
+ * Callers use JudgeSettings, JudgeNewKey and ActionForKey below, which know who wins a shared key.
+ * This one is shared too, so the tests can check the per-key rules on every OS and browser.
  *
- * `others` are the shortcuts that win over this one if they're the same key. When recording, that's
- * every other action. For stored settings it's the actions listed earlier, because content.js uses the
- * first action that matches.
+ * `others` are the shortcuts that win over this one if they're the same key.
  *
  * @param {Shortcut|null} shortcut
  * @param {{action: string, others?: {name: string, shortcut: Shortcut|null}[], platform?: Platform}} context
@@ -600,7 +601,7 @@ var JudgeShortcut = ( shortcut, { action, others = [], platform = PLATFORM } ) =
 		return { verdict: 'ok', reason: '', message: '' };
 	}
 
-	const name = FormatShortcut( shortcut );
+	const name = FormatShortcut( shortcut, platform );
 
 	// Shift + Tab moves back the other way, so it's just as needed as Tab itself
 	if( shortcut.code === 'Tab' && !shortcut.ctrl && !shortcut.alt && !shortcut.meta )
@@ -643,6 +644,45 @@ var JudgeShortcut = ( shortcut, { action, others = [], platform = PLATFORM } ) =
 
 	return { verdict: 'ok', reason: '', message: '' };
 };
+
+// A shared key: two actions with the same shortcut. Everything about who wins one is decided below.
+// When a key is pressed, content.js uses the first action in SHORTCUT_ACTIONS that matches, so in stored settings
+// the earlier action wins and the later one gets the note. A newly pressed key can't take one any other action has.
+
+/** Who wins against `id`: their names and shortcuts, for JudgeShortcut */
+var OthersFor = ( id, shortcuts, onlyEarlier ) =>
+{
+	const index = SHORTCUT_ACTIONS.findIndex( ( action ) => action.id === id );
+
+	return SHORTCUT_ACTIONS
+		.filter( ( action, i ) => action.id !== id && ( !onlyEarlier || i < index ) )
+		.map( ( action ) => ( { name: action.name, shortcut: shortcuts[ action.id ] } ) );
+};
+
+/**
+ * Verdicts for every action in stored settings, as the settings page shows them on its rows.
+ * They may have come in through sync or from an older version, so they get the same checks as a new key.
+ * @param {Record<string, Shortcut|null>} shortcuts @param {Platform} [platform]
+ * @returns {Record<string, {verdict: 'ok'|'refused'|'warned', reason: string, message: string}>}
+ */
+var JudgeSettings = ( shortcuts, platform = PLATFORM ) => Object.fromEntries( SHORTCUT_ACTIONS.map( ( { id, name } ) =>
+	[ id, JudgeShortcut( shortcuts[ id ], { action: name, others: OthersFor( id, shortcuts, true ), platform } ) ] ) );
+
+/**
+ * The verdict for a key just pressed for one action, before it's saved
+ * @param {string} id @param {Shortcut} shortcut @param {Record<string, Shortcut|null>} shortcuts @param {Platform} [platform]
+ */
+var JudgeNewKey = ( id, shortcut, shortcuts, platform = PLATFORM ) =>
+{
+	const { name } = SHORTCUT_ACTIONS.find( ( action ) => action.id === id );
+	return JudgeShortcut( shortcut, { action: name, others: OthersFor( id, shortcuts, false ), platform } );
+};
+
+/**
+ * Which action a key press means, or undefined. The first one in the list wins a shared key.
+ * @param {KeyboardEvent} e @param {Record<string, Shortcut|null>} shortcuts
+ */
+var ActionForKey = ( e, shortcuts ) => SHORTCUT_ACTIONS.find( ( { id } ) => EventMatches( e, shortcuts[ id ] ) )?.id;
 
 /** @param {KeyboardEvent} e @param {Shortcut|null} s */
 var EventMatches = ( e, s ) => !!s &&

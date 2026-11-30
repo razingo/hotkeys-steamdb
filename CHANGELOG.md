@@ -2,6 +2,16 @@
 
 What changed in each version. The newest is at the top.
 
+## 1.7.5
+
+Nothing changes when you use it: every shortcut and every note on the settings page is the same as in 1.7.4.
+
+### For developers
+
+- Who wins when two actions share a key is decided only in `shared.js` now: `JudgeSettings` gives a verdict for every row on the settings page, `JudgeNewKey` judges a key just recorded, and `ActionForKey` tells `content.js` which action a key press means. Callers no longer build their own list of other shortcuts.
+- `FormatShortcut` and `ModifierNames` take the OS as an optional input, so the rulebook's messages name keys for the OS they judged for ("Cmd + H" for a Mac, whatever machine runs the tests).
+- Comments in `hover-target.js` and `content.js` that described the wrong function or the wrong number of finders are fixed.
+
 ## 1.7.4
 
 ### Fixed

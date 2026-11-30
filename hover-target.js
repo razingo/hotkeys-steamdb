@@ -2,9 +2,10 @@
 
 // Finds what's under the mouse and what each shortcut can do with it. Used by content.js.
 //
-// Six finders, one per kind of place: SteamDB's game popup, a Steam game page, rows in Steam's store lists,
-// the front page's recommendation box with its own buttons, Steam's newer capsules, and sale page tiles.
-// Each says, for every action that works there, how to do it and which element to flash.
+// Five finders: SteamDB's game popup, a Steam game page, games in Steam's older store sections (list rows and
+// recommendation boxes), the front page's recommendation box with its own buttons, and any other game link
+// (Steam's newer capsules and sale page tiles). Each result says, for every action that works there, how to do it
+// and which element to flash.
 //
 // Only FindHoverTarget is shared. Everything else stays inside, because in Firefox all content scripts
 // share one global space and these helpers would end up in it.
@@ -247,8 +248,6 @@ var FindHoverTarget = ( () =>
 		return null;
 	};
 
-	// Any other game under the mouse: Store opens its page. On a game page, hovering a link to the same game
-	// doesn't count, so the page's own buttons still work.
 	// Steam's newer capsules (Discounts & Events, the Personal Calendar, ...) are links marked "Focusable".
 	// While the mouse is over one, Steam shows a "..." button next to it, whose menu Wishlist and Ignore use.
 	// That button is found here and handed to steam-page-click.js, which only opens the menu and picks the option.
@@ -300,6 +299,9 @@ var FindHoverTarget = ( () =>
 		return null;
 	};
 
+	// Any other game under the mouse: Store opens its page. On a game page, hovering a link to the same game
+	// doesn't count, so the page's own buttons still work. A capsule's "..." menu or a sale tile's own wishlist
+	// button handles Wishlist (and Ignore, for capsules).
 	const FindSteamHoveredGame = () =>
 	{
 		const link = Hovered()?.closest( 'a[href]' );

@@ -1,7 +1,7 @@
 'use strict';
 
 // The key recorder for the settings page: what happens while a shortcut row waits for a new key.
-// Loaded only by options.html, after shared.js (it uses ShortcutFromEvent and JudgeShortcut) and before options.js.
+// Loaded only by options.html, after shared.js (it uses ShortcutFromEvent and JudgeNewKey) and before options.js.
 //
 // It's one plain function, so tests can feed it events and check what comes out, without a page or timing:
 // RecordKey( state, event, settings ) returns the new state, at most one effect, and whether options.js
@@ -116,11 +116,7 @@ var RecordKey = ( state, event, settings ) =>
 	}
 
 	// A new key can't take one another action already has, wherever that action is in the list
-	const action = SHORTCUT_ACTIONS.find( ( other ) => other.id === id );
-	const others = SHORTCUT_ACTIONS
-		.filter( ( other ) => other.id !== id )
-		.map( ( other ) => ( { name: other.name, shortcut: settings.shortcuts[ other.id ] } ) );
-	const judged = JudgeShortcut( shortcut, { action: action.name, others } );
+	const judged = JudgeNewKey( id, shortcut, settings.shortcuts );
 
 	if( judged.verdict === 'refused' )
 	{
