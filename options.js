@@ -44,18 +44,20 @@
 		}
 	};
 
+	/** @type {Record<string, string>} why the last key pressed for a row was refused, until the row is clicked again */
+	const recordErrors = {};
+
+	// Shown on the next Render, which every caller does right after
 	const ShowError = ( id, text ) =>
 	{
-		const { error } = rows[ id ];
-		error.textContent = text;
-		error.hidden = !text;
+		recordErrors[ id ] = text;
 	};
 
 	const Render = () =>
 	{
-		for( const { id, name } of SHORTCUT_ACTIONS )
+		for( const [ index, { id, name } ] of SHORTCUT_ACTIONS.entries() )
 		{
-			const { key, clear } = rows[ id ];
+			const { key, clear, error, warning } = rows[ id ];
 			const shortcut = settings.shortcuts[ id ];
 			const isRecording = recording === id;
 
@@ -75,11 +77,17 @@
 
 			clear.disabled = !shortcut || isRecording;
 
-			// A shortcut the browser also uses works, but replaces the browser's action while it's active
-			const { warning } = rows[ id ];
-			const clash = isRecording ? null : BrowserShortcutFor( shortcut );
-			warning.textContent = clash ? `${FormatShortcut( shortcut )} is also the browser's shortcut to ${clash.does}. On SteamDB popups and the Steam store, it will do ${name} instead.` : '';
-			warning.hidden = !clash;
+			// Stored shortcuts can break the rules too: synced from a Mac, or saved by an older version.
+			// Earlier actions win a shared key, because content.js uses the first one that matches.
+			const others = SHORTCUT_ACTIONS.slice( 0, index ).map( ( other ) => ( { name: other.name, shortcut: settings.shortcuts[ other.id ] } ) );
+			const judged = isRecording ? null : JudgeShortcut( shortcut, { action: name, others } );
+
+			const errorText = recordErrors[ id ] || ( judged?.verdict === 'refused' ? judged.message : '' );
+			error.textContent = errorText;
+			error.hidden = !errorText;
+
+			warning.textContent = judged?.verdict === 'warned' ? judged.message : '';
+			warning.hidden = !warning.textContent;
 		}
 
 		storeInBackground.checked = settings.storeInBackground;
@@ -184,41 +192,21 @@
 			return;
 		}
 
-		// Shift + Tab moves back the other way, so it's just as needed as Tab itself
-		if( e.key === 'Tab' && !e.ctrlKey && !e.altKey && !e.metaKey )
+		// A new key can't take one another action already has, wherever that action is in the list
+		const action = SHORTCUT_ACTIONS.find( ( other ) => other.id === id );
+		const others = SHORTCUT_ACTIONS
+			.filter( ( other ) => other.id !== id )
+			.map( ( other ) => ( { name: other.name, shortcut: settings.shortcuts[ other.id ] } ) );
+		const judged = JudgeShortcut( shortcut, { action: action.name, others } );
+
+		if( judged.verdict === 'refused' )
 		{
-			ShowError( id, `${e.shiftKey ? 'Shift + Tab is' : 'Tab is'} needed to move around pages, pick another key.` );
+			ShowError( id, judged.message );
 			StopRecording();
 			return;
 		}
 
-		// Some keys (on-screen keyboards, a few media keys) have no key code. Saved like that, the shortcut
-		// would be thrown away as broken next time the settings load, and quietly turn back into the default.
-		if( !shortcut.code )
-		{
-			ShowError( id, 'This key can\'t be used for a shortcut, pick another one.' );
-			StopRecording();
-			return;
-		}
-
-		const browserShortcut = BrowserShortcutFor( shortcut );
-
-		if( browserShortcut?.reserved )
-		{
-			ShowError( id, `${FormatShortcut( shortcut )} is the browser's shortcut to ${browserShortcut.does}, and browsers don't let extensions use it. Pick another key.` );
-			StopRecording();
-			return;
-		}
-
-		const clash = SHORTCUT_ACTIONS.find( ( other ) => other.id !== id && SameShortcut( settings.shortcuts[ other.id ], shortcut ) );
-
-		if( clash )
-		{
-			ShowError( id, `${FormatShortcut( shortcut )} is already used by ${clash.name}.` );
-			StopRecording();
-			return;
-		}
-
+		// Warnings save anyway, Render shows them on the row
 		settings.shortcuts[ id ] = shortcut;
 		StopRecording();
 		Save();

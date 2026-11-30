@@ -1,146 +1,210 @@
 // @ts-check
 'use strict';
 
-// The browser-shortcut list in shared.js, checked in each browser's own page (IS_MAC decides Ctrl or Cmd)
+// The shortcut rulebook and the browser-shortcut list in shared.js.
+// Most tests pass the OS and browser in, so all six get checked on any machine.
 
 const path = require( 'node:path' );
 const { test, expect } = require( '@playwright/test' );
 const { ROOT } = require( './helpers' );
+
+/**
+ * A full shortcut from a short one. `mod: true` means Cmd on a Mac and Ctrl elsewhere, like the browsers do.
+ * It's needed inside the page, so it's added there as a script.
+ */
+const BUILD = `window.Build = ( s, platform ) =>
+{
+	const full = { label: s.code.replace( /^Key/, '' ), ctrl: false, alt: false, shift: false, meta: false, ...s };
+
+	if( s.mod )
+	{
+		full[ platform.mac ? 'meta' : 'ctrl' ] = true;
+	}
+
+	delete full.mod;
+	return full;
+};`;
 
 test.beforeEach( async( { page } ) =>
 {
 	await page.route( 'https://extension.test/', ( route ) => route.fulfill( { contentType: 'text/html', body: '<!doctype html><title>test</title>' } ) );
 	await page.goto( 'https://extension.test/' );
 	await page.addScriptTag( { path: path.join( ROOT, 'shared.js' ) } );
+	await page.addScriptTag( { content: BUILD } );
 } );
 
-const Check = ( page, shortcut ) => page.evaluate( ( s ) =>
+const PLATFORMS = {
+	'Chrome on Windows': { mac: false, windows: true, linux: false, firefox: false },
+	'Firefox on Windows': { mac: false, windows: true, linux: false, firefox: true },
+	'Chrome on a Mac': { mac: true, windows: false, linux: false, firefox: false },
+	'Firefox on a Mac': { mac: true, windows: false, linux: false, firefox: true },
+	'Chrome on Linux': { mac: false, windows: false, linux: true, firefox: false },
+	'Firefox on Linux': { mac: false, windows: false, linux: true, firefox: true },
+};
+
+/** The rulebook's verdict for one shortcut on one platform */
+const Judge = ( page, shortcut, platform, others = [] ) => page.evaluate( ( { shortcut, platform, others } ) => JudgeShortcut( Build( shortcut, platform ), {
+	action: 'Wishlist',
+	others: others.map( ( other ) => ( { name: other.name, shortcut: Build( other.shortcut, platform ) } ) ),
+	platform,
+} ), { shortcut, platform, others } );
+
+/** The browser shortcut it clashes with on one platform */
+const Clash = ( page, shortcut, platform ) => page.evaluate( ( { shortcut, platform } ) =>
+	BrowserShortcutFor( Build( shortcut, platform ), platform ), { shortcut, platform } );
+
+// One row per key that's treated differently somewhere. The reasons are in the order of PLATFORMS:
+// Chrome and Firefox on Windows, on a Mac, then on Linux. An empty string means the key is fine there.
+const TABLE = [
+	// Cmd + Q on a Mac, Ctrl + Q in Firefox on Linux, Ctrl + Shift + Q in Firefox on Windows.
+	// Chrome on Windows and Linux has no quit key at all.
+	[ 'Ctrl or Cmd + Q', { code: 'KeyQ', mod: true }, [ '', '', 'reserved', 'reserved', '', 'reserved' ] ],
+	[ 'Ctrl or Cmd + Shift + Q', { code: 'KeyQ', mod: true, shift: true }, [ '', 'reserved', '', '', '', '' ] ],
+
+	// The Mac hides the app with Cmd + H and minimizes it with Cmd + M before the page sees either.
+	// Elsewhere Ctrl + H opens the history, and Ctrl + M is free.
+	[ 'Ctrl or Cmd + H', { code: 'KeyH', mod: true }, [ 'browser-clash', 'browser-clash', 'reserved', 'reserved', 'browser-clash', 'browser-clash' ] ],
+	[ 'Ctrl or Cmd + M', { code: 'KeyM', mod: true }, [ '', '', 'reserved', 'reserved', '', '' ] ],
+
+	// Taken everywhere, but for something else in each browser (the messages are checked below)
+	[ 'Ctrl or Cmd + Shift + N', { code: 'KeyN', mod: true, shift: true }, [ 'reserved', 'reserved', 'reserved', 'reserved', 'reserved', 'reserved' ] ],
+	[ 'Ctrl or Cmd + Shift + M', { code: 'KeyM', mod: true, shift: true }, [ 'browser-clash', 'browser-clash', 'browser-clash', 'browser-clash', 'browser-clash', 'browser-clash' ] ],
+
+	// Firefox only
+	[ 'Ctrl or Cmd + Shift + P', { code: 'KeyP', mod: true, shift: true }, [ '', 'reserved', '', 'reserved', '', 'reserved' ] ],
+	[ '/', { code: 'Slash' }, [ '', 'browser-clash', '', 'browser-clash', '', 'browser-clash' ] ],
+
+	// Chrome's Mac list only has F7, the other function keys are Windows and Linux ones
+	[ 'F5', { code: 'F5' }, [ 'browser-clash', 'browser-clash', '', '', 'browser-clash', 'browser-clash' ] ],
+	[ 'F7', { code: 'F7' }, [ 'browser-clash', 'browser-clash', 'browser-clash', 'browser-clash', 'browser-clash', 'browser-clash' ] ],
+	[ 'Alt + Left', { code: 'ArrowLeft', alt: true }, [ 'browser-clash', 'browser-clash', '', '', 'browser-clash', 'browser-clash' ] ],
+	[ 'Ctrl or Cmd + Comma', { code: 'Comma', mod: true }, [ '', '', 'browser-clash', 'browser-clash', '', '' ] ],
+
+	// The Windows key (Cmd on a Mac) usually doesn't reach the browser outside a Mac. Mostly synced from one.
+	[ 'Cmd or Windows key + K', { code: 'KeyK', meta: true }, [ 'other-os', 'other-os', '', '', 'other-os', 'other-os' ] ],
+	[ 'Cmd or Windows key + F', { code: 'KeyF', meta: true }, [ 'other-os', 'other-os', 'browser-clash', 'browser-clash', 'other-os', 'other-os' ] ],
+
+	[ 'Q', { code: 'KeyQ' }, [ '', '', '', '', '', '' ] ],
+];
+
+for( const [ name, shortcut, reasons ] of TABLE )
 {
-	const mod = IS_MAC ? { meta: true } : { ctrl: true };
-	const full = { label: '', ctrl: false, alt: false, shift: false, meta: false, ...( s.mod ? mod : {} ), ...s };
-	delete full.mod;
-	return BrowserShortcutFor( full );
-}, shortcut );
+	test( `${name} on every OS and browser`, async( { page } ) =>
+	{
+		const got = [];
 
-test( 'knows reserved browser shortcuts', async( { page } ) =>
+		for( const platform of Object.values( PLATFORMS ) )
+		{
+			got.push( ( await Judge( page, shortcut, platform ) ).reason );
+		}
+
+		expect( got ).toEqual( reasons );
+	} );
+}
+
+test( 'keys that are taken everywhere say what they do in each browser', async( { page } ) =>
 {
-	expect( await Check( page, { code: 'KeyT', mod: true } ) ).toMatchObject( { does: 'open a new tab', reserved: true } );
-	expect( await Check( page, { code: 'KeyT', mod: true, shift: true } ) ).toMatchObject( { does: 'reopen a closed tab', reserved: true } );
-	expect( await Check( page, { code: 'Tab', ctrl: true } ) ).toMatchObject( { reserved: true } );
-} );
-
-test( 'knows common browser shortcuts that extensions can take over', async( { page } ) =>
-{
-	expect( await Check( page, { code: 'KeyF', mod: true } ) ).toEqual( { keys: 'Mod+KeyF', does: 'find in the page' } );
-	expect( await Check( page, { code: 'Space' } ) ).toMatchObject( { does: 'scroll down' } );
-	expect( await Check( page, { code: 'ArrowLeft', alt: true } ) ).toMatchObject( { does: 'go back' } );
-	expect( await Check( page, { code: 'F5' } ) ).toMatchObject( { does: 'reload the page' } );
-} );
-
-test( 'plain letters and unusual combinations are fine', async( { page } ) =>
-{
-	for( const shortcut of [ { code: 'KeyS' }, { code: 'KeyW' }, { code: 'KeyF', shift: true }, { code: 'KeyQ', mod: true, shift: true, alt: true } ] )
+	for( const [ name, platform ] of Object.entries( PLATFORMS ) )
 	{
-		expect( await Check( page, shortcut ), JSON.stringify( shortcut ) ).toBeNull();
-	}
+		const shiftN = await Judge( page, { code: 'KeyN', mod: true, shift: true }, platform );
+		const shiftM = await Judge( page, { code: 'KeyM', mod: true, shift: true }, platform );
 
-	expect( await page.evaluate( () => BrowserShortcutFor( null ) ) ).toBeNull();
-} );
-
-test( 'Firefox-only shortcuts only count in Firefox, and shared ones say what they do in each browser', async( { page, browserName } ) =>
-{
-	const privateWindow = await Check( page, { code: 'KeyP', mod: true, shift: true } );
-
-	// Ctrl + Shift + N and Ctrl + Shift + M are taken in both, but do something else in each
-	const shiftN = await Check( page, { code: 'KeyN', mod: true, shift: true } );
-	const shiftM = await Check( page, { code: 'KeyM', mod: true, shift: true } );
-
-	if( browserName === 'firefox' )
-	{
-		expect( privateWindow ).toMatchObject( { does: 'open a private window', reserved: true } );
-		expect( shiftN ).toMatchObject( { does: 'reopen a closed window', reserved: true } );
-		expect( shiftM ).toMatchObject( { does: 'open Responsive Design Mode' } );
-	}
-	else
-	{
-		expect( privateWindow ).toBeNull();
-		expect( shiftN ).toMatchObject( { does: 'open a private window', reserved: true } );
-		expect( shiftM ).toMatchObject( { does: 'switch to another profile' } );
-	}
-} );
-
-// Cmd + Q on a Mac, Ctrl + Q in Firefox on Linux, Ctrl + Shift + Q in Firefox on Windows.
-// Chrome on Windows and Linux has no quit key, so Ctrl + Q is free there.
-test( 'the quit key is only refused where it really quits', async( { page, browserName } ) =>
-{
-	const platform = await page.evaluate( () => navigator.platform );
-	const ctrlQ = await Check( page, { code: 'KeyQ', mod: true } );
-	const ctrlShiftQ = await Check( page, { code: 'KeyQ', mod: true, shift: true } );
-	const quits = { does: 'quit the browser', reserved: true };
-
-	if( /Mac/.test( platform ) )
-	{
-		expect( ctrlQ ).toMatchObject( quits );
-		expect( ctrlShiftQ ).toBeNull();
-	}
-	else if( browserName !== 'firefox' )
-	{
-		expect( ctrlQ ).toBeNull();
-		expect( ctrlShiftQ ).toBeNull();
-	}
-	else if( /Win/.test( platform ) )
-	{
-		expect( ctrlQ ).toBeNull();
-		expect( ctrlShiftQ ).toMatchObject( quits );
-	}
-	else
-	{
-		expect( ctrlQ ).toMatchObject( quits );
-		expect( ctrlShiftQ ).toBeNull();
+		expect( shiftN.message, name ).toContain( platform.firefox ? 'reopen a closed window' : 'open a private window' );
+		expect( shiftM.message, name ).toContain( platform.firefox ? 'open Responsive Design Mode' : 'switch to another profile' );
 	}
 } );
 
-// On a Mac, the system hides the app with Cmd + H and minimizes it with Cmd + M before the page sees either.
-// Neither this PC nor GitHub runs a Mac, so the page pretends to be one. shared.js reads the platform as it loads.
-test( 'on a Mac, Cmd + H, Cmd + M and Cmd + Q are refused, and warnings use the Mac\'s own keys', async( { page } ) =>
+test( 'warnings use the Mac\'s own meanings on a Mac, and the Windows ones elsewhere', async( { page } ) =>
+{
+	const mac = PLATFORMS[ 'Chrome on a Mac' ];
+	const windows = PLATFORMS[ 'Chrome on Windows' ];
+
+	expect( await Clash( page, { code: 'KeyY', mod: true }, mac ) ).toMatchObject( { does: 'open your history' } );
+	expect( await Clash( page, { code: 'KeyY', mod: true }, windows ) ).toMatchObject( { does: 'redo' } );
+	expect( await Clash( page, { code: 'KeyJ', mod: true, shift: true }, mac ) ).toMatchObject( { does: 'open your downloads' } );
+	expect( await Clash( page, { code: 'KeyJ', mod: true, shift: true }, windows ) ).toMatchObject( { does: 'open the console' } );
+	expect( await Clash( page, { code: 'KeyI', mod: true, alt: true }, mac ) ).toMatchObject( { does: 'open the developer tools' } );
+	expect( await Clash( page, { code: 'BracketLeft', mod: true }, mac ) ).toMatchObject( { does: 'go back' } );
+	expect( await Clash( page, { code: 'KeyJ', mod: true }, mac ) ).toBeNull();
+} );
+
+test( 'refuses Tab and Shift + Tab, which are needed to move around pages', async( { page } ) =>
+{
+	for( const platform of Object.values( PLATFORMS ) )
+	{
+		expect( await Judge( page, { code: 'Tab' }, platform ) ).toMatchObject( { verdict: 'refused', reason: 'tab', message: expect.stringMatching( /^Tab is needed/ ) } );
+		expect( await Judge( page, { code: 'Tab', shift: true }, platform ) ).toMatchObject( { verdict: 'refused', reason: 'tab', message: expect.stringMatching( /^Shift \+ Tab is needed/ ) } );
+
+		// Ctrl + Tab is the browser's, so it's refused for that reason instead
+		expect( await Judge( page, { code: 'Tab', ctrl: true }, platform ) ).toMatchObject( { verdict: 'refused', reason: 'reserved' } );
+	}
+} );
+
+test( 'refuses a key without a key code', async( { page } ) =>
+{
+	expect( await Judge( page, { code: '' }, PLATFORMS[ 'Chrome on Windows' ] ) ).toMatchObject( { verdict: 'refused', reason: 'no-code' } );
+} );
+
+test( 'refuses a key that wins for another action, and names that action', async( { page } ) =>
+{
+	const others = [ { name: 'Store', shortcut: { code: 'KeyQ' } }, { name: 'Follow', shortcut: { code: 'KeyE' } } ];
+	const judged = await Judge( page, { code: 'KeyQ' }, PLATFORMS[ 'Chrome on Linux' ], others );
+
+	expect( judged ).toEqual( { verdict: 'refused', reason: 'duplicate', message: 'Q is already used by Store. Pick another key.' } );
+
+	// Same key with a modifier is a different shortcut
+	expect( await Judge( page, { code: 'KeyQ', shift: true }, PLATFORMS[ 'Chrome on Linux' ], others ) ).toMatchObject( { verdict: 'ok' } );
+} );
+
+test( 'a browser-clash warning says which action takes over', async( { page } ) =>
+{
+	const judged = await Judge( page, { code: 'KeyF', mod: true }, PLATFORMS[ 'Chrome on Windows' ] );
+
+	expect( judged ).toEqual( {
+		verdict: 'warned',
+		reason: 'browser-clash',
+		message: 'Ctrl + F is also the browser\'s shortcut to find in the page. On SteamDB popups and the Steam store, it will do Wishlist instead.',
+	} );
+} );
+
+test( 'a turned-off shortcut and the default keys are fine everywhere', async( { page } ) =>
+{
+	for( const [ name, platform ] of Object.entries( PLATFORMS ) )
+	{
+		const verdicts = await page.evaluate( ( platform ) => [ null, ...Object.values( DEFAULT_SETTINGS.shortcuts ) ]
+			.map( ( s ) => JudgeShortcut( s, { action: 'Store', platform } ).verdict ), platform );
+
+		expect( verdicts, name ).toEqual( [ 'ok', 'ok', 'ok', 'ok', 'ok', 'ok' ] );
+	}
+} );
+
+test( 'works out the OS and browser from what the browser reports', async( { page } ) =>
+{
+	const Detect = ( nav ) => page.evaluate( ( nav ) => DetectPlatform( nav ), nav );
+	const firefox = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0) Gecko/20100101 Firefox/140.0';
+	const chrome = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36';
+
+	expect( await Detect( { platform: 'Win32', userAgent: firefox } ) ).toEqual( PLATFORMS[ 'Firefox on Windows' ] );
+	expect( await Detect( { platform: 'Linux x86_64', userAgent: chrome } ) ).toEqual( PLATFORMS[ 'Chrome on Linux' ] );
+	expect( await Detect( { platform: 'MacIntel', userAgent: chrome } ) ).toEqual( PLATFORMS[ 'Chrome on a Mac' ] );
+
+	// Some browsers leave platform empty, then the user agent decides
+	expect( await Detect( { platform: '', userAgent: firefox } ) ).toEqual( PLATFORMS[ 'Firefox on Windows' ] );
+} );
+
+// Neither this PC nor GitHub runs a Mac, so the page pretends to be one. shared.js reads the platform as it loads,
+// and this checks that the rulebook uses that by default when nothing is passed in.
+test( 'by default the rulebook judges for the computer it runs on', async( { page } ) =>
 {
 	await page.addInitScript( () => Object.defineProperty( Navigator.prototype, 'platform', { get: () => 'MacIntel' } ) );
 	await page.goto( 'https://extension.test/' );
 	await page.addScriptTag( { path: path.join( ROOT, 'shared.js' ) } );
 
-	expect( await page.evaluate( () => IS_MAC ) ).toBe( true );
-	expect( await Check( page, { code: 'KeyH', mod: true } ) ).toMatchObject( { does: 'hide the browser', reserved: true } );
-	expect( await Check( page, { code: 'KeyM', mod: true } ) ).toMatchObject( { does: 'minimize the window', reserved: true } );
-	expect( await Check( page, { code: 'KeyQ', mod: true } ) ).toMatchObject( { does: 'quit the browser', reserved: true } );
+	const result = await page.evaluate( () => ( {
+		mac: PLATFORM.mac,
+		cmdH: JudgeShortcut( { code: 'KeyH', label: 'H', ctrl: false, alt: false, shift: false, meta: true }, { action: 'Store' } ),
+	} ) );
 
-	// Warnings use the Mac's own meanings, from Chrome's Mac list, not the Windows ones
-	expect( await Check( page, { code: 'KeyY', mod: true } ) ).toMatchObject( { does: 'open your history' } );
-	expect( await Check( page, { code: 'KeyJ', mod: true, shift: true } ) ).toMatchObject( { does: 'open your downloads' } );
-	expect( await Check( page, { code: 'KeyI', mod: true, alt: true } ) ).toMatchObject( { does: 'open the developer tools' } );
-	expect( await Check( page, { code: 'BracketLeft', mod: true } ) ).toMatchObject( { does: 'go back' } );
-	expect( await Check( page, { code: 'Comma', mod: true } ) ).toMatchObject( { does: 'open the settings' } );
-
-	// Windows-only keys aren't warned about on a Mac, function keys included (only F7 is in Chrome's Mac list)
-	expect( await Check( page, { code: 'KeyJ', mod: true } ) ).toBeNull();
-	expect( await Check( page, { code: 'ArrowLeft', alt: true } ) ).toBeNull();
-	expect( await Check( page, { code: 'F5' } ) ).toBeNull();
-	expect( await Check( page, { code: 'F7' } ) ).toMatchObject( { does: 'turn on caret browsing' } );
-} );
-
-test( 'elsewhere, Ctrl + H opens the history and Ctrl + M is free', async( { page } ) =>
-{
-	test.skip( await page.evaluate( () => IS_MAC ), 'Runs on Windows and Linux' );
-
-	expect( await Check( page, { code: 'KeyH', mod: true } ) ).toEqual( { keys: 'Mod+KeyH', does: 'open your history', when: true } );
-	expect( await Check( page, { code: 'KeyM', mod: true } ) ).toBeNull();
-
-	// And the Windows meanings of keys that do something else on a Mac
-	expect( await Check( page, { code: 'KeyY', mod: true } ) ).toMatchObject( { does: 'redo' } );
-	expect( await Check( page, { code: 'KeyJ', mod: true, shift: true } ) ).toMatchObject( { does: 'open the console' } );
-	expect( await Check( page, { code: 'Comma', mod: true } ) ).toBeNull();
-} );
-
-test( 'the default shortcuts don\'t clash with the browser', async( { page } ) =>
-{
-	expect( await page.evaluate( () => Object.values( DEFAULT_SETTINGS.shortcuts ).map( BrowserShortcutFor ) ) ).toEqual( [ null, null, null, null, null ] );
+	expect( result.mac ).toBe( true );
+	expect( result.cmdH ).toMatchObject( { verdict: 'refused', reason: 'reserved', message: expect.stringMatching( /^Cmd \+ H is the browser's shortcut to hide the browser/ ) } );
 } );
