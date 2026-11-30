@@ -1,23 +1,17 @@
 'use strict';
 
-// Uses SHORTCUT_ACTIONS, LoadSettings, EventMatches and ExtApi from shared.js, and FindHoverTarget from hover-target.js
+// Uses SHORTCUT_ACTIONS, SettingsStore, EventMatches and ExtApi from shared.js, and FindHoverTarget from hover-target.js
 //
 // Runs on steamdb.info (buttons in the game popup) and on the Steam store: game pages, the front page,
 // store lists, recommendations and sale pages. hover-target.js finds what's under the mouse and how each
 // shortcut works there; this file listens for the keys and does it. On Steam, steam-page-click.js does the actual clicking.
 
-( async() =>
+( () =>
 {
-	let settings = await LoadSettings();
+	/** @type {Settings|null} null for the few milliseconds before they've loaded; keys are left alone until then */
+	let settings = null;
 
-	// Settings live in sync or local storage depending on the sync switch, so react to both
-	ExtApi.storage.onChanged.addListener( async( changes ) =>
-	{
-		if( changes.settings || changes.syncSettings )
-		{
-			settings = await LoadSettings();
-		}
-	} );
+	SettingsStore.watch( ( latest ) => settings = latest );
 
 	const IS_STEAM_STORE = location.hostname === 'store.steampowered.com';
 
@@ -136,7 +130,7 @@
 
 	document.addEventListener( 'keydown', ( e ) =>
 	{
-		if( e.repeat || e.isComposing )
+		if( e.repeat || e.isComposing || !settings )
 		{
 			return;
 		}

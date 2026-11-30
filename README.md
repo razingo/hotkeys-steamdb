@@ -126,7 +126,7 @@ The extension (everything that goes into the ZIP):
 | File | Purpose |
 |------|---------|
 | `manifest.json` | Extension manifest (Manifest V3, Chrome and Firefox) |
-| `shared.js` | Shortcut list, default keys, the rules for which keys can be used, settings storage and key matching. Used by `content.js`, `options.js` and `tabs.js` |
+| `shared.js` | Shortcut list, default keys and options, the rules for which keys can be used, the settings store (loading, saving, sync) and key matching. Used by `content.js`, `options.js` and `tabs.js` |
 | `hover-target.js` | Finds the game under the mouse on steamdb.info and the Steam store, and how each shortcut works there |
 | `content.js` | Runs on steamdb.info and the Steam store: listens for the shortcuts and does them |
 | `steam-page-click.js` | Runs in the Steam store page's own context and does the clicking for `content.js` |

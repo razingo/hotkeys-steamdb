@@ -3,14 +3,18 @@
 
 const fs = require( 'node:fs' );
 const path = require( 'node:path' );
+const vm = require( 'node:vm' );
 
 const ROOT = path.join( __dirname, '..' );
 
 /**
  * Runs in the test page before any of its scripts: a small stand-in for the browser's extension API
  * (storage.sync, storage.local, storage.onChanged and runtime.sendMessage).
- * Messages the content script sends end up in window.__sentMessages.
+ * Messages the content script sends end up in window.__sentMessages, and window.__writes counts storage writes.
  * With contextInvalidated, sendMessage throws like it does in a tab that was open while the extension updated.
+ * Tests can also make storage misbehave while the page runs:
+ * - window.__failReads = true makes every read fail
+ * - window.__readDelays = [ ms, ... ] holds back the next reads' answers (read now, answered later), one per read in order
  * @param {{sync?: object, local?: object, contextInvalidated?: boolean}} storage
  */
 const InstallFakeExtensionApi = ( storage ) =>
@@ -22,14 +26,13 @@ const InstallFakeExtensionApi = ( storage ) =>
 	const Area = ( name ) => ( {
 		get: async( keys ) =>
 		{
-			const stored = data[ name ];
-
-			if( keys === null || keys === undefined )
+			if( window.__failReads )
 			{
-				return clone( stored );
+				throw new Error( 'Storage read failed' );
 			}
 
-			const list = typeof keys === 'string' ? [ keys ] : Array.isArray( keys ) ? keys : Object.keys( keys );
+			const stored = data[ name ];
+			const list = keys === null || keys === undefined ? Object.keys( stored ) : typeof keys === 'string' ? [ keys ] : Array.isArray( keys ) ? keys : Object.keys( keys );
 			const result = {};
 
 			for( const key of list )
@@ -40,10 +43,18 @@ const InstallFakeExtensionApi = ( storage ) =>
 				}
 			}
 
+			const delay = window.__readDelays?.shift();
+
+			if( delay )
+			{
+				await new Promise( ( resolve ) => setTimeout( resolve, delay ) );
+			}
+
 			return result;
 		},
 		set: async( items ) =>
 		{
+			window.__writes++;
 			const changes = {};
 
 			for( const [ key, value ] of Object.entries( items ) )
@@ -61,6 +72,7 @@ const InstallFakeExtensionApi = ( storage ) =>
 
 	window.__storage = data;
 	window.__sentMessages = [];
+	window.__writes = 0;
 
 	// The extension's scripts use `browser` when it exists, so this takes priority over Chromium's own `chrome` object
 	window.browser = {
@@ -463,16 +475,23 @@ const SteamSalePage = ( { signedIn = true } = {} ) => `<!doctype html>
 /** A plain key shortcut, as the extension stores it */
 const Key = ( letter, modifiers = {} ) => ( { code: `Key${letter}`, label: letter, ctrl: false, alt: false, shift: false, meta: false, ...modifiers } );
 
+// The extension's own defaults, read by running shared.js here, so the tests can't drift from them
+const SHARED = ( () =>
+{
+	const sandbox = { navigator: { platform: '', userAgent: '' }, console };
+	vm.runInNewContext( fs.readFileSync( path.join( ROOT, 'shared.js' ), 'utf8' ), sandbox );
+	return sandbox;
+} )();
+
 /**
  * Settings as the extension stores them: the defaults, with the given shortcuts and options changed
  * @param {{shortcuts?: object, storeInBackground?: boolean, steamStorePages?: boolean}} [changes]
  */
-const SettingsWith = ( { shortcuts = {}, ...options } = {} ) => ( {
-	shortcuts: { store: Key( 'Q' ), wishlist: Key( 'W' ), follow: Key( 'E' ), ignore: Key( 'R' ), ignoreElsewhere: Key( 'T' ), ...shortcuts },
-	storeInBackground: true,
-	steamStorePages: true,
-	...options,
-} );
+const SettingsWith = ( { shortcuts = {}, ...options } = {} ) =>
+{
+	const defaults = JSON.parse( JSON.stringify( SHARED.DEFAULT_SETTINGS ) );
+	return { ...defaults, shortcuts: { ...defaults.shortcuts, ...shortcuts }, ...options };
+};
 
 /** The files that go into the extension, read from build.ps1 so there's one list */
 const ExtensionFiles = () =>
@@ -485,4 +504,4 @@ const ExtensionFiles = () =>
 	return [ ...files, ...icons ];
 };
 
-module.exports = { ROOT, OpenWithContentScript, OpenOptionsPage, SteamDbPage, SteamStorePage, SteamListPage, SteamFrontPage, SteamSalePage, Key, SettingsWith, ExtensionFiles };
+module.exports = { ROOT, InstallFakeExtensionApi, OpenWithContentScript, OpenOptionsPage, SteamDbPage, SteamStorePage, SteamListPage, SteamFrontPage, SteamSalePage, Key, SettingsWith, ExtensionFiles };

@@ -1,6 +1,6 @@
 'use strict';
 
-( async() =>
+( () =>
 {
 	const list = document.getElementById( 'shortcuts' );
 	const template = /** @type {HTMLTemplateElement} */ ( document.getElementById( 'shortcut-row' ) );
@@ -10,8 +10,12 @@
 	const resetButton = document.getElementById( 'reset' );
 	const status = document.getElementById( 'status' );
 
-	let settings = await LoadSettings();
-	syncSettings.checked = await IsSyncEnabled();
+	/**
+	 * What the page shows. SettingsStore.watch at the bottom fills it in and keeps it current, also while a key
+	 * is being recorded. It's only a copy for drawing: every change goes through SettingsStore.update.
+	 * @type {Settings|null}
+	 */
+	let settings = null;
 
 	/** @type {string|null} id of the action currently waiting for a key */
 	let recording = null;
@@ -31,11 +35,23 @@
 		statusTimer = setTimeout( () => status.textContent = '', 2000 );
 	};
 
-	const Save = async() =>
+	/**
+	 * Makes one change. It's shown right away, then the store applies it to what's stored now, so a change that
+	 * arrived from another window or computer in the meantime isn't overwritten. The store's answer comes back
+	 * through watch. If the settings can't be read, nothing is written.
+	 * @param {( settings: Settings ) => Settings|void} change
+	 */
+	const Change = async( change ) =>
 	{
+		if( settings )
+		{
+			settings = change( settings ) ?? settings;
+			Render();
+		}
+
 		try
 		{
-			await SaveSettings( settings );
+			await SettingsStore.update( change );
 			ShowStatus( 'Saved' );
 		}
 		catch( error )
@@ -55,6 +71,11 @@
 
 	const Render = () =>
 	{
+		if( !settings )
+		{
+			return;
+		}
+
 		for( const [ index, { id, name } ] of SHORTCUT_ACTIONS.entries() )
 		{
 			const { key, clear, error, warning } = rows[ id ];
@@ -139,10 +160,11 @@
 
 		clear.addEventListener( 'click', () =>
 		{
-			settings.shortcuts[ action.id ] = null;
 			ShowError( action.id, '' );
-			Render();
-			Save();
+			Change( ( s ) =>
+			{
+				s.shortcuts[ action.id ] = null;
+			} );
 		} );
 
 		rows[ action.id ] = { key, clear, error, warning };
@@ -151,7 +173,7 @@
 
 	document.addEventListener( 'keydown', ( e ) =>
 	{
-		if( !recording )
+		if( !recording || !settings )
 		{
 			return;
 		}
@@ -172,9 +194,11 @@
 
 		if( ( e.key === 'Backspace' || e.key === 'Delete' ) && noModifiers )
 		{
-			settings.shortcuts[ id ] = null;
-			StopRecording();
-			Save();
+			recording = null;
+			Change( ( s ) =>
+			{
+				s.shortcuts[ id ] = null;
+			} );
 			return;
 		}
 
@@ -207,9 +231,11 @@
 		}
 
 		// Warnings save anyway, Render shows them on the row
-		settings.shortcuts[ id ] = shortcut;
-		StopRecording();
-		Save();
+		recording = null;
+		Change( ( s ) =>
+		{
+			s.shortcuts[ id ] = shortcut;
+		} );
 	}, true );
 
 	document.addEventListener( 'keyup', ( e ) =>
@@ -221,17 +247,18 @@
 		}
 	} );
 
-	storeInBackground.addEventListener( 'change', () =>
+	// Each checkbox and the option in OPTIONS (shared.js) it switches
+	for( const [ checkbox, option ] of [ [ storeInBackground, 'storeInBackground' ], [ steamStorePages, 'steamStorePages' ] ] )
 	{
-		settings.storeInBackground = storeInBackground.checked;
-		Save();
-	} );
-
-	steamStorePages.addEventListener( 'change', () =>
-	{
-		settings.steamStorePages = steamStorePages.checked;
-		Save();
-	} );
+		checkbox.addEventListener( 'change', () =>
+		{
+			const on = checkbox.checked;
+			Change( ( s ) =>
+			{
+				s[ option ] = on;
+			} );
+		} );
+	}
 
 	const syncChoice = document.getElementById( 'sync-choice' );
 
@@ -240,7 +267,7 @@
 	{
 		try
 		{
-			const result = await SetSyncEnabled( enabled, settings, keep );
+			const result = await SettingsStore.setSync( enabled, keep );
 
 			// Different settings on both sides: ask before replacing either. The switch stays on while asking.
 			if( result === 'conflict' )
@@ -253,10 +280,9 @@
 			syncChoice.hidden = true;
 			syncSettings.checked = enabled;
 
+			// The store's watch below brings in the synced settings
 			if( result === 'adopted' )
 			{
-				settings = await LoadSettings();
-				Render();
 				ShowStatus( 'Sync turned on, using the synced settings' );
 			}
 			else
@@ -320,15 +346,14 @@
 
 		clearTimeout( resetTimer );
 		DisarmReset();
-		settings = CloneDefaults();
 
 		for( const { id } of SHORTCUT_ACTIONS )
 		{
 			ShowError( id, '' );
 		}
 
-		StopRecording();
-		Save();
+		recording = null;
+		Change( () => CloneDefaults() );
 	} );
 
 	resetButton.addEventListener( 'blur', () =>
@@ -337,22 +362,19 @@
 		DisarmReset();
 	} );
 
-	Render();
-
-	// Keep in sync if settings are changed in another window (e.g. popup and options tab both open)
-	ExtApi?.storage?.onChanged.addListener( async( changes ) =>
+	// Shows the stored settings, and keeps them current when they change in another window (the popup and the
+	// settings tab both open) or on another computer through sync. That includes while a key is being recorded:
+	// the other rows update, and the row being recorded keeps waiting for its key.
+	SettingsStore.watch( ( latest, syncOn ) =>
 	{
-		if( ( changes.settings || changes.syncSettings ) && !recording )
+		settings = latest;
+
+		// While asking which settings to keep, the switch shows "on" before sync really is, so leave it be
+		if( syncChoice.hidden )
 		{
-			settings = await LoadSettings();
-
-			// While asking which settings to keep, the switch shows "on" before sync really is, so leave it be
-			if( syncChoice.hidden )
-			{
-				syncSettings.checked = await IsSyncEnabled();
-			}
-
-			Render();
+			syncSettings.checked = syncOn;
 		}
+
+		Render();
 	} );
 } )();

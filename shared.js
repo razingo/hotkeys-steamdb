@@ -35,6 +35,15 @@ var PlainKey = ( letter ) => ( {
 	meta: false,
 } );
 
+// The on/off settings that aren't shortcuts. The defaults, loading and the "same settings?" check used by sync
+// are all built from this list, so a new option is one line here plus its checkbox on the settings page.
+var OPTIONS = [
+	// Open the store page in a background tab instead of switching to it
+	{ id: 'storeInBackground', default: true },
+	// Shortcuts also work on the Steam store, not just on steamdb.info
+	{ id: 'steamStorePages', default: true },
+];
+
 /** @type {Settings} */
 var DEFAULT_SETTINGS = {
 	shortcuts: {
@@ -44,9 +53,7 @@ var DEFAULT_SETTINGS = {
 		ignore: PlainKey( 'R' ),
 		ignoreElsewhere: PlainKey( 'T' ),
 	},
-	storeInBackground: true,
-	// Shortcuts also work on the Steam store, not just on steamdb.info
-	steamStorePages: true,
+	...Object.fromEntries( OPTIONS.map( ( option ) => [ option.id, option.default ] ) ),
 };
 
 var ExtApi = globalThis.browser ?? globalThis.chrome;
@@ -100,11 +107,11 @@ var NormalizeSettings = ( stored ) =>
 		return settings;
 	}
 
-	for( const option of [ 'storeInBackground', 'steamStorePages' ] )
+	for( const { id } of OPTIONS )
 	{
-		if( typeof stored[ option ] === 'boolean' )
+		if( typeof stored[ id ] === 'boolean' )
 		{
-			settings[ option ] = stored[ option ];
+			settings[ id ] = stored[ id ];
 		}
 	}
 
@@ -120,43 +127,6 @@ var NormalizeSettings = ( stored ) =>
 	return settings;
 };
 
-/** @returns {Promise<Settings>} */
-var LoadSettings = async() =>
-{
-	try
-	{
-		const area = await IsSyncEnabled() ? 'sync' : 'local';
-		return NormalizeSettings( ( await ExtApi.storage[ area ].get( 'settings' ) ).settings );
-	}
-	catch( error )
-	{
-		console.error( '[Popup Hotkeys for SteamDB] Failed to load settings', error );
-		return CloneDefaults();
-	}
-};
-
-/** @param {Settings} settings */
-var SaveSettings = async( settings ) =>
-{
-	const area = await IsSyncEnabled() ? 'sync' : 'local';
-	await ExtApi.storage[ area ].set( { settings } );
-};
-
-// Whether settings sync between browsers. This choice itself is stored locally, so each browser decides for itself.
-/** @returns {Promise<boolean>} */
-var IsSyncEnabled = async() =>
-{
-	try
-	{
-		const { syncSettings } = await ExtApi.storage.local.get( 'syncSettings' );
-		return syncSettings !== false;
-	}
-	catch
-	{
-		return true;
-	}
-};
-
 /**
  * Whether two stored settings do the same thing. Shortcuts are compared by key and modifiers, not by their label:
  * the same key can be labelled differently on another keyboard layout (e.g. "'" here, "Ä" on a German one).
@@ -166,8 +136,7 @@ var SameSettings = ( a, b ) =>
 	const first = NormalizeSettings( a );
 	const second = NormalizeSettings( b );
 
-	return first.storeInBackground === second.storeInBackground &&
-		first.steamStorePages === second.steamStorePages &&
+	return OPTIONS.every( ( { id } ) => first[ id ] === second[ id ] ) &&
 		SHORTCUT_ACTIONS.every( ( { id } ) =>
 		{
 			const x = first.shortcuts[ id ];
@@ -177,54 +146,168 @@ var SameSettings = ( a, b ) =>
 };
 
 /**
- * Turns sync on or off.
+ * The settings store: the only thing that reads or writes settings. content.js and options.js talk to it,
+ * nothing else keeps its own copy as the truth.
  *
- * Off: this browser keeps its current settings, now stored locally. Returns 'kept'.
- *
- * On: nothing is overwritten without asking.
- * - Nothing synced yet: this browser's settings become the synced ones ('uploaded').
- * - Synced settings are the same as this browser's: sync just turns on ('same').
- * - They differ: sync stays off and this returns 'conflict', so the settings page can ask which to keep.
- *   Call again with keep = 'this' (upload this browser's, 'uploaded') or 'synced' (switch to those, 'adopted').
- *
- * @param {boolean} enabled @param {Settings} settings @param {'this'|'synced'} [keep]
- * @returns {Promise<'kept'|'uploaded'|'same'|'adopted'|'conflict'>}
+ * - load(): the current settings, or the defaults if they can't be read, so the shortcuts still work
+ * - update( change ): reads what's stored now, lets change edit it, and writes it back only if something changed.
+ *   Never writes after a failed read, so a read error can't replace your settings with the defaults.
+ * - watch( callback ): calls back now and after every change with the newest settings and whether sync is on
+ * - setSync( on, keep ): turns sync on or off, see below
  */
-var SetSyncEnabled = async( enabled, settings, keep ) =>
+var SettingsStore = ( () =>
 {
-	if( !enabled )
+	const LOG_PREFIX = '[Popup Hotkeys for SteamDB]';
+
+	// Whether settings sync between browsers. This choice itself is stored locally, so each browser decides for itself.
+	const IsSyncOn = async() => ( await ExtApi.storage.local.get( 'syncSettings' ) ).syncSettings !== false;
+
+	// Straight from storage. Throws if that fails; each caller decides what a failure means.
+	/** @returns {Promise<{settings: Settings, syncOn: boolean}>} */
+	const Read = async() =>
 	{
-		await ExtApi.storage.local.set( { syncSettings: false, settings } );
-		return 'kept';
-	}
+		const syncOn = await IsSyncOn();
+		const { settings } = await ExtApi.storage[ syncOn ? 'sync' : 'local' ].get( 'settings' );
 
-	const { settings: synced } = await ExtApi.storage.sync.get( 'settings' );
-	const hasSynced = !!synced && typeof synced === 'object';
-	const same = hasSynced && SameSettings( synced, settings );
+		return { settings: NormalizeSettings( settings ), syncOn };
+	};
 
-	if( hasSynced && !same && !keep )
+	/** @returns {Promise<Settings>} */
+	const load = async() =>
 	{
-		return 'conflict';
-	}
+		try
+		{
+			return ( await Read() ).settings;
+		}
+		catch( error )
+		{
+			console.error( LOG_PREFIX, 'Failed to load settings', error );
+			return CloneDefaults();
+		}
+	};
 
-	// Upload first, then switch over. The other way round, open tabs react to the switch and could read
-	// the synced settings for a moment before this browser's have arrived there.
-	const upload = !hasSynced || keep === 'this';
-
-	if( upload )
+	/**
+	 * change gets a copy of the stored settings to edit, or returns whole new settings (Reset returns the defaults).
+	 * Skipping writes that change nothing keeps well clear of the browser's limit on how often sync may be written.
+	 * Labels count as a change, so re-recording the same key on another keyboard layout still saves the new label.
+	 * @param {( settings: Settings ) => Settings|void} change
+	 * @returns {Promise<boolean>} whether anything was written
+	 */
+	const update = async( change ) =>
 	{
-		await ExtApi.storage.sync.set( { settings } );
-	}
+		const { settings, syncOn } = await Read();
+		const before = JSON.stringify( settings );
+		const after = NormalizeSettings( change( settings ) ?? settings );
 
-	await ExtApi.storage.local.set( { syncSettings: true } );
+		if( JSON.stringify( after ) === before )
+		{
+			return false;
+		}
 
-	if( upload )
+		await ExtApi.storage[ syncOn ? 'sync' : 'local' ].set( { settings: after } );
+		return true;
+	};
+
+	/**
+	 * Two changes close together (turning sync on writes to both storage areas) start two reads, which can finish
+	 * in either order. Each read is numbered, and an answer older than one already passed on is dropped.
+	 * @param {( settings: Settings, syncOn: boolean ) => void} callback
+	 */
+	const watch = ( callback ) =>
 	{
-		return 'uploaded';
-	}
+		let started = 0;
+		let delivered = 0;
 
-	return same ? 'same' : 'adopted';
-};
+		const Refresh = async() =>
+		{
+			const mine = ++started;
+			let result;
+
+			try
+			{
+				result = await Read();
+			}
+			catch( error )
+			{
+				console.error( LOG_PREFIX, 'Failed to load settings', error );
+				result = { settings: CloneDefaults(), syncOn: true };
+			}
+
+			if( mine < delivered )
+			{
+				return;
+			}
+
+			delivered = mine;
+			callback( result.settings, result.syncOn );
+		};
+
+		// Settings live in sync or local storage depending on the sync switch, so react to both
+		ExtApi.storage.onChanged.addListener( ( changes ) =>
+		{
+			if( changes.settings || changes.syncSettings )
+			{
+				Refresh();
+			}
+		} );
+
+		Refresh();
+	};
+
+	/**
+	 * Turns sync on or off, working from what's stored in this browser.
+	 *
+	 * Off: this browser keeps its current settings, now stored locally. Returns 'kept'.
+	 *
+	 * On: nothing is overwritten without asking.
+	 * - Nothing synced yet: this browser's settings become the synced ones ('uploaded').
+	 * - Synced settings are the same as this browser's: sync just turns on ('same').
+	 * - They differ: sync stays off and this returns 'conflict', so the settings page can ask which to keep.
+	 *   Call again with keep = 'this' (upload this browser's, 'uploaded') or 'synced' (switch to those, 'adopted').
+	 *
+	 * @param {boolean} enabled @param {'this'|'synced'} [keep]
+	 * @returns {Promise<'kept'|'uploaded'|'same'|'adopted'|'conflict'>}
+	 */
+	const setSync = async( enabled, keep ) =>
+	{
+		const { settings } = await Read();
+
+		if( !enabled )
+		{
+			await ExtApi.storage.local.set( { syncSettings: false, settings } );
+			return 'kept';
+		}
+
+		const { settings: synced } = await ExtApi.storage.sync.get( 'settings' );
+		const hasSynced = !!synced && typeof synced === 'object';
+		const same = hasSynced && SameSettings( synced, settings );
+
+		if( hasSynced && !same && !keep )
+		{
+			return 'conflict';
+		}
+
+		// Upload first, then switch over. The other way round, open tabs react to the switch and could read
+		// the synced settings for a moment before this browser's have arrived there.
+		const upload = !hasSynced || keep === 'this';
+
+		if( upload )
+		{
+			await ExtApi.storage.sync.set( { settings } );
+		}
+
+		await ExtApi.storage.local.set( { syncSettings: true } );
+
+		if( upload )
+		{
+			return 'uploaded';
+		}
+
+		return same ? 'same' : 'adopted';
+	};
+
+	return { load, update, watch, setSync };
+} )();
 
 /**
  * Human readable name for the key itself, independent of keyboard layout where possible.
