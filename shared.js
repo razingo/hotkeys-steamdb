@@ -1,6 +1,6 @@
 'use strict';
 
-// Shared by content.js, options.js, key-recorder.js and tabs.js
+// Shared by content.js, options.js, key-recorder.js, tabs.js and background.js
 //
 // Settings are stored under "settings" in storage.sync, or storage.local when the user turns sync off.
 // That choice is stored as "syncSettings" in storage.local.
@@ -57,6 +57,24 @@ var DEFAULT_SETTINGS = {
 };
 
 var ExtApi = globalThis.browser ?? globalThis.chrome;
+
+/**
+ * Whether a link may be opened by the Store shortcut: only pages on the Steam store, over https.
+ * content.js checks it before asking for a tab (and before its own fallback), and background.js checks it again.
+ * @param {string} url
+ */
+var IsSteamStoreLink = ( url ) =>
+{
+	try
+	{
+		const { protocol, hostname } = new URL( url );
+		return protocol === 'https:' && hostname === 'store.steampowered.com';
+	}
+	catch
+	{
+		return false;
+	}
+};
 
 var MODIFIER_KEYS = new Set( [ 'Control', 'Alt', 'AltGraph', 'Shift', 'Meta', 'OS', 'CapsLock', 'Fn' ] );
 

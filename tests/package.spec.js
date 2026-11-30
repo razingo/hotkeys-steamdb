@@ -113,17 +113,6 @@ test( 'every element options.js and tabs.js look up exists in options.html', () 
 	}
 } );
 
-test( 'background.js handles the open-store message content.js sends', () =>
-{
-	const content = Read( 'content.js' );
-	const background = Read( 'background.js' );
-
-	expect( content ).toContain( "type: 'open-store', url: href, background:" );
-	expect( background ).toContain( "message.type !== 'open-store'" );
-	expect( background ).toContain( 'message.url' );
-	expect( background ).toContain( 'message.background' );
-} );
-
 test( 'every shortcut action has a default key and a cooldown group', () =>
 {
 	const shared = Read( 'shared.js' );

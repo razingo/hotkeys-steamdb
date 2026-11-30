@@ -130,7 +130,7 @@ The extension (everything that goes into the ZIP):
 | `hover-target.js` | Finds the game under the mouse on steamdb.info and the Steam store, and how each shortcut works there |
 | `content.js` | Runs on steamdb.info and the Steam store: listens for the shortcuts and does them |
 | `steam-page-click.js` | Runs in the Steam store page's own context and does the clicking for `content.js` |
-| `background.js` | Opens the store page in a new tab |
+| `background.js` | Opens the store page in a new tab, for Steam store links only. Uses `shared.js` |
 | `options.html`, `options.css`, `options.js`, `tabs.js` | Settings page and toolbar popup |
 | `key-recorder.js` | What the settings page does while a shortcut waits for a new key: recording, refusing, cancelling, and ignoring a key that's still held down |
 | `icons/` | Extension icons (16, 32, 48 and 128 px) |
@@ -149,11 +149,11 @@ Around it (not part of the extension):
 
 ### How the files depend on each other
 
-- **`manifest.json`** loads `shared.js`, then `hover-target.js`, then `content.js` on both sites (`content.js` needs names from both), and `steam-page-click.js` on the Steam store only, in the page's own context. It also points to `background.js`, `options.html` and the icons.
+- **`manifest.json`** loads `shared.js`, then `hover-target.js`, then `content.js` on both sites (`content.js` needs names from both), and `steam-page-click.js` on the Steam store only, in the page's own context. It also points to `background.js` (Firefox loads `shared.js` before it from the manifest; Chrome's service worker loads `shared.js` itself), `options.html` and the icons.
 - **`options.html`** loads `options.css`, then `shared.js`, `key-recorder.js`, `tabs.js` and `options.js`, in that order. `key-recorder.js` needs `shared.js`, and `options.js` needs both. `options.js` and `tabs.js` look up elements by id in `options.html`. Only the settings page loads `key-recorder.js`; Steam and SteamDB pages never do.
 - **`shared.js`** keeps its top-level names as `var`, not `const`, because Firefox runs each content script file separately and `content.js` couldn't see them otherwise. `hover-target.js` does the same for its one shared name, `FindHoverTarget`, and keeps its helpers inside.
 - **`content.js` and `steam-page-click.js`** talk through page events. Five go to the page: `hotkeys-steamdb:click`, `:toggle-wishlist`, `:toggle-ignore`, `:capsule-wishlist` and `:capsule-ignore`. One comes back, `:unavailable`, when the page couldn't do it; `content.js` then flashes amber. `hover-target.js` decides everything that can be read from the page's markup (for a capsule, it finds the ⋯ button the event goes to), so `steam-page-click.js` only checks what only the page can see, such as Steam's own wishlist functions. The key-press tests send every event, so renaming one side breaks them.
-- **`content.js` and `background.js`** talk through one message, `open-store`, to open a store page in a new tab.
+- **`content.js` and `background.js`** talk through one message, `open-store`, to open a store page in a new tab. Both check the link with `IsSteamStoreLink` from `shared.js`. If `background.js` says no or its answer never comes, nothing opens and the game flashes amber; only when the extension can't be reached at all (a tab left open during an update) does `content.js` open the page itself. The tests run the real `background.js` behind the pretend extension API, see `tests/store-opener.spec.js`.
 - **A new shortcut action** in `shared.js` needs a default key and a cooldown group there, and a way for `hover-target.js` to find it on the page.
 - **Two actions on one key:** the order of `SHORTCUT_ACTIONS` decides which one wins, and only `shared.js` applies it: `ActionForKey` for key presses in `content.js`, `JudgeSettings` for the settings page's rows and `JudgeNewKey` for a key just recorded in `key-recorder.js`.
 - **`build.ps1`** has the list of files that go into the ZIP. `tests/helpers.js` reads the same list, so the tests check exactly what ships.

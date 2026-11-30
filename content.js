@@ -1,6 +1,6 @@
 'use strict';
 
-// Uses SHORTCUT_ACTIONS, SettingsStore, ActionForKey and ExtApi from shared.js, and FindHoverTarget from hover-target.js
+// Uses SHORTCUT_ACTIONS, SettingsStore, ActionForKey, IsSteamStoreLink and ExtApi from shared.js, and FindHoverTarget from hover-target.js
 //
 // Runs on steamdb.info (buttons in the game popup) and on the Steam store: game pages, the front page,
 // store lists, recommendations and sale pages. hover-target.js finds what's under the mouse and how each
@@ -103,29 +103,46 @@
 		button.click();
 	};
 
-	/** @param {string} href */
-	const OpenStore = ( href ) =>
+	/**
+	 * Opens a Steam store page in a new tab, through background.js, which can put it next to this tab and in the
+	 * background. Anything that doesn't open gets the amber flash.
+	 * - Only Steam store links (IsSteamStoreLink in shared.js). Anything else opens nothing.
+	 * - background.js answering "no", or no answer at all: nothing opens. Without an answer the tab may have opened
+	 *   already, so opening it here too could make a second one.
+	 * - The extension gone: after an update, tabs that were already open keep running the old copy of this script,
+	 *   which can't reach the extension any more, and sending throws right away (Chrome; Firefox stops old scripts).
+	 *   Then the page opens directly. A page can only open tabs in front, so "background tab" can't apply there.
+	 * @param {string} href @param {HTMLElement} flash
+	 */
+	const OpenStore = ( href, flash ) =>
 	{
-		const fallback = () => window.open( href, '_blank', 'noopener' );
+		const NothingOpened = () => Flash( flash, FLASH_NOTHING_DONE );
+
+		if( !IsSteamStoreLink( href ) )
+		{
+			NothingOpened();
+			return;
+		}
+
+		let answer;
 
 		try
 		{
-			ExtApi.runtime.sendMessage( { type: 'open-store', url: href, background: settings.storeInBackground } )
-				.then( ( response ) =>
-				{
-					if( !response?.success )
-					{
-						fallback();
-					}
-				} )
-				.catch( fallback );
+			answer = ExtApi.runtime.sendMessage( { type: 'open-store', url: href, background: settings.storeInBackground } );
 		}
 		catch
 		{
-			// After the extension updates, tabs that were already open keep running the old copy of this script.
-			// It can't talk to the extension any more and sendMessage throws right away, so open the page directly.
-			fallback();
+			window.open( href, '_blank', 'noopener' );
+			return;
 		}
+
+		Promise.resolve( answer ).then( ( response ) =>
+		{
+			if( !response?.success )
+			{
+				NothingOpened();
+			}
+		}, NothingOpened );
 	};
 
 	document.addEventListener( 'keydown', ( e ) =>
@@ -178,7 +195,7 @@
 		switch( todo.how )
 		{
 			case 'open':
-				OpenStore( todo.href );
+				OpenStore( todo.href, todo.flash );
 				break;
 
 			case 'click':
