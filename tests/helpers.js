@@ -4,6 +4,7 @@
 const fs = require( 'node:fs' );
 const path = require( 'node:path' );
 const vm = require( 'node:vm' );
+const childProcess = require( 'node:child_process' );
 
 const ROOT = path.join( __dirname, '..' );
 
@@ -529,15 +530,61 @@ const SettingsWith = ( { shortcuts = {}, ...options } = {} ) =>
 	return { ...defaults, shortcuts: { ...defaults.shortcuts, ...shortcuts }, ...options };
 };
 
-/** The files that go into the extension, read from build.ps1 so there's one list */
+/** Where build.ps1 unpacks the built extension. tests/global-setup.js builds it before the tests run. */
+const BUILT = path.join( ROOT, 'dist', 'extension' );
+
+/** The files in the built extension, as paths with forward slashes, exactly as in the ZIP */
 const ExtensionFiles = () =>
 {
-	const script = fs.readFileSync( path.join( ROOT, 'build.ps1' ), 'utf8' );
-	const list = script.match( /\$files = @\(([\s\S]*?)\)/ )[ 1 ];
-	const files = [ ...list.matchAll( /'([^']+)'/g ) ].map( ( match ) => match[ 1 ] );
-	const icons = fs.readdirSync( path.join( ROOT, 'icons' ) ).filter( ( name ) => name.endsWith( '.png' ) ).map( ( name ) => `icons/${name}` );
+	if( !fs.existsSync( BUILT ) )
+	{
+		throw new Error( 'dist/extension is missing. The tests build it first; run them with npx playwright test.' );
+	}
 
-	return [ ...files, ...icons ];
+	return fs.readdirSync( BUILT, { recursive: true, withFileTypes: true } )
+		.filter( ( entry ) => entry.isFile() )
+		.map( ( entry ) => path.relative( BUILT, path.join( entry.parentPath, entry.name ) ).split( path.sep ).join( '/' ) );
 };
 
-module.exports = { ROOT, InstallFakeExtensionApi, OpenWithContentScript, OpenOptionsPage, SteamDbPage, SteamStorePage, SteamListPage, SteamFrontPage, SteamSalePage, Key, SettingsWith, ExtensionFiles };
+/**
+ * Runs one of the repository's PowerShell scripts: with pwsh where it's installed (GitHub's Linux runners),
+ * otherwise with Windows PowerShell. Throws with the script's output if it fails.
+ * @param {string} script path from the repository root, or an absolute path
+ * @param {string[]} args
+ * @param {{cwd?: string, quiet?: boolean}} [options]
+ * @returns {string} what it printed
+ */
+const RunPowerShell = ( script, args, { cwd = ROOT, quiet = false } = {} ) =>
+{
+	const file = path.isAbsolute( script ) ? script : path.join( ROOT, script );
+
+	for( const shell of [ 'pwsh', 'powershell' ] )
+	{
+		const result = childProcess.spawnSync( shell, [ '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', file, ...args ], { cwd, encoding: 'utf8' } );
+
+		// Not installed: try the next one
+		if( result.error && /** @type {NodeJS.ErrnoException} */ ( result.error ).code === 'ENOENT' )
+		{
+			continue;
+		}
+
+		const output = `${result.stdout ?? ''}${result.stderr ?? ''}`;
+
+		if( result.status !== 0 )
+		{
+			throw new Error( `${path.basename( file )} failed:
+${output}` );
+		}
+
+		if( !quiet )
+		{
+			process.stdout.write( output );
+		}
+
+		return output;
+	}
+
+	throw new Error( 'This needs PowerShell: pwsh, or Windows PowerShell on Windows' );
+};
+
+module.exports = { ROOT, BUILT, RunPowerShell, InstallFakeExtensionApi, OpenWithContentScript, OpenOptionsPage, SteamDbPage, SteamStorePage, SteamListPage, SteamFrontPage, SteamSalePage, Key, SettingsWith, ExtensionFiles };

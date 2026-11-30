@@ -62,7 +62,7 @@ The extension isn't in the browser stores yet, so it's loaded from source.
 
 ### Chrome, Edge, Brave, Opera
 
-1. Download this repository (**Code → Download ZIP**) and unzip it, or clone it. If you cloned it and ran `npm install` for the tests, Chrome won't load that folder because of `node_modules`. Build the ZIP with `build.ps1`, unzip it into a new, empty folder and load that folder instead.
+1. Download this repository (**Code → Download ZIP**) and unzip it, or clone it. If you cloned it and ran `npm install` for the tests, Chrome won't load that folder because of `node_modules`. Build it with `build.ps1` and load the `dist/extension` folder it creates instead.
 2. Open `chrome://extensions` (or `edge://extensions`).
 3. Turn on **Developer mode**.
 4. Click **Load unpacked** and choose the folder that contains `manifest.json`.
@@ -143,7 +143,8 @@ Around it (not part of the extension):
 |------|---------|
 | `README.md`, `CHANGELOG.md` | This page, and what changed in each version |
 | `docs/` | Screenshots for this README |
-| `build.ps1` | Builds the ZIP for the browser stores in `dist/` and removes older builds there |
+| `build.ps1` | Builds the ZIP for the browser stores in `dist/`, unpacked in `dist/extension` too, and removes older builds there. The files come from what `manifest.json` and `options.html` load, plus the license |
+| `bump.ps1` | Raises the version in `manifest.json`, the bug report form and `CHANGELOG.md` |
 | `tests/`, `playwright.config.js`, `package.json`, `package-lock.json` | Automated tests and the exact versions of the test tools |
 | `.github/` | The bug report and idea forms, and the workflow that runs the tests on GitHub |
 | `.gitignore`, `.gitattributes` | Keep builds and test output out of git, and line endings consistent |
@@ -158,15 +159,15 @@ Around it (not part of the extension):
 - **A new option** is one line in `OPTIONS` in `shared.js` plus a checkbox with `data-option` in `options.html`; `options.js` wires it up by itself.
 - **A new shortcut action** in `shared.js` needs a default key and a cooldown group there, and a way for `hover-target.js` to find it on the page.
 - **Two actions on one key:** the order of `SHORTCUT_ACTIONS` decides which one wins, and only `shared.js` applies it: `ActionForKey` for key presses in `content.js`, `JudgeSettings` for the settings page's rows and `JudgeNewKey` for a key just recorded in `key-recorder.js`.
-- **`build.ps1`** has the list of files that go into the ZIP. `tests/helpers.js` reads the same list, so the tests check exactly what ships.
-- **The version** lives in `manifest.json`. The newest heading in `CHANGELOG.md` and the version example in the bug report form have to match it.
+- **`build.ps1`** works out the files that go into the ZIP from `manifest.json` and `options.html`, so a new script only needs adding where it's loaded. The tests run the build first (`tests/global-setup.js`), load the built extension and check that it has exactly what the extension loads, plus the license.
+- **The version** lives in `manifest.json`. The newest heading in `CHANGELOG.md` and the version example in the bug report form have to match it; `bump.ps1` changes all three, and the tests fail while the new CHANGELOG section is still empty.
 - **The default keys** live in `shared.js`. This README's shortcut table and its "Reset to defaults" line list them too, and so do the bug report form's shortcut choices, such as "Store (Q)". The settings page names the shortcuts rather than keys, so it stays right when you change them.
 
 `tests/package.spec.js` checks these links, so changing one side without the other fails the tests. The one it can't check is how `hover-target.js` finds a new action on the page; that needs its own tests on a mock page, in `tests/hover-target.spec.js`.
 
 ## Development
 
-The extension itself has no dependencies or build step. The tests need [Node.js](https://nodejs.org/) 20 or newer.
+The extension itself has no dependencies. The tests need [Node.js](https://nodejs.org/) 20 or newer, and PowerShell to build the extension first: Windows PowerShell, which comes with Windows, or [PowerShell 7](https://learn.microsoft.com/powershell/scripting/install/installing-powershell) (`pwsh`) on Mac and Linux.
 
 ```powershell
 npm install
@@ -174,12 +175,17 @@ npx playwright install chromium firefox
 npm test
 ```
 
-To build the ZIP and run Firefox's add-on validator on it, as GitHub does:
+The tests build the extension first, with `build.ps1`, so they always check what would ship. To build it yourself and run Firefox's add-on validator on it, as GitHub does:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File build.ps1
-Expand-Archive dist\popup-hotkeys-for-steamdb-*.zip dist\extension
 npm run lint
+```
+
+To raise the version for a release (`patch` for fixes, `minor` for something new):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File bump.ps1 patch
 ```
 
 The tests run the extension's scripts in Chromium and Firefox on mock SteamDB and Steam store pages, test the settings page, and load the packaged extension into Chromium. GitHub runs them, plus Firefox's add-on validator (`web-ext lint`), on every push.
