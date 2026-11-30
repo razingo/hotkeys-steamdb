@@ -86,9 +86,18 @@ test( 'every script and stylesheet options.html loads is packaged, with shared.j
 		expect( packaged.has( file ), `${file} is in the ZIP built by build.ps1` ).toBe( true );
 	}
 
-	// tabs.js and options.js both use names from shared.js
+	// tabs.js and options.js both use names from shared.js, and options.js uses RecordKey from key-recorder.js,
+	// which itself needs shared.js
 	const scripts = loaded.filter( ( file ) => file.endsWith( '.js' ) );
 	expect( scripts[ 0 ] ).toBe( 'shared.js' );
+	expect( scripts.indexOf( 'key-recorder.js' ) ).toBeGreaterThan( 0 );
+	expect( scripts.indexOf( 'key-recorder.js' ) ).toBeLessThan( scripts.indexOf( 'options.js' ) );
+} );
+
+// The settings page is the only place that records keys, so Steam and SteamDB pages don't load the recorder
+test( 'key-recorder.js isn\'t a content script', () =>
+{
+	expect( manifest.content_scripts.flatMap( ( entry ) => entry.js ) ).not.toContain( 'key-recorder.js' );
 } );
 
 test( 'every element options.js and tabs.js look up exists in options.html', () =>

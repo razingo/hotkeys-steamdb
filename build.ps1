@@ -17,6 +17,7 @@ $files = @(
 	'background.js'
 	'content.js'
 	'hover-target.js'
+	'key-recorder.js'
 	'shared.js'
 	'steam-page-click.js'
 	'options.html'
