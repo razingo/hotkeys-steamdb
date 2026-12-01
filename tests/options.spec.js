@@ -69,6 +69,10 @@ test( 'refusals and warnings are read out, and each key is described by its own 
 
 	await expect( page.locator( '#status' ) ).toHaveText( 'Q is already used by Store. Pick another key.' );
 	await expect( page.locator( '#status' ) ).toHaveAttribute( 'aria-live', 'polite' );
+
+	// Read out, but not drawn a second time: the row already shows it in red
+	expect( ( await page.locator( '#status' ).boundingBox() ).height ).toBeLessThanOrEqual( 1 );
+	await expect( page.locator( '.row' ).getByText( 'Q is already used by Store. Pick another key.' ) ).toBeVisible();
 	await expect( KeyButton( page, 'Wishlist' ) ).toHaveAccessibleDescription( /Add to or remove from wishlist.*Q is already used by Store\. Pick another key\./ );
 
 	// A key saved with a warning says so along with "Saved"

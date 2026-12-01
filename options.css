@@ -492,6 +492,20 @@ kbd {
 	box-shadow: none;
 }
 
+/* Heard by screen readers but not drawn, when it only repeats what's on the screen (a refused key's own row) */
+.status.spoken-only {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	margin: 0;
+	padding: 0;
+	overflow: hidden;
+	border: 0;
+	box-shadow: none;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
 /* An error stays until your next click or key press */
 .status.error {
 	color: var(--danger);

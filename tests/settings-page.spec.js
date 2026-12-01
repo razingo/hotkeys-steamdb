@@ -200,7 +200,7 @@ test.describe( 'with the key recorder', () =>
 	{
 		const { effects, view } = await FeedAll( page, [ { type: 'click', id: 'wishlist', byKeyboard: false }, Key( 'KeyQ' ) ] );
 
-		expect( effects ).toEqual( [ { status: 'Press the new shortcut for Wishlist, or Esc to cancel' }, { status: 'Q is already used by Store. Pick another key.' } ] );
+		expect( effects ).toEqual( [ { status: 'Press the new shortcut for Wishlist, or Esc to cancel' }, { status: 'Q is already used by Store. Pick another key.', spokenOnly: true } ] );
 		expect( view.wishlist.error ).toBe( 'Q is already used by Store. Pick another key.' );
 	} );
 
