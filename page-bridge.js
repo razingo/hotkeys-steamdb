@@ -166,6 +166,8 @@ var PageBridge = ( () =>
 	/**
 	 * Follows one press while it waits for an answer, step by step, as stepOf (Step or StoreStep) decides: flashes
 	 * and settles the record when it says so, gives up after ANSWER_MS, and stops listening when it says to.
+	 * An answer can come at any time: buttons and list rows answer before the event has even finished sending,
+	 * so an answer while sending is kept and goes along with { sent }.
 	 * The timers and what flashing and settling do are handed in, so the tests can run it with a pretend clock.
 	 *  - Apply( event ): the next thing that happened. Returns the step, whose record is what to record now.
 	 *  - Phase(): where it's at. OnStop( cleanUp ): called once it stops listening.
@@ -177,6 +179,7 @@ var PageBridge = ( () =>
 		let phase = 'sending';
 		let timer = 0;
 		let stopped = false;
+		let early;
 		const onStop = [];
 
 		const Stop = () =>
@@ -194,7 +197,14 @@ var PageBridge = ( () =>
 				return { phase };
 			}
 
-			const step = stepOf( phase, event );
+			// The first answer that came while sending; any later ones change nothing, like after an answer
+			if( phase === 'sending' && 'answer' in event && !( 'sent' in event ) )
+			{
+				early ??= event.answer;
+				return { phase };
+			}
+
+			const step = stepOf( phase, 'sent' in event && early !== undefined ? { ...event, answer: early } : event );
 			const wasWaiting = phase === 'waiting';
 			phase = step.phase;
 

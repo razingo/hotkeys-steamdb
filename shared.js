@@ -229,6 +229,17 @@ var KeyLog = ( () =>
 } )();
 
 /**
+ * The one message content.js sends background.js: open this Steam store page in a new tab, in the background
+ * (or not). background.js answers { success: true } once a tab opened, and { success: false } when it won't or
+ * can't. PageBridge.StoreStep (page-bridge.js) decides what that answer means for the press.
+ * @param {string} url @param {boolean} background
+ */
+var StoreRequest = ( url, background ) => ( { type: 'open-store', url, background } );
+
+/** Whether a message is a StoreRequest. Its link still needs checking with IsSteamStoreLink. */
+var IsStoreRequest = ( message ) => !!message && message.type === 'open-store';
+
+/**
  * Whether a link may be opened by the Store shortcut: only pages on the Steam store, over https.
  * DecidePress (key-press.js) checks it before Store asks for a tab, and background.js checks it again.
  * @param {string} url

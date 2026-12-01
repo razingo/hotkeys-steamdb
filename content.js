@@ -1,6 +1,6 @@
 'use strict';
 
-// Needs: SettingsStore, JudgeSettings, KeyLog, CooldownsOf, LOG_PREFIX and ExtApi from shared.js; FindHoverTarget from
+// Needs: SettingsStore, JudgeSettings, KeyLog, CooldownsOf, StoreRequest, LOG_PREFIX and ExtApi from shared.js; FindHoverTarget from
 // hover-target.js; PageBridge from page-bridge.js; KeyGate and DecidePress from key-press.js
 //
 // Runs on steamdb.info (buttons in the game popup) and on the Steam store: game pages, the front page,
@@ -127,23 +127,11 @@
 	const SendToPage = ( name, press, element, flash ) =>
 	{
 		const waiting = Await( press, flash, PageBridge.Step );
-		let early;
-
-		const OnAnswer = ( answer ) => () =>
-		{
-			if( waiting.Phase() === 'sending' )
-			{
-				early ??= answer;
-				return;
-			}
-
-			waiting.Apply( { answer } );
-		};
 
 		for( const answer of PageBridge.ANSWERS )
 		{
 			const type = PageBridge.AnswerEvent( answer, press.id );
-			const listener = OnAnswer( answer );
+			const listener = () => waiting.Apply( { answer } );
 			document.addEventListener( type, listener );
 			waiting.OnStop( () => document.removeEventListener( type, listener ) );
 		}
@@ -155,7 +143,7 @@
 		delete element.dataset[ pressAttribute ];
 		delete element.dataset[ waitAttribute ];
 
-		return waiting.Apply( early ? { sent: true, answer: early } : { sent: true } ).record;
+		return waiting.Apply( { sent: true } ).record;
 	};
 
 	/**
@@ -178,7 +166,7 @@
 
 		try
 		{
-			answer = ExtApi.runtime.sendMessage( { type: 'open-store', url: href, background: settings.storeInBackground } );
+			answer = ExtApi.runtime.sendMessage( StoreRequest( href, settings.storeInBackground ) );
 		}
 		catch
 		{

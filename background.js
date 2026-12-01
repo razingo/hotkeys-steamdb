@@ -1,6 +1,6 @@
 'use strict';
 
-// Needs: IsSteamStoreLink, ExtApi and LOG_PREFIX from shared.js
+// Needs: IsStoreRequest, IsSteamStoreLink, ExtApi and LOG_PREFIX from shared.js
 //
 // Firefox loads shared.js first through the manifest's background scripts; Chrome's service worker only runs this
 // file, so it loads shared.js itself.
@@ -58,12 +58,11 @@ ExtApi.runtime.onInstalled.addListener( ( { reason } ) =>
 } );
 
 // Opens the store page in a new tab, by default without switching to it.
-// content.js sends { type: 'open-store', url, background } from OpenStore(). It has already checked the link,
+// content.js sends a StoreRequest (shared.js) from OpenStore(). The link was already checked before it was sent,
 // this checks again so nothing else can make the extension open other sites.
-// Answers { success: false } when it won't or can't: content.js then flashes amber and opens nothing.
 ExtApi.runtime.onMessage.addListener( ( message, sender, sendResponse ) =>
 {
-	if( !message || message.type !== 'open-store' || !sender.tab )
+	if( !IsStoreRequest( message ) || !sender.tab )
 	{
 		return false;
 	}

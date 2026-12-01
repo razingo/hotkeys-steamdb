@@ -188,3 +188,22 @@ test( 'each way of doing something in Steam\'s page has its own event, and a com
 	expect( PageBridge.EventFor( 'capsule', 'ignore' ) ).toBe( 'hotkeys-steamdb:capsule-ignore' );
 	expect( PageBridge.EventFor( 'capsule', 'ignoreElsewhere' ) ).toBeUndefined();
 } );
+
+// Buttons and list rows answer while the event is still being sent, before content.js knows it was sent
+test( 'an answer that comes while sending is kept and counts once sent, and only the first one', () =>
+{
+	const seen = [];
+	const follow = PageBridge.Follow( PageBridge.Step, {
+		flash: ( ok ) => seen.push( ok ? 'blue' : 'amber' ),
+		settle: ( result ) => seen.push( result ),
+		setTimer: () => 0,
+		clearTimer: () => {},
+	} );
+
+	expect( follow.Apply( { answer: 'done' } ) ).toEqual( { phase: 'sending' } );
+	follow.Apply( { answer: 'unavailable' } );
+	expect( seen ).toEqual( [] );
+
+	expect( follow.Apply( { sent: true } ) ).toEqual( { phase: 'answered', record: 'done', flash: true, stop: true } );
+	expect( seen ).toEqual( [ 'blue' ] );
+} );
