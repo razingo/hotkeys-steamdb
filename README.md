@@ -34,7 +34,7 @@ It also works on the Steam store: on game pages, <kbd>W</kbd>, <kbd>E</kbd>, <kb
 - On Steam's sale pages, such as [Specials](https://store.steampowered.com/specials), hover over a game's tile and press <kbd>Q</kbd> to open it, or <kbd>W</kbd> to press the tile's own "Add to wishlist" / "Remove from wishlist" button. Those tiles have no Ignore, so <kbd>R</kbd> does nothing there.
 - Over any other link to a game, <kbd>Q</kbd> opens its store page. On a game page, hovering over a different game makes the keys apply to that game instead of the page's.
 - The Steam store shortcuts can be turned off in the settings.
-- Shortcuts never fire while you're typing in a search box or other text field.
+- Shortcuts never fire while you're typing in a search box or other text field. A ticked checkbox or a clicked button doesn't count as typing, so the shortcuts keep working after you use a filter.
 - All shortcuts can be changed, including combinations such as <kbd>Alt</kbd> + <kbd>Shift</kbd> + <kbd>Q</kbd>, or turned off.
 - Keys go by their physical position, so they work with any keyboard layout.
 - Each shortcut has a 1-second cooldown. Wishlist, Follow and both Ignore shortcuts share it, because each one sends a request to Steam and pressing keys quickly can get you temporarily blocked. A press during the cooldown is ignored and the button flashes amber.

@@ -1,6 +1,6 @@
 'use strict';
 
-// Uses SHORTCUT_ACTIONS, SettingsStore, ActionForKey, IsSteamStoreLink and ExtApi from shared.js, and FindHoverTarget from hover-target.js
+// Uses SHORTCUT_ACTIONS, SettingsStore, JudgeSettings, KeyGate, IsSteamStoreLink and ExtApi from shared.js, and FindHoverTarget from hover-target.js
 //
 // Runs on steamdb.info (buttons in the game popup) and on the Steam store: game pages, the front page,
 // store lists, recommendations and sale pages. hover-target.js finds what's under the mouse and how each
@@ -11,7 +11,19 @@
 	/** @type {Settings|null} null for the few milliseconds before they've loaded; keys are left alone until then */
 	let settings = null;
 
-	SettingsStore.watch( ( latest ) => settings = latest );
+	/** Which shortcuts are active, worked out once per settings change instead of on every key press */
+	let verdicts = {};
+
+	SettingsStore.watch( ( latest ) =>
+	{
+		settings = latest;
+		verdicts = JudgeSettings( latest.shortcuts );
+	} );
+
+	/** What has focus, as plain facts for KeyGate */
+	const FocusOf = ( el ) => el instanceof HTMLElement
+		? { tag: el.localName, type: el instanceof HTMLInputElement ? el.type : '', editable: el.isContentEditable }
+		: { tag: '' };
 
 	const FLASH_OK = '#66c0f4';
 
@@ -150,24 +162,20 @@
 
 	document.addEventListener( 'keydown', ( e ) =>
 	{
-		if( e.repeat || e.isComposing || !settings )
+		if( !settings )
 		{
 			return;
 		}
 
-		const action = ActionForKey( e, settings.shortcuts );
+		// Repeats, typing in a text box (but not a focused checkbox or button), and keys that aren't shortcuts
+		const decision = KeyGate( e, { focus: FocusOf( e.target ), shortcuts: settings.shortcuts, verdicts } );
 
-		if( !action )
+		if( !( 'action' in decision ) )
 		{
 			return;
 		}
 
-		// Don't steal keys while typing in search boxes etc. isContentEditable also covers
-		// contenteditable="plaintext-only" and elements inside an editable area.
-		if( e.target instanceof Element && ( e.target.closest( 'input, textarea, select' ) || ( e.target instanceof HTMLElement && e.target.isContentEditable ) ) )
-		{
-			return;
-		}
+		const { action } = decision;
 
 		const target = FindHoverTarget();
 

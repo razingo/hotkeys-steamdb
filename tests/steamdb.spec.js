@@ -84,6 +84,24 @@ test.describe( 'steamdb.info popup with the SteamDB extension', () =>
 		expect( await SentMessages( page ) ).toEqual( [] );
 	} );
 
+	// SteamDB's filters are checkboxes, and clicking one leaves focus on it. That used to block every shortcut.
+	test( 'a focused checkbox or button doesn\'t block shortcuts, only text boxes do', async( { page } ) =>
+	{
+		await page.evaluate( () =>
+		{
+			document.querySelector( 'main' ).insertAdjacentHTML( 'beforeend', '<label><input type="checkbox" id="filter"> Free to play</label><button id="apply">Apply</button>' );
+		} );
+
+		await page.locator( '#filter' ).focus();
+		await page.keyboard.press( 'KeyW' );
+		expect( ( await Clicks( page ) ).wishlist ).toBe( 1 );
+
+		await page.locator( '#apply' ).focus();
+		await page.clock.runFor( 1100 );
+		await page.keyboard.press( 'KeyE' );
+		expect( ( await Clicks( page ) ).follow ).toBe( 1 );
+	} );
+
 	test( 'keys are ignored in any editable area, also plaintext-only ones and the elements inside them', async( { page } ) =>
 	{
 		await page.evaluate( () => document.body.insertAdjacentHTML( 'beforeend',

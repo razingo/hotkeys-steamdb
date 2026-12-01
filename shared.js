@@ -700,12 +700,54 @@ var JudgeNewKey = ( id, shortcut, shortcuts, platform = PLATFORM ) =>
  * Only active shortcuts count: one the rulebook refuses on this computer (say a Shift + Tab saved before 1.5.4)
  * does nothing, so the key reaches the page as usual. It stays stored, and the settings page shows why.
  * Warned ones stay active: a warning means it saves, but may not reach you.
- * @param {KeyboardEvent} e @param {Record<string, Shortcut|null>} shortcuts @param {Platform} [platform]
+ * Pass the verdicts when you have them; content.js works them out once per settings change.
+ * @param {KeyboardEvent} e @param {Record<string, Shortcut|null>} shortcuts
+ * @param {Record<string, {verdict: string}>} [verdicts] from JudgeSettings( shortcuts )
  */
-var ActionForKey = ( e, shortcuts, platform = PLATFORM ) =>
+var ActionForKey = ( e, shortcuts, verdicts = JudgeSettings( shortcuts ) ) =>
+	SHORTCUT_ACTIONS.find( ( { id } ) => verdicts[ id ].verdict !== 'refused' && EventMatches( e, shortcuts[ id ] ) )?.id;
+
+// Input types you type into. Focus on any other input, like a checkbox, a button or a slider, doesn't block shortcuts.
+var TYPING_INPUTS = new Set( [ 'text', 'search', 'email', 'url', 'tel', 'password', 'number', 'date', 'datetime-local', 'month', 'time', 'week' ] );
+
+/**
+ * Whether what has focus takes typing: text boxes, editable areas, and selects (typing a letter picks an option)
+ * @param {{tag: string, type?: string, editable?: boolean}} focus tag is the element's lower-case name
+ */
+var IsTyping = ( focus ) => !!focus.editable ||
+	focus.tag === 'textarea' ||
+	focus.tag === 'select' ||
+	( focus.tag === 'input' && TYPING_INPUTS.has( ( focus.type || 'text' ).toLowerCase() ) );
+
+/**
+ * The key gate: should this key press count, and as which action? The cheap checks come first, so typing in a
+ * search box costs almost nothing. Returns { action } or { skip: reason }, the reason being one short word:
+ * repeat, composing, typing or no-shortcut. (content.js adds steam-off once it knows the site.)
+ * @param {{code: string, ctrlKey: boolean, altKey: boolean, shiftKey: boolean, metaKey: boolean, repeat?: boolean, isComposing?: boolean}} key
+ *        a KeyboardEvent works
+ * @param {{focus: {tag: string, type?: string, editable?: boolean}, shortcuts: Record<string, Shortcut|null>, verdicts: Record<string, {verdict: string}>}} context
+ * @returns {{action: string} | {skip: string}}
+ */
+var KeyGate = ( key, { focus, shortcuts, verdicts } ) =>
 {
-	const verdicts = JudgeSettings( shortcuts, platform );
-	return SHORTCUT_ACTIONS.find( ( { id } ) => verdicts[ id ].verdict !== 'refused' && EventMatches( e, shortcuts[ id ] ) )?.id;
+	if( key.repeat )
+	{
+		return { skip: 'repeat' };
+	}
+
+	// Typing an accent or using an input method for another language
+	if( key.isComposing )
+	{
+		return { skip: 'composing' };
+	}
+
+	if( IsTyping( focus ) )
+	{
+		return { skip: 'typing' };
+	}
+
+	const action = ActionForKey( /** @type {KeyboardEvent} */ ( key ), shortcuts, verdicts );
+	return action ? { action } : { skip: 'no-shortcut' };
 };
 
 /** @param {KeyboardEvent} e @param {Shortcut|null} s */

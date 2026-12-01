@@ -264,7 +264,7 @@ test( 'JudgeNewKey: a new key is refused if any other action has it, earlier or 
 
 test( 'ActionForKey: a shortcut the rulebook refuses does nothing, a warned one still works', async( { page } ) =>
 {
-	const Press = ( shortcuts, event, platform ) => page.evaluate( `ActionForKey( ${JSON.stringify( event )}, ${shortcuts}, ${JSON.stringify( platform )} )` );
+	const Press = ( shortcuts, event, platform ) => page.evaluate( `ActionForKey( ${JSON.stringify( event )}, ${shortcuts}, JudgeSettings( ${shortcuts}, ${JSON.stringify( platform )} ) )` );
 	const shiftTab = { code: 'Tab', label: 'Tab', ctrl: false, alt: false, shift: true, meta: false };
 	const winK = { code: 'KeyK', label: 'K', ctrl: false, alt: false, shift: false, meta: true };
 	const Event = ( s ) => ( { code: s.code, ctrlKey: s.ctrl, altKey: s.alt, shiftKey: s.shift, metaKey: s.meta } );
@@ -284,4 +284,55 @@ test( 'ActionForKey: the first action in the list wins a shared key, and a turne
 	expect( await Press( WithKeys( { ignore: w } ), 'KeyW' ) ).toBe( 'wishlist' );
 	expect( await Press( WithKeys( { wishlist: null } ), 'KeyW' ) ).toBeUndefined();
 	expect( await Press( 'DEFAULT_SETTINGS.shortcuts', 'KeyG' ) ).toBeUndefined();
+} );
+
+// The key gate: should a key press count, and as which action
+test( 'KeyGate: only text boxes count as typing, so a focused checkbox or button doesn\'t block shortcuts', async( { page } ) =>
+{
+	const Gate = ( focus, key = {} ) => page.evaluate( ( [ focus, key ] ) => KeyGate(
+		{ code: 'KeyW', ctrlKey: false, altKey: false, shiftKey: false, metaKey: false, ...key },
+		{ focus, shortcuts: DEFAULT_SETTINGS.shortcuts, verdicts: JudgeSettings( DEFAULT_SETTINGS.shortcuts ) } ), [ focus, key ] );
+
+	const typing = [
+		{ tag: 'textarea' },
+		{ tag: 'select' },
+		{ tag: 'div', editable: true },
+		...[ 'text', 'search', 'email', 'url', 'tel', 'password', 'number', 'date', 'datetime-local', 'month', 'time', 'week' ].map( ( type ) => ( { tag: 'input', type } ) ),
+		// An input with no type is a text box
+		{ tag: 'input', type: '' },
+	];
+
+	const notTyping = [
+		{ tag: '' },
+		{ tag: 'body' },
+		{ tag: 'a' },
+		{ tag: 'button' },
+		...[ 'checkbox', 'radio', 'button', 'submit', 'reset', 'range', 'color', 'file', 'image' ].map( ( type ) => ( { tag: 'input', type } ) ),
+	];
+
+	for( const focus of typing )
+	{
+		expect( await Gate( focus ), JSON.stringify( focus ) ).toEqual( { skip: 'typing' } );
+	}
+
+	for( const focus of notTyping )
+	{
+		expect( await Gate( focus ), JSON.stringify( focus ) ).toEqual( { action: 'wishlist' } );
+	}
+} );
+
+test( 'KeyGate: repeats, composing and keys that aren\'t shortcuts are skipped, each with its reason', async( { page } ) =>
+{
+	const Gate = ( key, shortcuts = 'DEFAULT_SETTINGS.shortcuts' ) => page.evaluate( `KeyGate(
+		${JSON.stringify( { code: 'KeyW', ctrlKey: false, altKey: false, shiftKey: false, metaKey: false, ...key } )},
+		{ focus: { tag: 'body' }, shortcuts: ${shortcuts}, verdicts: JudgeSettings( ${shortcuts} ) } )` );
+
+	expect( await Gate( { repeat: true } ) ).toEqual( { skip: 'repeat' } );
+	expect( await Gate( { isComposing: true } ) ).toEqual( { skip: 'composing' } );
+	expect( await Gate( { code: 'KeyG' } ) ).toEqual( { skip: 'no-shortcut' } );
+	expect( await Gate( { code: 'KeyQ' } ) ).toEqual( { action: 'store' } );
+
+	// A refused shortcut is no shortcut at all: Shift + Tab, saved before 1.5.4
+	const shiftTab = { code: 'Tab', label: 'Tab', ctrl: false, alt: false, shift: true, meta: false };
+	expect( await Gate( { code: 'Tab', shiftKey: true }, WithKeys( { store: shiftTab } ) ) ).toEqual( { skip: 'no-shortcut' } );
 } );
