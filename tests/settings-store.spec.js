@@ -67,7 +67,7 @@ test.describe( 'the sync switch', () =>
 
 		expect( await page.evaluate( () => SettingsStore.setSync( true, 'synced' ) ) ).toBe( 'adopted' );
 		expect( await Stored( page ) ).toMatchObject( { sync: { settings: SYNCED }, local: { syncSettings: true } } );
-		expect( await page.evaluate( () => SettingsStore.load() ) ).toEqual( SYNCED );
+		expect( await page.evaluate( async() => ( await SettingsStore.read() ).settings ) ).toEqual( SYNCED );
 	} );
 
 	test( 'a new option counts when comparing, because the comparison is built from the options list', async( { page } ) =>
@@ -158,17 +158,6 @@ test.describe( 'changing settings', () =>
 		expect( await Writes( page ) ).toBe( 0 );
 		expect( ( await Stored( page ) ).sync.settings ).toEqual( MINE );
 	} );
-
-	test( 'loading still gives working shortcuts when the read fails: the defaults', async( { page } ) =>
-	{
-		await OpenStore( page, { sync: { settings: MINE } } );
-
-		expect( await page.evaluate( () =>
-		{
-			window.__failReads = true;
-			return SettingsStore.load();
-		} ) ).toEqual( SettingsWith() );
-	} );
 } );
 
 test( 'watch hands over the settings and whether sync is on, now and after changes', async( { page } ) =>
@@ -230,4 +219,42 @@ test( 'watch ends on the newest settings when reads finish out of order', async(
 
 	await page.clock.runFor( 300 );
 	expect( await page.evaluate( () => window.seen ) ).toEqual( [ 'W', 'B' ] );
+} );
+
+// Two options ticked one after the other: both changes read before either wrote, and the second undid the first
+test( 'two changes close together both land, one after the other', async( { page } ) =>
+{
+	await page.clock.install();
+	await OpenStore( page, { sync: { settings: SettingsWith() } } );
+
+	await page.evaluate( () =>
+	{
+		// Each change reads twice: is sync on? then the settings. If both changes read at once, the first one's settings
+		// read is the third read, and answers late, so the second change would write first and then be written over.
+		window.__readDelays = [ 0, 0, 150, 0 ];
+		window.done = Promise.all( [
+			SettingsStore.update( ( s ) => { s.storeInBackground = false; } ),
+			SettingsStore.update( ( s ) => { s.steamStorePages = false; } ),
+		] );
+	} );
+
+	await page.clock.runFor( 300 );
+	await page.evaluate( () => window.done );
+	expect( ( await Stored( page ) ).sync.settings ).toMatchObject( { storeInBackground: false, steamStorePages: false } );
+} );
+
+test( 'a change that fails doesn\'t stop the next one', async( { page } ) =>
+{
+	await OpenStore( page, { sync: { settings: SettingsWith() } } );
+
+	const results = await page.evaluate( async() =>
+	{
+		window.__failReads = true;
+		const first = SettingsStore.update( ( s ) => { s.storeInBackground = false; } ).then( () => 'ok', () => 'failed' );
+		await first;
+		window.__failReads = false;
+		return [ await first, await SettingsStore.update( ( s ) => { s.steamStorePages = false; } ) ];
+	} );
+
+	expect( results ).toEqual( [ 'failed', true ] );
 } );

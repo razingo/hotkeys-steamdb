@@ -405,11 +405,22 @@ kbd {
 	color: #1b2838;
 }
 
+/* The message line sticks to the bottom of the window, so it's in view in the toolbar popup too, which is too short
+   for the whole page. It takes no room while empty, but stays on the page, so screen readers keep listening to it. */
 .status {
-	min-height: 1.4em;
+	position: sticky;
+	bottom: 0;
 	margin: 12px 0 0;
-	color: var(--muted);
+	padding: 8px 12px;
+	border-top: 1px solid var(--panel-border);
+	background: var(--bg-top);
+	color: var(--text);
 	font-size: 12px;
+}
+
+.status:empty {
+	padding: 0;
+	border: 0;
 }
 
 /* An error stays until your next click or key press */

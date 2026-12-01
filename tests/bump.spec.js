@@ -99,3 +99,22 @@ test( 'a local hook runs last with the old and new version, when there is one', 
 	plain.Bump( 'patch' );
 	expect( fs.existsSync( path.join( plain.dir, 'hook.txt' ) ) ).toBe( false );
 } );
+
+// It used to write manifest.json before checking the form, so a failed bump left the manifest one version ahead
+test( 'when a check fails, no file is changed', async() =>
+{
+	const copy = Copy();
+	fs.writeFileSync( path.join( copy.dir, FORM ), 'body:\n  - type: input\n' );
+	fs.writeFileSync( path.join( copy.dir, 'CHANGELOG.md' ), '# Changelog\n' );
+
+	expect( () => copy.Bump( 'patch' ) ).toThrow( /Couldn't find 'placeholder: 1\.7\.5'/ );
+	expect( JSON.parse( copy.Read( 'manifest.json' ) ).version ).toBe( '1.7.5' );
+
+	// Same when the changelog is the problem
+	const second = Copy();
+	fs.writeFileSync( path.join( second.dir, 'CHANGELOG.md' ), '# Changelog\n' );
+
+	expect( () => second.Bump( 'patch' ) ).toThrow( /Couldn't find where the versions start/ );
+	expect( JSON.parse( second.Read( 'manifest.json' ) ).version ).toBe( '1.7.5' );
+	expect( second.Read( FORM ) ).toContain( 'placeholder: 1.7.5' );
+} );

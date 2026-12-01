@@ -1,6 +1,6 @@
 'use strict';
 
-// Tab switching for the settings page, plus the version number on the About tab
+// Tab switching for the settings page: click a tab, or move between them with the arrow keys, Home and End
 
 ( () =>
 {
@@ -55,12 +55,5 @@
 				Select( next, true );
 			}
 		} );
-	}
-
-	const version = ExtApi?.runtime?.getManifest?.().version;
-
-	if( version )
-	{
-		document.getElementById( 'version' ).textContent = version;
 	}
 } )();

@@ -21,14 +21,14 @@
 const Wait = ( ms ) => new Promise( ( resolve ) => setTimeout( resolve, ms ) );
 
 // A fully transparent menu option doesn't count as shown. Every browser the manifest allows has checkVisibility.
-const IsVisible = ( el ) => el.checkVisibility?.( { checkOpacity: true, checkVisibilityCSS: true } ) ?? true;
+const IsVisible = ( el ) => el.checkVisibility( { checkOpacity: true, checkVisibilityCSS: true } );
 
 /**
  * What content.js sent along with an event: the press's id, which goes into the answer's name so it can only settle
  * that press, and how long this may take. Read as soon as the event comes, because content.js removes them right after.
  * @returns {{el: HTMLElement, id: string, wait: number}|null}
  */
-const PressOf = ( el ) => el instanceof HTMLElement ? { el, id: el.dataset.hotkeysPress ?? '', wait: Number( el.dataset.hotkeysWait ) || 800 } : null;
+const PressOf = ( el ) => el instanceof HTMLElement ? { el, id: el.dataset.hotkeysPress, wait: Number( el.dataset.hotkeysWait ) } : null;
 
 // Tells content.js what became of the press, so its flash and the bug report details say what really happened
 const ReportDone = ( press ) => press.el.dispatchEvent( new CustomEvent( `hotkeys-steamdb:done:${press.id}`, { bubbles: true } ) );

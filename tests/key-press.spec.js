@@ -72,7 +72,7 @@ test( 'with Steam turned off, Steam pages aren\'t searched, and typing there isn
 	expect( target.searched ).toBe( 0 );
 
 	// SteamDB doesn't care
-	expect( Decide( { action: 'wishlist' }, { site: 'steamdb', steamOn: false } ) ).toMatchObject( { result: null, run: { click: button } } );
+	expect( Decide( { action: 'wishlist' }, { site: 'steamdb', steamOn: false } ) ).toMatchObject( { result: 'done', run: { click: button } } );
 } );
 
 test( 'nothing under the mouse, or nothing there for this action: recorded, and the key is left to the page', () =>
@@ -81,14 +81,14 @@ test( 'nothing under the mouse, or nothing there for this action: recorded, and 
 	expect( Decide( { action: 'follow' } ) ).toEqual( { action: 'follow', result: 'no-target', prevent: false } );
 } );
 
-test( 'Store opens the link and flashes blue right away, starting its own cooldown', () =>
+// It flashes once background.js answers (page-bridge.js), so blue always means a tab opened
+test( 'Store opens the link, starting its own cooldown, and doesn\'t flash until it knows how that went', () =>
 {
 	expect( Decide( { action: 'store' } ) ).toEqual( {
 		action: 'store',
 		result: null,
 		prevent: true,
 		cooldown: 'store',
-		flash: { element: button, ok: true },
 		run: { open: STORE_LINK, flash: button },
 	} );
 } );
@@ -97,7 +97,7 @@ test( 'on SteamDB a button is clicked right here, and flashes blue right away', 
 {
 	expect( Decide( { action: 'wishlist' } ) ).toEqual( {
 		action: 'wishlist',
-		result: null,
+		result: 'done',
 		prevent: true,
 		cooldown: 'steam-request',
 		flash: { element: button, ok: true },
@@ -138,7 +138,7 @@ test( 'Wishlist, Follow and both Ignores share a one second cooldown, Store has 
 	}
 
 	expect( Decide( { action: 'store' }, { target, lastUsed } ) ).toMatchObject( { result: null, cooldown: 'store' } );
-	expect( Decide( { action: 'wishlist' }, { target, lastUsed, now: 10500 } ) ).toMatchObject( { result: null, cooldown: 'steam-request' } );
+	expect( Decide( { action: 'wishlist' }, { target, lastUsed, now: 10500 } ) ).toMatchObject( { result: 'done', cooldown: 'steam-request' } );
 } );
 
 test( 'a press that can\'t work before anything is sent flashes amber and leaves the cooldown alone', () =>

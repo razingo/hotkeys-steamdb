@@ -575,3 +575,50 @@ test( 'turning a shortcut off with the × keeps keyboard focus on that row', asy
 	await expect( KeyButton( page, 'Follow' ) ).toHaveText( 'Off' );
 	await expect( KeyButton( page, 'Follow' ) ).toBeFocused();
 } );
+
+// A tab list moves with the arrow keys, Home and End, as screen reader users expect
+test( 'the tabs move with the arrow keys, Home and End, and only the chosen tab\'s panel shows', async( { page } ) =>
+{
+	await OpenOptionsPage( page );
+	const shortcuts = page.getByRole( 'tab', { name: 'Shortcuts' } );
+	const about = page.getByRole( 'tab', { name: 'About' } );
+
+	const Chosen = async( tab, panel, other ) =>
+	{
+		await expect( tab ).toBeFocused();
+		await expect( tab ).toHaveAttribute( 'aria-selected', 'true' );
+		await expect( page.locator( panel ) ).toBeVisible();
+		await expect( page.locator( other ) ).toBeHidden();
+	};
+
+	await shortcuts.focus();
+	await page.keyboard.press( 'ArrowRight' );
+	await Chosen( about, '#panel-about', '#panel-shortcuts' );
+
+	// Round the end back to the start, both ways
+	await page.keyboard.press( 'ArrowRight' );
+	await Chosen( shortcuts, '#panel-shortcuts', '#panel-about' );
+	await page.keyboard.press( 'ArrowLeft' );
+	await Chosen( about, '#panel-about', '#panel-shortcuts' );
+
+	await page.keyboard.press( 'Home' );
+	await Chosen( shortcuts, '#panel-shortcuts', '#panel-about' );
+	await page.keyboard.press( 'End' );
+	await Chosen( about, '#panel-about', '#panel-shortcuts' );
+
+	// Only the chosen tab is in the Tab order
+	await expect( shortcuts ).toHaveAttribute( 'tabindex', '-1' );
+	await expect( about ).toHaveAttribute( 'tabindex', '0' );
+	await expect( page.locator( '#version' ) ).toHaveText( 'test' );
+} );
+
+// The toolbar popup is at most 600 pixels tall, and the message line used to sit far below that
+test( 'in a popup sized window, messages show at the bottom edge while the page is scrolled to the top', async( { page } ) =>
+{
+	await page.setViewportSize( { width: 400, height: 600 } );
+	await OpenOptionsPage( page );
+
+	await page.locator( '#key-wishlist' ).click();
+	await expect( page.locator( '#status' ) ).toHaveText( /^Press the new shortcut for Wishlist/ );
+	await expect( page.locator( '#status' ) ).toBeInViewport();
+} );

@@ -2,6 +2,28 @@
 
 What changed in each version. The newest is at the top.
 
+## 1.9.2
+
+### Changed
+
+- Needs Chrome 121 or newer (or Edge, Brave, Opera and other Chromium-based browsers of the same age). It said 111, but Chrome before 121 refuses to load an extension set up for both Chrome and Firefox the way this one is, so the stores offered it to browsers that couldn't run it.
+
+### Fixed
+
+- Ticking two options one after the other, quickly, could undo the first one. Every change to your settings now waits for the one before it.
+- In the toolbar popup, the settings page's messages ("Press the new shortcut for …", refusals, "Saved", errors) were below the bottom edge. They now show on a line at the bottom of the window.
+- Q flashes once, when the store tab has opened (blue) or couldn't be opened (amber), instead of blue straight away and amber a moment later. If the extension doesn't answer within a second, Q flashes amber and the bug report details say "no-answer".
+- The extension's description names T (Ignore: played elsewhere) too, and the README and the settings page say Follow also works on boxes with their own Follow button.
+
+### For developers
+
+- `InTurn` in `shared.js` runs one store's storage changes one after another; `SettingsStore` and `KeyLog` both use it. `KeyLog` no longer writes when settling a record that's gone.
+- `PageBridge.StoreStep` covers every outcome of the store opener, and both steps say when to stop listening. `content.js` follows both with one `Await` helper.
+- `DecidePress.RESULTS` and `PageBridge.RESULTS` list the results they make, and a package test checks them against `KEY_RESULTS` both ways.
+- `SettingsStore.load()` is gone, along with fallbacks in `steam-page-click.js` that couldn't be reached.
+- `bump.ps1` checks everything before writing any file. The README lists both GitHub workflows.
+- New tests: two quick settings changes, a failed bump, the tab keys, and the message line in a popup sized window.
+
 ## 1.9.1
 
 ### Fixed
