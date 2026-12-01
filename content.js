@@ -72,23 +72,28 @@
 	// How long a flash stays on
 	const FLASH_MS = 300;
 
-	// Remembers each button's own outline while it's flashing. Without this, a second flash within FLASH_MS
+	// Remembers each button's own outline and its offset while it's flashing. Without this, a second flash within FLASH_MS
 	// would save the first flash's outline as "the original" and leave it on for good.
-	/** @type {WeakMap<HTMLElement, {outline: string, timer: number}>} */
+	/** @type {WeakMap<HTMLElement, {outline: string, offset: string, timer: number}>} */
 	const flashing = new WeakMap();
 
 	const Flash = ( el, color ) =>
 	{
 		const current = flashing.get( el );
 		const outline = current ? current.outline : el.style.outline;
+		const offset = current ? current.offset : el.style.outlineOffset;
 		clearTimeout( current?.timer );
 
+		// A small gap between the ring and the edge, so it doesn't blend into a button's own border
 		el.style.outline = `2px solid ${color}`;
+		el.style.outlineOffset = '2px';
 		flashing.set( el, {
 			outline,
+			offset,
 			timer: setTimeout( () =>
 			{
 				el.style.outline = outline;
+				el.style.outlineOffset = offset;
 				flashing.delete( el );
 			}, FLASH_MS ),
 		} );
