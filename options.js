@@ -299,6 +299,18 @@
 		Dispatch( { type: 'stored', syncOn: on, readError } );
 	} );
 
+	// The welcome after installing (background.js opens options.html?welcome). Closing it also takes ?welcome off the
+	// address, so reloading the page doesn't bring it back. It's only text, so the page model doesn't need to know.
+	const welcome = document.getElementById( 'welcome' );
+	welcome.hidden = !new URLSearchParams( location.search ).has( 'welcome' );
+
+	document.getElementById( 'welcome-close' ).addEventListener( 'click', () =>
+	{
+		welcome.hidden = true;
+		history.replaceState( null, '', location.pathname );
+		document.querySelector( '[role="tab"][aria-selected="true"]' ).focus();
+	} );
+
 	// The version number on the About tab
 	document.getElementById( 'version' ).textContent = ExtApi.runtime.getManifest().version;
 

@@ -66,7 +66,7 @@ The extension isn't in the browser stores yet. Until it is, download it from Git
 2. Open `chrome://extensions` (or `edge://extensions`).
 3. Turn on **Developer mode**.
 4. Click **Load unpacked** and choose that folder (the one that contains `manifest.json`).
-5. Reload any open steamdb.info and Steam store tabs.
+5. Reload any open steamdb.info and Steam store tabs. The settings page opens with a reminder after a fresh install.
 
 Keep the folder where it is: the browser loads the extension from it. To update, download the new ZIP from Releases, replace the folder's files with it, click the reload icon on the extension's card, then refresh open steamdb.info and Steam store tabs. Steam tabs keep running the previous version of `steam-page-click.js` until they're refreshed.
 
@@ -136,7 +136,7 @@ The extension (everything that goes into the ZIP):
 | `page-bridge.js` | Decides what an answer from Steam's page or from `background.js` means for a press: what to record and what to flash, and how long to wait. Never touches the page, so it's tested with plain objects |
 | `content.js` | Runs on steamdb.info and the Steam store: listens for the shortcuts and carries out what `key-press.js` decides |
 | `steam-page-click.js` | Runs in the Steam store page's own context and does the clicking for `content.js` |
-| `background.js` | Opens the store page in a new tab, for Steam store links only. Uses `shared.js` |
+| `background.js` | Opens the store page in a new tab, for Steam store links only, and opens the settings page with a short welcome after a fresh install. Uses `shared.js` |
 | `options.html`, `options.css`, `options.js`, `tabs.js` | Settings page and toolbar popup. `tabs.js` only switches tabs (click, arrow keys, Home and End). Messages show on a line stuck to the bottom of the window, so they're in view in the popup too |
 | `settings-page.js` | Everything the settings page decides: recording a new key (refusing, cancelling, ignoring a key that's still held down), the options, the sync switch and its "which settings to keep?" question, Reset's two clicks, the About tab's buttons, what the status line says and what each shortcut row shows and tells a screen reader. When the settings can't be read, it says so and nothing can be changed until they can, so the defaults are never taken for yours |
 | `diagnostics.js` | The About tab's bug report details, gathered straight from storage, so they say when something couldn't be read. Each key press is explained with its sentence from `KEY_RESULTS` in `shared.js` |

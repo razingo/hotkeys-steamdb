@@ -437,6 +437,45 @@ kbd {
 }
 
 /* The settings couldn't be read: above the tabs' content, on every tab, until a read works */
+/* Shown once, after installing (options.html?welcome) */
+.welcome {
+	position: relative;
+	margin: 0 0 12px;
+	padding: 10px 36px 10px 12px;
+	border: 1px solid var(--accent-dim);
+	border-radius: 4px;
+	background: var(--notice);
+}
+
+.welcome h2 {
+	margin-top: 0;
+}
+
+.welcome ol {
+	margin: 6px 0;
+	padding-left: 20px;
+}
+
+.welcome-close {
+	position: absolute;
+	top: 6px;
+	right: 6px;
+	width: 28px;
+	height: 28px;
+	border: 0;
+	border-radius: 4px;
+	background: none;
+	color: var(--muted);
+	font-size: 18px;
+	cursor: pointer;
+}
+
+.welcome-close:hover,
+.welcome-close:focus-visible {
+	background: var(--accent-dim);
+	color: var(--text-strong);
+}
+
 .unreadable {
 	margin: 0 0 12px;
 	padding: 8px 10px;

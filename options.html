@@ -18,6 +18,15 @@
 	</header>
 
 	<main>
+		<section id="welcome" class="welcome" aria-labelledby="welcome-heading" hidden>
+			<h2 id="welcome-heading">Thanks for installing</h2>
+			<ol>
+				<li>Reload any steamdb.info or Steam store tabs that were already open. The shortcuts only work in pages opened after installing.</li>
+				<li>Then hover over a game and press <kbd>Q</kbd> to open its store page.</li>
+			</ol>
+			<p class="muted small">On SteamDB, Wishlist, Follow and Ignore need the <a href="https://github.com/SteamDatabase/BrowserExtension" target="_blank" rel="noopener noreferrer">SteamDB extension</a> and your Steam account linked to SteamDB. On the Steam store they need you to be signed in.</p>
+			<button type="button" id="welcome-close" class="welcome-close" aria-label="Close the welcome" title="Close">&times;</button>
+		</section>
 		<p id="unreadable" class="unreadable" role="alert" hidden></p>
 		<div role="tabpanel" id="panel-shortcuts" aria-labelledby="tab-shortcuts">
 			<section aria-labelledby="shortcuts-heading">

@@ -121,6 +121,7 @@ const InstallFakeExtensionApi = ( storage ) =>
 	window.__sentMessages = [];
 	window.__createdTabs = [];
 	window.__writes = 0;
+	window.__installedListeners = [];
 	window.__settingsReads = 0;
 
 	const messageListeners = [];
@@ -163,7 +164,9 @@ const InstallFakeExtensionApi = ( storage ) =>
 				return storage.replyLost ? answer.then( () => Promise.reject( new Error( 'The message port closed before a response was received.' ) ) ) : answer;
 			},
 			onMessage: { addListener: ( listener ) => messageListeners.push( listener ) },
+			onInstalled: { addListener: ( listener ) => window.__installedListeners.push( listener ) },
 			getManifest: () => ( { version: 'test' } ),
+			getURL: ( file ) => `https://extension.test/${file}`,
 		},
 		tabs: {
 			create: async( options ) =>
@@ -223,8 +226,9 @@ const SettingsDelivered = ( page, before ) => page.waitForFunction( ( before ) =
  * Opens the settings page with the fake extension API. The extension's files are served from https://extension.test/.
  * @param {import('@playwright/test').Page} page
  * @param {{sync?: object, local?: object}} [storage]
+ * @param {string} [search] added to the address, such as '?welcome'
  */
-const OpenOptionsPage = async( page, storage = {} ) =>
+const OpenOptionsPage = async( page, storage = {}, search = '' ) =>
 {
 	// The same pretend clock as the content script pages, so tests can skip ahead past Reset's or a message's timeout
 	await page.clock.install();
@@ -241,7 +245,7 @@ const OpenOptionsPage = async( page, storage = {} ) =>
 
 		return route.fulfill( { contentType: types[ path.extname( file ) ], body: fs.readFileSync( file ) } );
 	} );
-	await page.goto( 'https://extension.test/options.html' );
+	await page.goto( `https://extension.test/options.html${search}` );
 	await page.locator( '#shortcuts .row' ).first().waitFor();
 };
 

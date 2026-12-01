@@ -562,7 +562,7 @@ test( 'messages show on every tab, messages fade and errors stay until the next 
 	await page.clock.runFor( 10000 );
 	await expect( status ).toHaveText( /^Could not save/ );
 
-	await page.locator( 'h2' ).first().click();
+	await page.locator( '#shortcuts-heading' ).click();
 	await expect( status ).toHaveText( '' );
 } );
 
@@ -622,4 +622,28 @@ test( 'in a popup sized window, messages show at the bottom edge while the page 
 	await page.locator( '#key-wishlist' ).click();
 	await expect( page.locator( '#status' ) ).toHaveText( /^Press the new shortcut for Wishlist/ );
 	await expect( page.locator( '#status' ) ).toBeInViewport();
+} );
+
+test( 'opened after installing, the page welcomes you and says to reload open tabs, once', async( { page } ) =>
+{
+	await OpenOptionsPage( page, {}, '?welcome' );
+	const welcome = page.getByRole( 'region', { name: 'Thanks for installing' } );
+
+	await expect( welcome ).toBeVisible();
+	await expect( welcome ).toContainText( 'Reload any steamdb.info or Steam store tabs that were already open' );
+	await expect( welcome.getByRole( 'link', { name: 'SteamDB extension' } ) ).toHaveAttribute( 'href', 'https://github.com/SteamDatabase/BrowserExtension' );
+
+	await page.getByRole( 'button', { name: 'Close the welcome' } ).click();
+	await expect( welcome ).toBeHidden();
+	await expect( page.getByRole( 'tab', { name: 'Shortcuts' } ) ).toBeFocused();
+
+	// Reloading doesn't bring it back
+	expect( new URL( page.url() ).search ).toBe( '' );
+} );
+
+test( 'opened any other way, there is no welcome', async( { page } ) =>
+{
+	await OpenOptionsPage( page );
+
+	await expect( page.locator( '#welcome' ) ).toBeHidden();
 } );

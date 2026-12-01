@@ -7,6 +7,17 @@ if( typeof importScripts === 'function' )
 	importScripts( 'shared.js' );
 }
 
+// On a fresh install, opens the settings page with a short welcome. The browser doesn't add the extension to tabs
+// that were already open, so the welcome says to reload them; without it, the first Q on the SteamDB tab you came
+// from does nothing. Only on install, never on updates.
+ExtApi.runtime.onInstalled.addListener( ( { reason } ) =>
+{
+	if( reason === 'install' )
+	{
+		ExtApi.tabs.create( { url: ExtApi.runtime.getURL( 'options.html?welcome' ) } );
+	}
+} );
+
 // Opens the store page in a new tab, by default without switching to it.
 // content.js sends { type: 'open-store', url, background } from OpenStore(). It has already checked the link,
 // this checks again so nothing else can make the extension open other sites.
