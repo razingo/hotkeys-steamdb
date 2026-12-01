@@ -89,7 +89,7 @@ See the [changelog](CHANGELOG.md).
 
 Click the extension's toolbar icon, or open its **Options** from the extensions page.
 
-- **Change a shortcut:** click it and press the new key or combination. <kbd>Esc</kbd> cancels.
+- **Change a shortcut:** click it and press the new key or combination. <kbd>Esc</kbd> cancels, and <kbd>Tab</kbd> moves on without changing it.
 - **Turn a shortcut off:** press <kbd>Backspace</kbd> or <kbd>Delete</kbd> while it's waiting for a key, or click **×**.
 - **Browser shortcuts:** ones the browser or your system keeps for itself, such as <kbd>Ctrl</kbd> + <kbd>T</kbd> or <kbd>Ctrl</kbd> + <kbd>W</kbd> (<kbd>Cmd</kbd> on a Mac), can't be used. Common ones such as <kbd>Ctrl</kbd> + <kbd>F</kbd> or <kbd>Space</kbd> can, but you'll see a warning: on SteamDB popups and the Steam store they do this extension's action instead of the browser's. The list knows the differences between Windows, Linux and Mac, and between Chrome and Firefox.
 - **Notes on shortcuts that won't work here:** shortcuts that came in through sync are checked too. If one can't work on this computer, its row says why and what to do: a key the browser keeps for itself, two actions on the same key (the one higher in the list wins), or a <kbd>Cmd</kbd> shortcut from a Mac, which usually does nothing on Windows or Linux. A shortcut shown in red does nothing until you change it. Nothing is changed for you, so it still works when you're back on the Mac.

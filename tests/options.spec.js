@@ -79,24 +79,25 @@ test( 'refusals and warnings are read out, and each key is described by its own 
 	await expect( KeyButton( page, 'Follow' ) ).toHaveAccessibleDescription( /is also the browser's shortcut to find in the page/ );
 } );
 
-test( 'refuses Tab', async( { page } ) =>
+// Tab can't be a shortcut, but while a row waits it simply leaves, as it does everywhere, so keyboard users aren't stuck
+test( 'Tab and Shift + Tab leave a row that is waiting for a key, and move focus on', async( { page } ) =>
 {
 	await OpenOptionsPage( page );
 
 	await KeyButton( page, 'Follow' ).click();
 	await page.keyboard.press( 'Tab' );
 
-	await expect( page.locator( '.row' ).getByText( 'Tab is needed to move around pages' ) ).toBeVisible();
-} );
-
-test( 'refuses Shift + Tab too, it moves back the other way', async( { page } ) =>
-{
-	await OpenOptionsPage( page );
+	await expect( page.locator( '.key.recording' ) ).toHaveCount( 0 );
+	await expect( KeyButton( page, 'Follow' ) ).not.toBeFocused();
+	await expect( KeyButton( page, 'Follow' ) ).toHaveText( 'E' );
+	await expect( page.locator( '.row-error:not([hidden])' ) ).toHaveCount( 0 );
+	await expect( page.locator( '#status' ) ).toHaveText( '' );
 
 	await KeyButton( page, 'Follow' ).click();
 	await page.keyboard.press( 'Shift+Tab' );
 
-	await expect( page.locator( '.row' ).getByText( 'Shift + Tab is needed to move around pages' ) ).toBeVisible();
+	await expect( page.locator( '.key.recording' ) ).toHaveCount( 0 );
+	await expect( KeyButton( page, 'Follow' ) ).not.toBeFocused();
 	await expect( KeyButton( page, 'Follow' ) ).toHaveText( 'E' );
 } );
 

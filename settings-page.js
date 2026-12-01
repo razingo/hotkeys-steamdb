@@ -64,7 +64,7 @@ var RecordKey = ( state, event, settings ) =>
 		} );
 	}
 
-	// Clicking or tabbing away cancels recording
+	// Clicking away cancels recording (Tab is handled with the other keys below)
 	if( event.type === 'blur' )
 	{
 		return Result( state.waiting === event.id ? { waiting: null, preview: null, held: null } : { held: null }, null, false );
@@ -106,6 +106,13 @@ var RecordKey = ( state, event, settings ) =>
 	if( event.key === 'Escape' && noModifiers )
 	{
 		return Result( End() );
+	}
+
+	// Tab and Shift + Tab leave the row, as they do everywhere: recording stops and the key isn't kept, so focus
+	// moves on. They can't be shortcuts anyway (the rulebook still says so for one that comes in through sync).
+	if( event.key === 'Tab' && !event.ctrlKey && !event.altKey && !event.metaKey )
+	{
+		return Result( { waiting: null, preview: null, held: null }, null, false );
 	}
 
 	if( ( event.key === 'Backspace' || event.key === 'Delete' ) && noModifiers )

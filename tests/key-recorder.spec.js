@@ -179,3 +179,16 @@ test( 'a key just pressed comes with the rulebook\'s verdict, and other events w
 	expect( ( await Judged( [ Click( 'follow' ), Down( 'KeyF', 'f', { ctrlKey: true } ) ] ) )[ 1 ] ).toMatchObject( { verdict: 'warned' } );
 	expect( ( await Judged( [ Click( 'wishlist' ), Down( 'KeyG' ) ] ) )[ 1 ] ).toMatchObject( { verdict: 'ok' } );
 } );
+
+test( 'Tab and Shift + Tab stop waiting without a refusal, and aren\'t kept, so focus moves on', async( { page } ) =>
+{
+	for( const modifiers of [ {}, { shiftKey: true } ] )
+	{
+		const { state, effects, handled } = await Feed( page, [ Click( 'follow' ), Down( 'Tab', 'Tab', modifiers ) ] );
+
+		expect( state.waiting ).toBeNull();
+		expect( state.refused.follow ).toBe( '' );
+		expect( effects ).toEqual( [] );
+		expect( handled.at( -1 ) ).toBe( false );
+	}
+} );
