@@ -2,7 +2,8 @@
 'use strict';
 
 const { test, expect } = require( '@playwright/test' );
-const { OpenWithContentScript, SteamStorePage, SettingsWith, KeyResults } = require( './helpers' );
+const { OpenWithContentScript, SettingsWith, KeyResults } = require( './helpers' );
+const { SteamStorePage } = require( './pages/steam-game' );
 
 const URL = 'https://store.steampowered.com/app/730/CounterStrike_2/';
 

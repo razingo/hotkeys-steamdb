@@ -2,7 +2,8 @@
 'use strict';
 
 const { test, expect } = require( '@playwright/test' );
-const { OpenWithContentScript, SteamDbPage, Key, SettingsWith, KeyResults } = require( './helpers' );
+const { OpenWithContentScript, Key, SettingsWith, KeyResults } = require( './helpers' );
+const { SteamDbPage } = require( './pages/steamdb' );
 
 const URL = 'https://steamdb.info/charts/';
 

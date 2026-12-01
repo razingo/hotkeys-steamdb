@@ -168,7 +168,7 @@ Around it (not part of the extension):
 - **The version** lives in `manifest.json`. The newest heading in `CHANGELOG.md` and the version example in the bug report form have to match it; `bump.ps1` changes all three, and the tests fail while the new CHANGELOG section is still empty.
 - **The default keys** live in `shared.js`. This README's shortcut table and its "Reset to defaults" line list them too, and so do the bug report form's shortcut choices, such as "Store (Q)". The settings page names the shortcuts rather than keys, so it stays right when you change them.
 
-`tests/package.spec.js` checks these links, so changing one side without the other fails the tests. The one it can't check is how `hover-target.js` finds a new action on the page; that needs its own tests on a mock page, in `tests/hover-target.spec.js`.
+`tests/package.spec.js` checks these links, so changing one side without the other fails the tests. The one it can't check is how `hover-target.js` finds a new action on the page; that needs its own tests on a mock page from `tests/pages/`, in `tests/hover-target.spec.js`.
 
 ## Development
 
@@ -199,7 +199,7 @@ git tag v1.8.1; git push origin v1.8.1
 
 The tag starts `.github/workflows/release.yml`. It checks the tag matches `manifest.json` and the newest CHANGELOG heading, runs the tests, builds the ZIP and publishes the GitHub release with that ZIP and the CHANGELOG section as notes. What people download from Releases is exactly what was tested.
 
-The tests run the extension's scripts in Chromium and Firefox on mock SteamDB and Steam store pages, test the settings page, and load the packaged extension into Chromium. The mock pages use Playwright's pretend clock, so tests skip ahead past the one-second cooldown instead of waiting for it. `tests/fixtures/` holds a few parts of real Steam pages, saved while signed in and trimmed to what the extension looks at, with nothing personal left; `tests/real-pages.spec.js` checks the finders against them. GitHub runs them, plus Firefox's add-on validator (`web-ext lint`), on every push.
+The tests run the extension's scripts in Chromium and Firefox on mock SteamDB and Steam store pages (one file per layout in `tests/pages/`), test the settings page, and load the packaged extension into Chromium. The mock pages use Playwright's pretend clock, so tests skip ahead past the one-second cooldown instead of waiting for it. `tests/fixtures/` holds a few parts of real Steam pages, saved while signed in and trimmed to what the extension looks at, with nothing personal left; `tests/real-pages.spec.js` checks the finders against them. GitHub runs them, plus Firefox's add-on validator (`web-ext lint`), on every push.
 
 ## Troubleshooting
 

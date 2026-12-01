@@ -6,7 +6,12 @@
 // No keys and no cooldown: each test just asks "what's under the mouse, and how would each shortcut work here?"
 
 const { test, expect } = require( '@playwright/test' );
-const { OpenWithContentScript, SteamDbPage, SteamStorePage, SteamListPage, SteamFrontPage, SteamSalePage } = require( './helpers' );
+const { OpenWithContentScript } = require( './helpers' );
+const { SteamDbPage } = require( './pages/steamdb' );
+const { SteamStorePage } = require( './pages/steam-game' );
+const { SteamListPage } = require( './pages/steam-list' );
+const { SteamFrontPage } = require( './pages/steam-front' );
+const { SteamSalePage } = require( './pages/steam-sale' );
 
 const STEAMDB = 'https://steamdb.info/charts/';
 const STORE_FRONT = 'https://store.steampowered.com/';

@@ -2,7 +2,9 @@
 'use strict';
 
 const { test, expect } = require( '@playwright/test' );
-const { OpenWithContentScript, SteamFrontPage, SteamStorePage, KeyResults } = require( './helpers' );
+const { OpenWithContentScript, KeyResults } = require( './helpers' );
+const { SteamFrontPage } = require( './pages/steam-front' );
+const { SteamStorePage } = require( './pages/steam-game' );
 
 const Clicks = ( page ) => page.evaluate( () => window.clicks );
 const KeysSeenByPage = ( page ) => page.evaluate( () => window.keysSeenByPage );

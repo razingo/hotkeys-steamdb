@@ -2,7 +2,8 @@
 'use strict';
 
 const { test, expect } = require( '@playwright/test' );
-const { OpenWithContentScript, SteamSalePage } = require( './helpers' );
+const { OpenWithContentScript } = require( './helpers' );
+const { SteamSalePage } = require( './pages/steam-sale' );
 
 const URL = 'https://store.steampowered.com/specials?snr=1_4_4_';
 
