@@ -1,6 +1,6 @@
 'use strict';
 
-// Needs: SettingsStore, JudgeSettings, KeyGate, KeyLog, LOG_PREFIX and ExtApi from shared.js; FindHoverTarget from
+// Needs: SettingsStore, JudgeSettings, KeyGate, KeyLog, CooldownsOf, LOG_PREFIX and ExtApi from shared.js; FindHoverTarget from
 // hover-target.js; DecidePress from key-press.js; PageBridge from page-bridge.js
 //
 // Runs on steamdb.info (buttons in the game popup) and on the Steam store: game pages, the front page,
@@ -263,24 +263,10 @@
 		return SendToPage( run.send, press, run.element, run.flash );
 	};
 
-	document.addEventListener( 'keydown', ( e ) =>
+	/** Keeps the key from the page, flashes and starts the cooldown as the plan says, then runs it and records how it went */
+	const Carry = ( plan, now, e ) =>
 	{
-		if( !settings )
-		{
-			return;
-		}
-
-		// Repeats, typing in a text box (but not a focused checkbox or button), and keys that aren't shortcuts
-		const gate = KeyGate( e, { focus: FocusOf( e.target ), shortcuts: settings.shortcuts, verdicts } );
-		const now = performance.now();
-		const plan = DecidePress( gate, { site: SITE, steamOn: settings.steamStorePages, findTarget: FindHoverTarget, now, lastUsed } );
-
-		if( !plan )
-		{
-			return;
-		}
-
-		if( plan.prevent )
+		if( plan.prevent && e )
 		{
 			e.preventDefault();
 			e.stopPropagation();
@@ -303,5 +289,90 @@
 
 		const press = { id: NewPressId(), action: plan.action, site: SITE };
 		Record( { ...press, result: plan.run ? Run( plan, press ) : plan.result } );
+	};
+
+	// steamdb.info redraws its popup after a Wishlist, Follow or Ignore (the SteamDB extension tells it to), and for a
+	// moment there's no popup to find. A key pressed then waits up to POPUP_WAIT_MS for it to come back, rather than
+	// doing nothing. Only right after a popup was there, so keys pressed elsewhere on SteamDB are left alone.
+	const POPUP_WAIT_MS = 1000;
+	let popupSeenAt = -Infinity;
+
+	const FindTarget = () =>
+	{
+		const target = FindHoverTarget();
+
+		if( target && SITE === 'steamdb' )
+		{
+			popupSeenAt = performance.now();
+		}
+
+		return target;
+	};
+
+	const Decide = ( gate ) =>
+	{
+		const now = performance.now();
+		return { now, plan: DecidePress( gate, { site: SITE, steamOn: settings.steamStorePages, findTarget: FindTarget, now, lastUsed, cooldowns: CooldownsOf( settings ) } ) };
+	};
+
+	/** Watches the page until the popup is back, then decides the press again. Gives up after POPUP_WAIT_MS with no-target. */
+	const WaitForPopup = ( gate, missed ) =>
+	{
+		let frame = 0;
+
+		const Done = ( plan, now ) =>
+		{
+			observer.disconnect();
+			cancelAnimationFrame( frame );
+			clearTimeout( timer );
+			Carry( plan, now );
+		};
+
+		// Checked once per frame at most, however many changes the redraw makes
+		const observer = new MutationObserver( () =>
+		{
+			frame ||= requestAnimationFrame( () =>
+			{
+				frame = 0;
+
+				if( FindHoverTarget() )
+				{
+					const { plan, now } = Decide( gate );
+					Done( plan, now );
+				}
+			} );
+		} );
+
+		const timer = setTimeout( () => Done( missed, performance.now() ), POPUP_WAIT_MS );
+		observer.observe( document.documentElement, { childList: true, subtree: true, attributes: true, characterData: true } );
+	};
+
+	document.addEventListener( 'keydown', ( e ) =>
+	{
+		if( !settings )
+		{
+			return;
+		}
+
+		// Repeats, typing in a text box (but not a focused checkbox or button), and keys that aren't shortcuts
+		const gate = KeyGate( e, { focus: FocusOf( e.target ), shortcuts: settings.shortcuts, verdicts } );
+		const before = popupSeenAt;
+		const { plan, now } = Decide( gate );
+
+		if( !plan )
+		{
+			return;
+		}
+
+		if( plan.result === 'no-target' && now - before < POPUP_WAIT_MS )
+		{
+			// The key is kept from the page while waiting: it was meant for the popup
+			e.preventDefault();
+			e.stopPropagation();
+			WaitForPopup( gate, plan );
+			return;
+		}
+
+		Carry( plan, now, e );
 	}, true );
 } )();

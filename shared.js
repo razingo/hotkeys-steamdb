@@ -13,7 +13,8 @@
 
 /**
  * @typedef {{code: string, label: string, ctrl: boolean, alt: boolean, shift: boolean, meta: boolean}} Shortcut
- * @typedef {{shortcuts: Record<string, Shortcut|null>, storeInBackground: boolean, steamStorePages: boolean}} Settings
+ * @typedef {{shortcuts: Record<string, Shortcut|null>, storeInBackground: boolean, steamStorePages: boolean,
+ *   customCooldown: boolean, steamCooldownMs: number}} Settings
  */
 
 // Adding an action here also needs a default key below and a way for hover-target.js to find it on the page.
@@ -45,7 +46,34 @@ var OPTIONS = [
 	{ id: 'storeInBackground', default: true },
 	// Shortcuts also work on the Steam store, not just on steamdb.info
 	{ id: 'steamStorePages', default: true },
+	// Use your own cooldown for Wishlist, Follow and Ignore (steamCooldownMs) instead of the default
+	{ id: 'customCooldown', default: false },
 ];
+
+// How long a press keeps its cooldown group shut, in ms. key-press.js explains why there's one at all.
+// Store's only stops a double press opening two tabs. The one for Wishlist, Follow and both Ignores can be changed
+// on the settings page once "customCooldown" is on, in steps between min and max. Below min, Steam might start
+// turning requests down for a while.
+var STORE_COOLDOWN_MS = 1000;
+var STEAM_COOLDOWN = { default: 500, min: 250, max: 2000, step: 50 };
+
+/** Each cooldown group's length with these settings, for DecidePress @param {Settings} settings */
+var CooldownsOf = ( settings ) => ( {
+	'store': STORE_COOLDOWN_MS,
+	'steam-request': settings.customCooldown ? settings.steamCooldownMs : STEAM_COOLDOWN.default,
+} );
+
+/** A stored cooldown made into one the slider can show: a number, in range, on a step. Anything else gives null. */
+var ValidCooldown = ( ms ) =>
+{
+	if( typeof ms !== 'number' || !Number.isFinite( ms ) )
+	{
+		return null;
+	}
+
+	const { min, max, step } = STEAM_COOLDOWN;
+	return Math.min( max, Math.max( min, Math.round( ms / step ) * step ) );
+};
 
 /** @type {Settings} */
 var DEFAULT_SETTINGS = {
@@ -57,6 +85,7 @@ var DEFAULT_SETTINGS = {
 		ignoreElsewhere: PlainKey( 'T' ),
 	},
 	...Object.fromEntries( OPTIONS.map( ( option ) => [ option.id, option.default ] ) ),
+	steamCooldownMs: STEAM_COOLDOWN.default,
 };
 
 var ExtApi = globalThis.browser ?? globalThis.chrome;
@@ -108,7 +137,7 @@ var KEY_RESULTS = {
 	'steam-off': '"Also on the Steam store" is turned off',
 	'no-target': 'nothing under the mouse',
 	'not-here': 'the game here has no button for this. On SteamDB, Wishlist, Follow and Ignore need the SteamDB extension; Played elsewhere only works on Steam game pages',
-	'cooldown': 'too soon after the one before (one-second cooldown)',
+	'cooldown': 'too soon after the one before, still in its cooldown',
 	'not-a-store-link': 'the link is not a Steam store page',
 	'no-listener': 'nothing on this page can do it this way',
 	'waiting': 'sent, but the tab was closed or reloaded before an answer came',
@@ -267,6 +296,8 @@ var NormalizeSettings = ( stored ) =>
 		}
 	}
 
+	settings.steamCooldownMs = ValidCooldown( stored.steamCooldownMs ) ?? settings.steamCooldownMs;
+
 	for( const { id } of SHORTCUT_ACTIONS )
 	{
 		// A broken entry keeps the default rather than showing up as "undefined" in the settings
@@ -289,6 +320,7 @@ var SameSettings = ( a, b ) =>
 	const second = NormalizeSettings( b );
 
 	return OPTIONS.every( ( { id } ) => first[ id ] === second[ id ] ) &&
+		first.steamCooldownMs === second.steamCooldownMs &&
 		SHORTCUT_ACTIONS.every( ( { id } ) =>
 		{
 			const x = first.shortcuts[ id ];

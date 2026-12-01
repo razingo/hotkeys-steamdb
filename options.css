@@ -427,6 +427,45 @@ kbd {
 	margin-top: 2px;
 }
 
+/* The cooldown slider, shown under its switch while that's on. No line between them, they're one option. */
+.cooldown {
+	padding: 0 12px 10px;
+}
+
+.cooldown + .toggle {
+	border-top: 1px solid var(--panel-border);
+}
+
+.cooldown-row {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 8px;
+}
+
+.cooldown-value {
+	flex-shrink: 0;
+	color: var(--text-strong);
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+
+.cooldown input[type="range"] {
+	width: 100%;
+	margin: 6px 0 4px;
+	accent-color: var(--accent);
+	cursor: pointer;
+}
+
+.cooldown input[type="range"]:disabled {
+	opacity: 0.5;
+	cursor: default;
+}
+
+.cooldown p {
+	margin: 0;
+}
+
 /* Asked when sync is turned back on and the synced settings differ from this browser's */
 .sync-choice {
 	margin-top: 6px;

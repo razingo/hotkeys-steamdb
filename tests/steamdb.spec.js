@@ -31,7 +31,7 @@ test.describe( 'steamdb.info popup with the SteamDB extension', () =>
 
 	test( 'W, E and R press Wishlist, Follow and Ignore', async( { page } ) =>
 	{
-		// They share a 1 second cooldown, so skip ahead between presses (the page's clock is a pretend one)
+		// They share a cooldown, so skip ahead between presses (the page's clock is a pretend one)
 		await page.keyboard.press( 'KeyW' );
 		await page.clock.runFor( PAST_COOLDOWN_MS );
 		await page.keyboard.press( 'KeyE' );
@@ -80,6 +80,49 @@ test.describe( 'steamdb.info popup with the SteamDB extension', () =>
 		await page.clock.runFor( FLASH_MS );
 		await expect( wishlist ).toHaveCSS( 'outline-style', 'dotted' );
 		await expect( wishlist ).toHaveCSS( 'outline-offset', '-3px' );
+	} );
+
+	// steamdb.info redraws its popup after Wishlist, Follow or Ignore, and for a moment there's no popup at all.
+	// What the 1.11.5 bug report showed: "store: no-target" in the same second as "wishlist: done".
+	const Redraw = ( page ) => page.evaluate( () =>
+	{
+		const popup = document.querySelector( '.hover' );
+		window.__popupHtml = popup.outerHTML;
+		popup.remove();
+	} );
+	const DrawnAgain = ( page ) => page.evaluate( () => document.body.insertAdjacentHTML( 'beforeend', window.__popupHtml ) );
+
+	test( 'Q right after W, while SteamDB is redrawing the popup, waits for it and then opens the store page', async( { page } ) =>
+	{
+		await page.keyboard.press( 'KeyW' );
+		await Redraw( page );
+		await page.keyboard.press( 'KeyQ' );
+
+		await page.clock.runFor( 200 );
+		expect( await SentMessages( page ) ).toEqual( [] );
+
+		await DrawnAgain( page );
+		await page.clock.runFor( 100 );
+
+		expect( await SentMessages( page ) ).toEqual( [ { type: 'open-store', url: 'https://store.steampowered.com/app/730/', background: true } ] );
+		await expect.poll( () => KeyResults( page ) ).toEqual( [ 'wishlist done', 'store done' ] );
+
+		// The key was meant for the popup, so the page never saw it
+		expect( await KeysSeenByPage( page ) ).toEqual( [] );
+	} );
+
+	test( 'a popup that doesn\'t come back within a second: the key gives up with nothing under the mouse', async( { page } ) =>
+	{
+		await page.keyboard.press( 'KeyW' );
+		await Redraw( page );
+		await page.keyboard.press( 'KeyQ' );
+		await page.clock.runFor( 1100 );
+
+		await DrawnAgain( page );
+		await page.clock.runFor( 100 );
+
+		expect( await SentMessages( page ) ).toEqual( [] );
+		await expect.poll( () => KeyResults( page ) ).toEqual( [ 'wishlist done', 'store no-target' ] );
 	} );
 
 	test( 'keys are ignored while typing in a text field', async( { page } ) =>

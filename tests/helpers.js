@@ -359,9 +359,9 @@ const FLASH = { done: FlashColour( 'FLASH_OK' ), nothingDone: FlashColour( 'FLAS
 // How long a flash stays on, also read from content.js
 const FLASH_MS = Number( fs.readFileSync( path.join( ROOT, 'content.js' ), 'utf8' ).match( /const FLASH_MS = (\d+);/ )[ 1 ] );
 
-// From the extension itself: the one-second cooldown, and how long content.js waits for Steam's page to answer.
-// A little past the cooldown, to skip it with the pretend clock.
-const COOLDOWN_MS = Number( fs.readFileSync( path.join( ROOT, 'key-press.js' ), 'utf8' ).match( /const COOLDOWN_MS = (\d+);/ )[ 1 ] );
+// From the extension itself: the longest cooldown (Store's, the Steam one is shorter by default), and how long
+// content.js waits for Steam's page to answer. A little past the cooldown, to skip any of them with the pretend clock.
+const COOLDOWN_MS = Number( fs.readFileSync( path.join( ROOT, 'shared.js' ), 'utf8' ).match( /var STORE_COOLDOWN_MS = (\d+);/ )[ 1 ] );
 const PAST_COOLDOWN_MS = COOLDOWN_MS + 100;
 const ANSWER_MS = Number( fs.readFileSync( path.join( ROOT, 'page-bridge.js' ), 'utf8' ).match( /const ANSWER_MS = (\d+);/ )[ 1 ] );
 

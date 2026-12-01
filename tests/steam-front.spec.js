@@ -12,7 +12,7 @@ const SentMessages = ( page ) => page.evaluate( () => window.__sentMessages );
 
 const OpenStoreMessage = ( url ) => ( { type: 'open-store', url, background: true } );
 
-// Wishlist and Ignore share a 1 second cooldown. The page's clock is a pretend one, so this skips ahead instantly.
+// Wishlist and Ignore share a cooldown (half a second by default). The page's clock is a pretend one, so this skips ahead instantly.
 const Cooldown = ( page ) => page.clock.runFor( PAST_COOLDOWN_MS );
 
 const OpenFrontPage = ( { page } ) => OpenWithContentScript( page, { url: 'https://store.steampowered.com/', html: SteamFrontPage() } );

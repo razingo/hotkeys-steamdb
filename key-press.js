@@ -30,10 +30,11 @@
 /**
  * The press decision. Takes KeyGate's answer and what's needed to know about the page. findTarget is
  * FindHoverTarget, asked only when it's needed, so with Steam turned off the page isn't searched on every key.
- * lastUsed is when each cooldown group last started, on the same clock as now. Returns null when there's nothing
- * to record: repeats, keys that aren't your shortcuts, and typing on Steam while it's turned off.
+ * lastUsed is when each cooldown group last started, on the same clock as now, and cooldowns is how long each group
+ * stays shut (CooldownsOf in shared.js). Returns null when there's nothing to record: repeats, keys that aren't your
+ * shortcuts, and typing on Steam while it's turned off.
  * @param {{action?: string, skip?: string}} gate
- * @param {{site: 'steam'|'steamdb', steamOn: boolean, findTarget: () => HoverTarget|null, now: number, lastUsed: Record<string, number>}} context
+ * @param {{site: 'steam'|'steamdb', steamOn: boolean, findTarget: () => HoverTarget|null, now: number, lastUsed: Record<string, number>, cooldowns: Record<string, number>}} context
  * @returns {PressPlan|null}
  */
 var DecidePress = ( () =>
@@ -41,8 +42,8 @@ var DecidePress = ( () =>
 	// Each action's cooldown group is in SHORTCUT_ACTIONS: the ones that send a request to Steam share one, so
 	// pressing keys quickly doesn't get you temporarily blocked. Store has its own, so a double press doesn't open
 	// two tabs. It's per tab: sharing it across tabs would mean asking background.js on every key press, which
-	// makes every press slower, for the rare case of switching tabs within a second.
-	const COOLDOWN_MS = 1000;
+	// makes every press slower, for the rare case of switching tabs within a second. How long each lasts is in
+	// shared.js (STORE_COOLDOWN_MS and STEAM_COOLDOWN), and comes in as cooldowns.
 
 	// Every event steam-page-click.js listens for, by how an action is done (and which action, where it matters).
 	// The action is in the name because extra event data from the extension needs special handling in Firefox.
@@ -71,7 +72,7 @@ var DecidePress = ( () =>
 
 	const PASSED_THROUGH = new Set( [ RESULTS.typing, RESULTS.composing ] );
 
-	const Decide = ( gate, { site, steamOn, findTarget, now, lastUsed } ) =>
+	const Decide = ( gate, { site, steamOn, findTarget, now, lastUsed, cooldowns } ) =>
 	{
 		const { action } = gate;
 
@@ -128,7 +129,7 @@ var DecidePress = ( () =>
 		// Too soon after the previous one: the press is ignored, with an amber flash so it's clear why
 		const group = SHORTCUT_ACTIONS.find( ( { id } ) => id === action ).cooldown;
 
-		if( now - ( lastUsed[ group ] ?? -Infinity ) < COOLDOWN_MS )
+		if( now - ( lastUsed[ group ] ?? -Infinity ) < cooldowns[ group ] )
 		{
 			return NothingDone( RESULTS.cooldown );
 		}

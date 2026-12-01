@@ -1,6 +1,6 @@
 'use strict';
 
-// Needs: SettingsStore, KeyLog, CloneDefaults, SHORTCUT_ACTIONS and ExtApi from shared.js; SettingsPage, RowView,
+// Needs: SettingsStore, KeyLog, CloneDefaults, SHORTCUT_ACTIONS, STEAM_COOLDOWN, ValidCooldown and ExtApi from shared.js; SettingsPage, RowView,
 // SETTINGS_PAGE_START and UNREADABLE_MESSAGE from settings-page.js; BugReportText from diagnostics.js
 //
 // The settings page and toolbar popup. settings-page.js decides everything on the page, and diagnostics.js gathers
@@ -20,6 +20,22 @@
 
 	// One checkbox per on/off option, marked with data-option="<its id in OPTIONS>" in options.html
 	const optionBoxes = /** @type {HTMLInputElement[]} */ ( [ ...document.querySelectorAll( 'input[data-option]' ) ] );
+
+	// The cooldown slider, shown while "Change the cooldown" is on. Its range comes from shared.js.
+	const cooldownSetting = document.getElementById( 'cooldown-setting' );
+	const cooldown = /** @type {HTMLInputElement} */ ( document.getElementById( 'cooldown' ) );
+	const cooldownValue = document.getElementById( 'cooldown-value' );
+	Object.assign( cooldown, { min: STEAM_COOLDOWN.min, max: STEAM_COOLDOWN.max, step: STEAM_COOLDOWN.step } );
+
+	// 500 reads as "0.5 seconds", 1000 as "1 second"
+	const Seconds = ( ms ) => `${ms / 1000} ${ms === 1000 ? 'second' : 'seconds'}`;
+
+	const ShowCooldown = ( ms ) =>
+	{
+		cooldown.value = String( ms );
+		cooldown.setAttribute( 'aria-valuetext', Seconds( ms ) );
+		cooldownValue.textContent = Seconds( ms );
+	};
 
 	/**
 	 * What the page shows. SettingsStore.watch at the bottom fills it in and keeps it current, also while a key
@@ -115,6 +131,15 @@
 			box.checked = settings[ box.dataset.option ];
 			box.disabled = locked;
 		}
+
+		cooldownSetting.hidden = !settings.customCooldown;
+		cooldown.disabled = locked;
+
+		// Not while it's being dragged, or a settings update from elsewhere would yank it back
+		if( document.activeElement !== cooldown || !cooldown.matches( ':active' ) )
+		{
+			ShowCooldown( settings.steamCooldownMs );
+		}
 	};
 
 	/**
@@ -181,6 +206,13 @@
 				Change( ( s ) =>
 				{
 					s[ effect.setOption.id ] = effect.setOption.on;
+				} );
+			}
+			else if( 'setCooldown' in effect )
+			{
+				Change( ( s ) =>
+				{
+					s.steamCooldownMs = effect.setCooldown;
 				} );
 			}
 			else if( 'copyDetails' in effect )
@@ -282,6 +314,10 @@
 	{
 		box.addEventListener( 'change', () => Dispatch( { type: 'option', id: box.dataset.option, on: box.checked } ) );
 	}
+
+	// The number follows the slider as it moves; it's saved once it's let go (or after each arrow key)
+	cooldown.addEventListener( 'input', () => ShowCooldown( ValidCooldown( Number( cooldown.value ) ) ) );
+	cooldown.addEventListener( 'change', () => Dispatch( { type: 'cooldown', ms: ValidCooldown( Number( cooldown.value ) ) } ) );
 
 	syncSettings.addEventListener( 'change', () => Dispatch( { type: 'sync-switch', on: syncSettings.checked } ) );
 	document.getElementById( 'sync-keep-this' ).addEventListener( 'click', () => Dispatch( { type: 'sync-answer', keep: 'this' } ) );
