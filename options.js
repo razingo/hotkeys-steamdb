@@ -162,7 +162,7 @@
 		// On a copy, so the stored settings are still there to put back if saving fails
 		if( settings )
 		{
-			const copy = JSON.parse( JSON.stringify( settings ) );
+			const copy = structuredClone( settings );
 			settings = change( copy ) ?? copy;
 			Render();
 		}

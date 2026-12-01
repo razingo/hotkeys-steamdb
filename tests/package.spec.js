@@ -232,6 +232,16 @@ test( 'every shortcut action has a default key and a cooldown group with a lengt
 
 	expect( Object.keys( DEFAULT_SETTINGS.shortcuts ).sort() ).toEqual( SHORTCUT_ACTIONS.map( ( { id } ) => id ).sort() );
 
+	// Each action starts on its own letter, which is where the defaults come from
+	const letters = SHORTCUT_ACTIONS.map( ( { defaultKey } ) => defaultKey );
+	expect( letters.every( ( letter ) => /^[A-Z]$/.test( letter ) ) ).toBe( true );
+	expect( new Set( letters ).size ).toBe( letters.length );
+
+	for( const { id, defaultKey } of SHORTCUT_ACTIONS )
+	{
+		expect( DEFAULT_SETTINGS.shortcuts[ id ], `${id} starts on ${defaultKey}` ).toMatchObject( { code: `Key${defaultKey}`, label: defaultKey } );
+	}
+
 	for( const { id, cooldown } of SHORTCUT_ACTIONS )
 	{
 		expect( lengths[ cooldown ], `${id}'s cooldown group ${cooldown} has a length` ).toBeGreaterThan( 0 );

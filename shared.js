@@ -20,15 +20,17 @@
  *   customCooldown: boolean, steamCooldownMs: number}} Settings
  */
 
-// Adding an action here also needs a default key below and a way for hover-target.js to find it on the page.
-// tests/package.spec.js checks the default key. The list order matters: when two actions share a key, the first wins.
+// Adding an action here also needs a way for hover-target.js to find it on the page. The list order matters: when
+// two actions share a key, the first wins.
+// defaultKey: the letter it starts out on. The README and the bug report form list the defaults too, and
+// tests/package.spec.js checks they agree.
 // cooldown: actions in the same group share one cooldown. Everything that sends a request to Steam is "steam-request".
 var SHORTCUT_ACTIONS = [
-	{ id: 'store', name: 'Store', description: 'Open the Steam store page', cooldown: 'store' },
-	{ id: 'wishlist', name: 'Wishlist', description: 'Add to or remove from wishlist', cooldown: 'steam-request' },
-	{ id: 'follow', name: 'Follow', description: 'Follow or unfollow', cooldown: 'steam-request' },
-	{ id: 'ignore', name: 'Ignore', description: 'Ignore or unignore', cooldown: 'steam-request' },
-	{ id: 'ignoreElsewhere', name: 'Ignore: played elsewhere', description: 'Steam game pages only: ignore as played on another platform', cooldown: 'steam-request' },
+	{ id: 'store', defaultKey: 'Q', name: 'Store', description: 'Open the Steam store page', cooldown: 'store' },
+	{ id: 'wishlist', defaultKey: 'W', name: 'Wishlist', description: 'Add to or remove from wishlist', cooldown: 'steam-request' },
+	{ id: 'follow', defaultKey: 'E', name: 'Follow', description: 'Follow or unfollow', cooldown: 'steam-request' },
+	{ id: 'ignore', defaultKey: 'R', name: 'Ignore', description: 'Ignore or unignore', cooldown: 'steam-request' },
+	{ id: 'ignoreElsewhere', defaultKey: 'T', name: 'Ignore: played elsewhere', description: 'Steam game pages only: ignore as played on another platform', cooldown: 'steam-request' },
 ];
 
 // How long a press keeps its cooldown group shut, in ms. key-press.js explains why there's one at all.
@@ -95,13 +97,7 @@ var DEFAULT_SETTINGS = ( () =>
 	} );
 
 	return {
-		shortcuts: {
-			store: PlainKey( 'Q' ),
-			wishlist: PlainKey( 'W' ),
-			follow: PlainKey( 'E' ),
-			ignore: PlainKey( 'R' ),
-			ignoreElsewhere: PlainKey( 'T' ),
-		},
+		shortcuts: Object.fromEntries( SHORTCUT_ACTIONS.map( ( { id, defaultKey } ) => [ id, PlainKey( defaultKey ) ] ) ),
 		...Object.fromEntries( SETTINGS.map( ( setting ) => [ setting.id, setting.default ] ) ),
 	};
 } )();
@@ -149,7 +145,7 @@ var IsSteamStoreLink = ( url ) =>
 };
 
 /** @returns {Settings} */
-var CloneDefaults = () => JSON.parse( JSON.stringify( DEFAULT_SETTINGS ) );
+var CloneDefaults = () => structuredClone( DEFAULT_SETTINGS );
 
 /**
  * Turns whatever was stored into complete settings: anything missing or broken gets its default.
