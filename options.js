@@ -252,7 +252,9 @@
 
 		// Moving to the key reads its description and, when there is one, its error or warning
 		key.setAttribute( 'aria-describedby', `${description.id} ${error.id} ${warning.id}` );
-		clear.setAttribute( 'aria-label', `Turn off ${action.name} shortcut` );
+		// The tooltip says the same as what a screen reader hears
+		clear.setAttribute( 'aria-label', `Turn off the ${action.name} shortcut` );
+		clear.title = `Turn off the ${action.name} shortcut`;
 
 		// detail is 0 for clicks made by the keyboard (Space or Enter on the focused button)
 		key.addEventListener( 'click', ( e ) => Dispatch( { type: 'click', id: action.id, byKeyboard: e.detail === 0 } ) );

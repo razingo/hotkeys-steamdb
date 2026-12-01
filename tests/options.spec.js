@@ -215,7 +215,7 @@ test( 'when the settings can\'t be read, a change isn\'t saved over them', async
 	await page.evaluate( () => window.__failReads = true );
 	await page.locator( '#steam-store-pages' ).click( { force: true } );
 
-	await expect( page.locator( '#status' ) ).toHaveText( /^Could not save/ );
+	await expect( page.locator( '#status' ) ).toHaveText( /^Couldn't save/ );
 	expect( await StoredSync( page ) ).toEqual( SettingsWith( { shortcuts: { wishlist: Key( 'Z' ) } } ) );
 } );
 
@@ -227,7 +227,7 @@ test( 'when a change can\'t be saved, the page shows what\'s really stored again
 	await page.evaluate( () => window.__failReads = true );
 	await page.locator( '#steam-store-pages' ).click( { force: true } );
 
-	await expect( page.locator( '#status' ) ).toHaveText( /^Could not save/ );
+	await expect( page.locator( '#status' ) ).toHaveText( /^Couldn't save/ );
 	await expect( page.locator( '#steam-store-pages' ) ).toBeChecked();
 
 	// Same for a recorded key
@@ -344,7 +344,7 @@ test( 'the × button turns a shortcut off', async( { page } ) =>
 {
 	await OpenOptionsPage( page );
 
-	await page.getByRole( 'button', { name: 'Turn off Ignore shortcut' } ).click();
+	await page.getByRole( 'button', { name: 'Turn off the Ignore shortcut' } ).click();
 
 	await expect( KeyButton( page, 'Ignore' ) ).toHaveText( 'Off' );
 	expect( ( await StoredSync( page ) ).shortcuts.ignore ).toBeNull();
@@ -559,9 +559,9 @@ test( 'messages show on every tab, messages fade and errors stay until the next 
 	await page.getByRole( 'tab', { name: 'Shortcuts' } ).click();
 	await page.evaluate( () => window.__failReads = true );
 	await page.locator( '#steam-store-pages' ).click( { force: true } );
-	await expect( status ).toHaveText( /^Could not save/ );
+	await expect( status ).toHaveText( /^Couldn't save/ );
 	await page.clock.runFor( 10000 );
-	await expect( status ).toHaveText( /^Could not save/ );
+	await expect( status ).toHaveText( /^Couldn't save/ );
 
 	await page.locator( '#shortcuts-heading' ).click();
 	await expect( status ).toHaveText( '' );

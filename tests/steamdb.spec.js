@@ -111,7 +111,7 @@ test.describe( 'steamdb.info popup with the SteamDB extension', () =>
 		expect( ( await Clicks( page ) ).wishlist ).toBe( 0 );
 	} );
 
-	test( 'T (Steam store pages only) is left alone', async( { page } ) =>
+	test( 'T (Steam game pages only) is left alone', async( { page } ) =>
 	{
 		await page.keyboard.press( 'KeyT' );
 

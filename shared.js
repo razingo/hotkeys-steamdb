@@ -24,7 +24,7 @@ var SHORTCUT_ACTIONS = [
 	{ id: 'wishlist', name: 'Wishlist', description: 'Add to or remove from wishlist', cooldown: 'steam-request' },
 	{ id: 'follow', name: 'Follow', description: 'Follow or unfollow', cooldown: 'steam-request' },
 	{ id: 'ignore', name: 'Ignore', description: 'Ignore or unignore', cooldown: 'steam-request' },
-	{ id: 'ignoreElsewhere', name: 'Ignore: played elsewhere', description: 'Steam store pages only: ignore as played on another platform', cooldown: 'steam-request' },
+	{ id: 'ignoreElsewhere', name: 'Ignore: played elsewhere', description: 'Steam game pages only: ignore as played on another platform', cooldown: 'steam-request' },
 ];
 
 /** @param {string} letter @returns {Shortcut} */
@@ -107,11 +107,11 @@ var KEY_RESULTS = {
 	'composing': 'you were typing an accent or in another language, so the key was left to the page',
 	'steam-off': '"Also on the Steam store" is turned off',
 	'no-target': 'nothing under the mouse',
-	'not-here': 'the game here has no button for this. On SteamDB, Wishlist, Follow and Ignore need the SteamDB extension',
+	'not-here': 'the game here has no button for this. On SteamDB, Wishlist, Follow and Ignore need the SteamDB extension; Played elsewhere only works on Steam game pages',
 	'cooldown': 'too soon after the one before (one-second cooldown)',
 	'not-a-store-link': 'the link is not a Steam store page',
 	'no-listener': 'nothing on this page can do it this way',
-	'waiting': 'sent, and no answer was recorded',
+	'waiting': 'sent, but the tab was closed or reloaded before an answer came',
 	'page-unavailable': 'Steam\'s page could not do it: the button or menu option was not there',
 	'no-answer': 'no answer in time',
 	'extension-said-no': 'the extension would not open it',
