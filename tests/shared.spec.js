@@ -336,3 +336,49 @@ test( 'KeyGate: repeats, composing and keys that aren\'t shortcuts are skipped, 
 	const shiftTab = { code: 'Tab', label: 'Tab', ctrl: false, alt: false, shift: true, meta: false };
 	expect( await Gate( { code: 'Tab', shiftKey: true }, WithKeys( { store: shiftTab } ) ) ).toEqual( { skip: 'no-shortcut' } );
 } );
+
+// KeyLog's rules for the bug report records, on plain lists
+test.describe( 'KeyLog records', () =>
+{
+	const Rec = ( id, action, result, site = 'steam' ) => ( { id, time: '2026-12-01T10:00:00.000Z', site, action, result } );
+
+	test( 'a run of typing is one record, so typing a search can\'t push a failed press out', async( { page } ) =>
+	{
+		const recent = await page.evaluate( ( records ) => records.reduce( KeyLog.AddTo, [] ), [
+			Rec( '1', 'wishlist', 'no-target' ),
+			...[ 'store', 'wishlist', 'follow', 'ignore', 'store', 'wishlist', 'follow', 'ignore', 'store', 'wishlist', 'follow', 'ignore' ].map( ( action, i ) => Rec( `t${i}`, action, 'typing' ) ),
+		] );
+
+		expect( recent.map( ( r ) => `${r.action} ${r.result}` ) ).toEqual( [ 'wishlist no-target', 'ignore typing' ] );
+	} );
+
+	test( 'typing on another site, or after another press, starts a new record', async( { page } ) =>
+	{
+		const recent = await page.evaluate( ( records ) => records.reduce( KeyLog.AddTo, [] ), [
+			Rec( '1', 'store', 'typing' ),
+			Rec( '2', 'store', 'typing', 'steamdb' ),
+			Rec( '3', 'wishlist', 'done' ),
+			Rec( '4', 'store', 'typing' ),
+		] );
+
+		expect( recent.map( ( r ) => r.id ) ).toEqual( [ '1', '2', '3', '4' ] );
+	} );
+
+	test( 'only the last 10 are kept', async( { page } ) =>
+	{
+		const recent = await page.evaluate( ( records ) => records.reduce( KeyLog.AddTo, [] ), Array.from( { length: 14 }, ( _, i ) => Rec( `${i}`, 'store', 'done' ) ) );
+
+		expect( recent.map( ( r ) => r.id ) ).toEqual( [ '4', '5', '6', '7', '8', '9', '10', '11', '12', '13' ] );
+	} );
+
+	test( 'a press that fails later is settled in its own record, and a record that\'s gone stays gone', async( { page } ) =>
+	{
+		const [ settled, missing ] = await page.evaluate( ( records ) => [
+			KeyLog.SettleIn( records, 'b', 'page-unavailable' ),
+			KeyLog.SettleIn( records, 'z', 'no-answer' ),
+		], [ Rec( 'a', 'store', 'done' ), Rec( 'b', 'wishlist', 'done' ) ] );
+
+		expect( settled.map( ( r ) => `${r.action} ${r.result}` ) ).toEqual( [ 'store done', 'wishlist page-unavailable' ] );
+		expect( missing.map( ( r ) => r.result ) ).toEqual( [ 'done', 'done' ] );
+	} );
+} );

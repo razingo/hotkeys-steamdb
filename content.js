@@ -21,18 +21,52 @@
 		verdicts = JudgeSettings( latest.shortcuts );
 	} );
 
-	// Only for the records: the hover target knows the site too, but there may not be one
+	// Only to label a record when there's no hover target to say which site this is. It never decides what a key does.
 	const SiteHere = () => location.hostname === 'steamdb.info' ? 'steamdb' : 'steam';
 
+	// Each press's record gets an id, so a failure that comes back later settles that record instead of adding one
+	let pressCount = 0;
+	const NewPressId = () => `${Date.now().toString( 36 )}-${++pressCount}`;
+
 	/**
-	 * Notes what became of a key press that was one of your shortcuts: "done", or why nothing happened. One quiet
+	 * Records what became of a key press that was one of your shortcuts: "done", or why nothing happened. One quiet
 	 * console line (shown with the console's "Verbose" level) and one record for the About tab's bug report details.
-	 * @param {string} action @param {'steam'|'steamdb'} site @param {string} result
+	 * @param {{id: string, action: string, site: 'steam'|'steamdb', result: string}} press
 	 */
-	const Note = ( action, site, result ) =>
+	const Record = ( { id, action, site, result } ) =>
 	{
-		console.debug( `${LOG_PREFIX} ${action} on ${site}: ${result}` );
-		KeyLog.add( { time: new Date().toISOString(), site, action, result } );
+		// Steam's page can answer "unavailable" while the event is still being sent, before the press is recorded
+		const final = early.get( id ) ?? result;
+		early.delete( id );
+		recorded.add( id );
+
+		// Only recent presses can still fail later, so the oldest ids can go
+		if( recorded.size > 50 )
+		{
+			recorded.delete( recorded.values().next().value );
+		}
+
+		console.debug( `${LOG_PREFIX} ${action} on ${site}: ${final}` );
+		KeyLog.add( { id, time: new Date().toISOString(), site, action, result: final } );
+	};
+
+	/** @type {Set<string>} presses already recorded */
+	const recorded = new Set();
+
+	/** @type {Map<string, string>} failures that came back before their press was recorded */
+	const early = new Map();
+
+	/** Something sent on its way failed after all: the same record gets the reason */
+	const Settle = ( id, action, result ) =>
+	{
+		if( !recorded.has( id ) )
+		{
+			early.set( id, result );
+			return;
+		}
+
+		console.debug( `${LOG_PREFIX} ${action}: ${result} after all` );
+		KeyLog.settle( id, result );
 	};
 
 	/** What has focus, as plain facts for KeyGate */
@@ -90,8 +124,8 @@
 	};
 
 	// What was sent to steam-page-click.js, by the element it went to. When it answers "unavailable", the amber flash
-	// goes where the green one was (for a capsule that's the game, not its "..." button), and it's noted for that action.
-	/** @type {WeakMap<HTMLElement, {flash: HTMLElement, action: string}>} */
+	// goes where the green one was (for a capsule that's the game, not its "..." button), and that press is settled.
+	/** @type {WeakMap<HTMLElement, {flash: HTMLElement, id: string, action: string}>} */
 	const sentTo = new WeakMap();
 
 	// Every event steam-page-click.js listens for, by how an action is done (and which action, where it matters).
@@ -104,23 +138,25 @@
 		'capsule ignore': 'hotkeys-steamdb:capsule-ignore',
 	};
 
-	/** Sends an action to steam-page-click.js, which does it from the page's own context */
-	const SendToPage = ( how, action, element, flash ) =>
+	/**
+	 * Sends an action to steam-page-click.js, which does it from the page's own context
+	 * @returns {string} the result for the record: done, or no-listener
+	 */
+	const SendToPage = ( how, press, element, flash ) =>
 	{
-		const name = PAGE_EVENTS[ how ] ?? PAGE_EVENTS[ `${how} ${action}` ];
+		const name = PAGE_EVENTS[ how ] ?? PAGE_EVENTS[ `${how} ${press.action}` ];
 
 		// A combination nobody listens for would quietly do nothing, so say so instead
 		if( !name )
 		{
-			console.warn( `${LOG_PREFIX} steam-page-click.js can't do ${action} by ${how}` );
+			console.warn( `${LOG_PREFIX} steam-page-click.js can't do ${press.action} by ${how}` );
 			Flash( flash, FLASH_NOTHING_DONE );
-			Note( action, 'steam', 'no-listener' );
-			return false;
+			return 'no-listener';
 		}
 
-		sentTo.set( element, { flash, action } );
+		sentTo.set( element, { flash, id: press.id, action: press.action } );
 		element.dispatchEvent( new CustomEvent( name, { bubbles: true } ) );
-		return true;
+		return 'done';
 	};
 
 	// Only ever answers something this script sent, so on SteamDB, where nothing is sent, it never fires
@@ -132,7 +168,7 @@
 		if( sent )
 		{
 			Flash( sent.flash, FLASH_NOTHING_DONE );
-			Note( sent.action, 'steam', 'page-unavailable' );
+			Settle( sent.id, sent.action, 'page-unavailable' );
 		}
 	} );
 
@@ -140,26 +176,26 @@
 	 * Opens a Steam store page in a new tab, through background.js, which can put it next to this tab and in the
 	 * background. Anything that doesn't open gets the amber flash.
 	 * - Only Steam store links (IsSteamStoreLink in shared.js). Anything else opens nothing.
-	 * - background.js answering "no", or no answer at all: nothing opens. Without an answer the tab may have opened
-	 *   already, so opening it here too could make a second one.
+	 * - background.js answering "no", or no answer at all: nothing opens, and the press is settled with why.
+	 *   Without an answer the tab may have opened already, so opening it here too could make a second one.
 	 * - The extension gone: after an update, tabs that were already open keep running the old copy of this script,
 	 *   which can't reach the extension any more, and sending throws right away (Chrome; Firefox stops old scripts).
 	 *   Then the page opens directly. A page can only open tabs in front, so "background tab" can't apply there.
-	 * Returns false when it's already clear nothing will open.
-	 * @param {string} href @param {HTMLElement} flash @param {'steam'|'steamdb'} site
+	 * @param {string} href @param {HTMLElement} flash @param {{id: string, action: string}} press
+	 * @returns {string} the result for the record, as far as it's known now
 	 */
-	const OpenStore = ( href, flash, site ) =>
+	const OpenStore = ( href, flash, press ) =>
 	{
 		const NothingOpened = ( reason ) =>
 		{
 			Flash( flash, FLASH_NOTHING_DONE );
-			Note( 'store', site, reason );
+			Settle( press.id, press.action, reason );
 		};
 
 		if( !IsSteamStoreLink( href ) )
 		{
-			NothingOpened( 'not-a-store-link' );
-			return false;
+			Flash( flash, FLASH_NOTHING_DONE );
+			return 'not-a-store-link';
 		}
 
 		let answer;
@@ -171,8 +207,7 @@
 		catch
 		{
 			window.open( href, '_blank', 'noopener' );
-			Note( 'store', site, 'opened-directly' );
-			return false;
+			return 'opened-directly';
 		}
 
 		Promise.resolve( answer ).then( ( response ) =>
@@ -183,7 +218,71 @@
 			}
 		}, () => NothingOpened( 'no-answer' ) );
 
-		return true;
+		return 'done';
+	};
+
+	/**
+	 * Works out what a key press does and does it. Returns what to record: null for keys that aren't shortcuts and
+	 * for repeats, otherwise the press with its result, "done" or why nothing happened.
+	 * @param {KeyboardEvent} e
+	 * @returns {{id: string, action: string, site: 'steam'|'steamdb', result: string}|null}
+	 */
+	const Handle = ( e ) =>
+	{
+		// Repeats, typing in a text box (but not a focused checkbox or button), and keys that aren't shortcuts
+		const decision = KeyGate( e, { focus: FocusOf( e.target ), shortcuts: settings.shortcuts, verdicts } );
+
+		if( !( 'action' in decision ) )
+		{
+			// Only recorded when it was one of your shortcuts. Repeats and other keys never are.
+			const typed = ( decision.skip === 'typing' || decision.skip === 'composing' ) && ActionForKey( e, settings.shortcuts, verdicts );
+			return typed ? { id: NewPressId(), action: typed, site: SiteHere(), result: decision.skip } : null;
+		}
+
+		const target = FindHoverTarget();
+		const press = { id: NewPressId(), action: decision.action, site: target?.site ?? SiteHere() };
+
+		if( press.site === 'steam' && !settings.steamStorePages )
+		{
+			return { ...press, result: 'steam-off' };
+		}
+
+		// No popup open, or this action doesn't work here (e.g. Wishlist without the SteamDB extension,
+		// or Store on Steam's own page): leave the key alone
+		const todo = target?.actions[ press.action ];
+
+		if( !todo )
+		{
+			return { ...press, result: 'no-target' };
+		}
+
+		e.preventDefault();
+		e.stopPropagation();
+
+		if( !TryStartCooldown( press.action ) )
+		{
+			// Too soon after the previous one: ignore the press, with an amber flash so it's clear why
+			Flash( todo.flash, FLASH_NOTHING_DONE );
+			return { ...press, result: 'cooldown' };
+		}
+
+		Flash( todo.flash );
+
+		switch( todo.how )
+		{
+			case 'open':
+				return { ...press, result: OpenStore( todo.href, todo.flash, press ) };
+
+			// On SteamDB
+			case 'click':
+				todo.element.click();
+				return { ...press, result: 'done' };
+
+			// On Steam: a button, a game in Steam's older store sections (Steam's own functions), or one of
+			// Steam's newer capsules (sent to its "..." button, steam-page-click.js picks from its menu)
+			default:
+				return { ...press, result: SendToPage( todo.how, press, todo.element, todo.flash ) };
+		}
 	};
 
 	document.addEventListener( 'keydown', ( e ) =>
@@ -193,80 +292,11 @@
 			return;
 		}
 
-		// Repeats, typing in a text box (but not a focused checkbox or button), and keys that aren't shortcuts
-		const decision = KeyGate( e, { focus: FocusOf( e.target ), shortcuts: settings.shortcuts, verdicts } );
+		const press = Handle( e );
 
-		if( !( 'action' in decision ) )
+		if( press )
 		{
-			// Only noted when it was one of your shortcuts. Repeats and other keys never are.
-			const typed = ( decision.skip === 'typing' || decision.skip === 'composing' ) && ActionForKey( e, settings.shortcuts, verdicts );
-
-			if( typed )
-			{
-				Note( typed, SiteHere(), decision.skip );
-			}
-
-			return;
-		}
-
-		const { action } = decision;
-
-		const target = FindHoverTarget();
-		const site = target?.site ?? SiteHere();
-
-		if( site === 'steam' && !settings.steamStorePages )
-		{
-			Note( action, site, 'steam-off' );
-			return;
-		}
-
-		// No popup open, or this action doesn't work here (e.g. Wishlist without the SteamDB extension,
-		// or Store on Steam's own page): leave the key alone
-		const todo = target?.actions[ action ];
-
-		if( !todo )
-		{
-			Note( action, site, 'no-target' );
-			return;
-		}
-
-		e.preventDefault();
-		e.stopPropagation();
-
-		if( !TryStartCooldown( action ) )
-		{
-			// Too soon after the previous one: ignore the press, with an amber flash so it's clear why
-			Flash( todo.flash, FLASH_NOTHING_DONE );
-			Note( action, site, 'cooldown' );
-			return;
-		}
-
-		Flash( todo.flash );
-
-		let sent = true;
-
-		switch( todo.how )
-		{
-			case 'open':
-				sent = OpenStore( todo.href, todo.flash, site );
-				break;
-
-			// On SteamDB
-			case 'click':
-				todo.element.click();
-				break;
-
-			// On Steam: a button, a game in Steam's older store sections (Steam's own functions), or one of
-			// Steam's newer capsules (sent to its "..." button, steam-page-click.js picks from its menu)
-			default:
-				sent = SendToPage( todo.how, action, todo.element, todo.flash );
-				break;
-		}
-
-		// Sent on its way. If it fails later (no answer, or Steam's page couldn't do it), that's noted too.
-		if( sent )
-		{
-			Note( action, site, 'done' );
+			Record( press );
 		}
 	}, true );
 } )();

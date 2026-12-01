@@ -2,7 +2,7 @@
 'use strict';
 
 const { test, expect } = require( '@playwright/test' );
-const { OpenWithContentScript, SteamDbPage, Key, SettingsWith } = require( './helpers' );
+const { OpenWithContentScript, SteamDbPage, Key, SettingsWith, KeyResults } = require( './helpers' );
 
 const URL = 'https://steamdb.info/charts/';
 
@@ -10,8 +10,6 @@ const Clicks = ( page ) => page.evaluate( () => window.clicks );
 const SentMessages = ( page ) => page.evaluate( () => window.__sentMessages );
 const KeysSeenByPage = ( page ) => page.evaluate( () => window.keysSeenByPage );
 
-// What was recorded for the About tab's bug report details: action and result of each shortcut press
-const Results = ( page ) => page.evaluate( () => ( window.__storage.local.recentKeys ?? [] ).map( ( record ) => `${record.action} ${record.result}` ) );
 
 test.describe( 'steamdb.info popup with the SteamDB extension', () =>
 {
@@ -49,7 +47,7 @@ test.describe( 'steamdb.info popup with the SteamDB extension', () =>
 		await page.keyboard.press( 'KeyE' );
 
 		expect( await Clicks( page ) ).toMatchObject( { wishlist: 1, follow: 0 } );
-		await expect.poll( () => Results( page ) ).toEqual( [ 'wishlist done', 'follow cooldown' ] );
+		await expect.poll( () => KeyResults( page ) ).toEqual( [ 'wishlist done', 'follow cooldown' ] );
 
 		await page.clock.runFor( 1100 );
 		await page.keyboard.press( 'KeyE' );
@@ -85,8 +83,9 @@ test.describe( 'steamdb.info popup with the SteamDB extension', () =>
 
 		expect( await page.locator( '#search' ).inputValue() ).toBe( 'qwerg' );
 
-		// Noted for the shortcuts, so a report shows "typing" as the reason. G isn't a shortcut, so it isn't noted.
-		await expect.poll( () => Results( page ) ).toEqual( [ 'store typing', 'wishlist typing', 'follow typing', 'ignore typing' ] );
+		// Recorded, so a report shows "typing" as the reason, but a run of typing is one record (the latest shortcut key).
+		// G isn't a shortcut, so it isn't recorded at all.
+		await expect.poll( () => KeyResults( page ) ).toEqual( [ 'ignore typing' ] );
 		expect( await Clicks( page ) ).toMatchObject( { wishlist: 0, follow: 0, ignore: 0 } );
 		expect( await SentMessages( page ) ).toEqual( [] );
 	} );

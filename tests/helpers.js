@@ -609,4 +609,7 @@ ${output}` );
 	throw new Error( 'This needs PowerShell: pwsh, or Windows PowerShell on Windows' );
 };
 
-module.exports = { ROOT, BUILT, RunPowerShell, InstallFakeExtensionApi, OpenWithContentScript, OpenOptionsPage, SteamDbPage, SteamStorePage, SteamListPage, SteamFrontPage, SteamSalePage, Key, SettingsWith, ExtensionFiles };
+/** What was recorded for the About tab's bug report details: "<action> <result>" for each shortcut press, oldest first */
+const KeyResults = ( page ) => page.evaluate( () => ( window.__storage.local.recentKeys ?? [] ).map( ( record ) => `${record.action} ${record.result}` ) );
+
+module.exports = { ROOT, BUILT, KeyResults, RunPowerShell, InstallFakeExtensionApi, OpenWithContentScript, OpenOptionsPage, SteamDbPage, SteamStorePage, SteamListPage, SteamFrontPage, SteamSalePage, Key, SettingsWith, ExtensionFiles };

@@ -5,7 +5,7 @@
 // OpenWithContentScript, with a pretend tabs.create). Uses SteamDB's popup, but it's the same on the Steam store.
 
 const { test, expect } = require( '@playwright/test' );
-const { OpenWithContentScript, SteamDbPage, SettingsWith } = require( './helpers' );
+const { OpenWithContentScript, SteamDbPage, SettingsWith, KeyResults } = require( './helpers' );
 
 const URL = 'https://steamdb.info/charts/';
 const GAME = 'https://store.steampowered.com/app/730/';
@@ -27,8 +27,6 @@ const Open = async( page, options = {} ) =>
 
 const OpenedByPage = ( page ) => page.evaluate( () => window.__opened );
 
-/** What was recorded for the About tab's bug report details: action and result of each press */
-const Results = ( page ) => page.evaluate( () => ( window.__storage.local.recentKeys ?? [] ).map( ( record ) => `${record.action} ${record.result}` ) );
 
 test( 'Q opens the game next to this tab, in the background', async( { page } ) =>
 {
@@ -37,7 +35,7 @@ test( 'Q opens the game next to this tab, in the background', async( { page } ) 
 
 	await expect.poll( () => CreatedTabs( page ) ).toEqual( [ { url: GAME, active: false, index: 4, openerTabId: 7 } ] );
 	expect( await OpenedByPage( page ) ).toEqual( [] );
-	await expect.poll( () => Results( page ) ).toEqual( [ 'store done' ] );
+	await expect.poll( () => KeyResults( page ) ).toEqual( [ 'store done' ] );
 } );
 
 test( 'with "background tab" off, it switches to the new tab', async( { page } ) =>
@@ -62,7 +60,7 @@ test( 'a link that isn\'t a Steam store page opens nothing at all, and flashes a
 	expect( await CreatedTabs( page ) ).toEqual( [] );
 	expect( await OpenedByPage( page ) ).toEqual( [] );
 	expect( await page.evaluate( () => window.__sentMessages ) ).toEqual( [] );
-	await expect.poll( () => Results( page ) ).toEqual( [ 'store not-a-store-link' ] );
+	await expect.poll( () => KeyResults( page ) ).toEqual( [ 'store not-a-store-link' ] );
 } );
 
 test( 'background.js refuses other sites too, whoever asks', async( { page } ) =>
@@ -85,7 +83,7 @@ test( 'in a tab left open while the extension updated, the page opens directly, 
 	await page.keyboard.press( 'KeyQ' );
 
 	expect( await OpenedByPage( page ) ).toEqual( [ GAME ] );
-	await expect.poll( () => Results( page ) ).toEqual( [ 'store opened-directly' ] );
+	await expect.poll( () => KeyResults( page ) ).toEqual( [ 'store opened-directly' ] );
 } );
 
 test( 'when background.js\'s answer gets lost, nothing else opens: the tab may already be there', async( { page } ) =>
@@ -99,6 +97,6 @@ test( 'when background.js\'s answer gets lost, nothing else opens: the tab may a
 	// background.js did get the message and opened the tab; only its answer was lost
 	expect( await CreatedTabs( page ) ).toHaveLength( 1 );
 
-	// Sent, then no answer
-	await expect.poll( () => Results( page ) ).toEqual( [ 'store done', 'store no-answer' ] );
+	// Sent, then no answer: one press, one record
+	await expect.poll( () => KeyResults( page ) ).toEqual( [ 'store no-answer' ] );
 } );
