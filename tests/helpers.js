@@ -25,7 +25,7 @@ const BUILT = path.join( ROOT, 'dist', 'extension' );
  * (the tab the message came from is id 7 at position 3). window.__writes counts storage writes.
  * With contextInvalidated, sendMessage throws like it does in a tab that was open while the extension updated.
  * With replyLost, background.js gets the message but its answer never arrives. With firefox, runtime has
- * getBrowserInfo like Firefox's does. tabs.query answers with window.__openTabs, and scripting.executeScript calls
+ * getBrowserInfo like Firefox's does. window.__refuseTabs makes tabs.create refuse, see there. tabs.query answers with window.__openTabs, and scripting.executeScript calls
  * are kept in window.__injected.
  * Tests can also make storage misbehave while the page runs:
  * - window.__failReads = true makes every read fail, window.__failWrites = true every write and removal
@@ -39,6 +39,18 @@ const InstallFakeExtensionApi = ( storage ) =>
 	const clone = ( value ) => value === undefined ? undefined : JSON.parse( JSON.stringify( value ) );
 	const data = { sync: clone( storage.sync ) || {}, local: clone( storage.local ) || {} };
 	const listeners = [];
+
+	// Like the browser: only values that really changed are announced, nothing at all when nothing changed, and the
+	// announcement comes a moment after the write has finished, not during it
+	const Announce = ( changes, name ) =>
+	{
+		const changed = Object.fromEntries( Object.entries( changes ).filter( ( [ , { oldValue, newValue } ] ) => JSON.stringify( oldValue ) !== JSON.stringify( newValue ) ) );
+
+		if( Object.keys( changed ).length )
+		{
+			setTimeout( () => listeners.forEach( ( listener ) => listener( changed, name ) ) );
+		}
+	};
 
 	const Area = ( name ) => ( {
 		get: async( keys ) =>
@@ -91,10 +103,7 @@ const InstallFakeExtensionApi = ( storage ) =>
 				data[ name ][ key ] = clone( value );
 			}
 
-			for( const listener of listeners )
-			{
-				listener( changes, name );
-			}
+			Announce( changes, name );
 		},
 		remove: async( keys ) =>
 		{
@@ -112,10 +121,7 @@ const InstallFakeExtensionApi = ( storage ) =>
 				delete data[ name ][ key ];
 			}
 
-			for( const listener of listeners )
-			{
-				listener( changes, name );
-			}
+			Announce( changes, name );
 		},
 	} );
 
@@ -129,7 +135,7 @@ const InstallFakeExtensionApi = ( storage ) =>
 	window.__settingsReads = 0;
 
 	const messageListeners = [];
-	const SENDER = { tab: { id: 7, index: 3 } };
+	const SENDER = { tab: { id: 7, index: 3, windowId: 2 } };
 
 	// The extension's scripts use `browser` when it exists, so this takes priority over Chromium's own `chrome` object
 	window.browser = {
@@ -183,8 +189,14 @@ const InstallFakeExtensionApi = ( storage ) =>
 		},
 		tabs: {
 			query: async( { url } ) => window.__openTabs.filter( ( tab ) => url.some( ( pattern ) => tab.url.startsWith( pattern.replace( '*', '' ) ) ) ),
+			// window.__refuseTabs = 'next-to' refuses a tab placed next to another, 'all' refuses every tab
 			create: async( options ) =>
 			{
+				if( window.__refuseTabs === 'all' || ( window.__refuseTabs === 'next-to' && options.openerTabId !== undefined ) )
+				{
+					throw new Error( 'Tabs cannot be created here' );
+				}
+
 				window.__createdTabs.push( options );
 				return { id: 100 + window.__createdTabs.length };
 			},

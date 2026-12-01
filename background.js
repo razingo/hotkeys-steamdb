@@ -24,14 +24,25 @@ const AddToOpenTabs = async() =>
 		return;
 	}
 
+	const adding = [];
+
 	for( const { matches, js, world = 'ISOLATED' } of ExtApi.runtime.getManifest().content_scripts )
 	{
-		for( const tab of await ExtApi.tabs.query( { url: matches } ) )
+		const tabs = await ExtApi.tabs.query( { url: matches } ).catch( ( error ) =>
 		{
-			ExtApi.scripting.executeScript( { target: { tabId: tab.id }, files: js, world } )
-				.catch( ( error ) => console.debug( LOG_PREFIX, `Couldn't add ${js.join( ', ' )} to ${tab.url}`, error ) );
+			console.debug( LOG_PREFIX, `Couldn't look for open tabs on ${matches.join( ', ' )}`, error );
+			return [];
+		} );
+
+		for( const tab of tabs )
+		{
+			adding.push( ExtApi.scripting.executeScript( { target: { tabId: tab.id }, files: js, world } )
+				.catch( ( error ) => console.debug( LOG_PREFIX, `Couldn't add ${js.join( ', ' )} to ${tab.url}`, error ) ) );
 		}
 	}
+
+	// Done once every tab has its scripts, or has been skipped (tests/extension.spec.js waits for this)
+	await Promise.all( adding );
 };
 
 // On a fresh install: the scripts go into tabs that were already open, and the settings page opens with a short
@@ -65,9 +76,10 @@ ExtApi.runtime.onMessage.addListener( ( message, sender, sendResponse ) =>
 
 	const base = { url: new URL( message.url ).href, active: message.background === false };
 
-	// Right next to the tab it came from; if that doesn't work (the tab just closed, say), wherever the browser likes
+	// Right next to the tab it came from. If the browser won't put it there (the tab just closed, or it's in a pop-up
+	// window), anywhere in that same window, not in whichever window the browser thinks is current.
 	ExtApi.tabs.create( { ...base, index: sender.tab.index + 1, openerTabId: sender.tab.id } )
-		.catch( () => ExtApi.tabs.create( base ) )
+		.catch( () => ExtApi.tabs.create( { ...base, windowId: sender.tab.windowId } ) )
 		.then( () => sendResponse( { success: true } ), () => sendResponse( { success: false } ) );
 
 	return true;

@@ -187,13 +187,14 @@ test( 'when the read fails, watch hands over the defaults and says why, so they 
 	} );
 	await expect.poll( () => page.evaluate( () => window.seen ) ).toEqual( [ { wishlist: 'W', readError: 'Storage read failed' } ] );
 
-	// Once a read works again, the next change hands over yours, with no error
-	await page.evaluate( ( mine ) =>
+	// Once a read works again, the next change hands over yours, with no error. A real change: like the browser,
+	// writing the same value again announces nothing.
+	await page.evaluate( ( changed ) =>
 	{
 		window.__failReads = false;
-		browser.storage.sync.set( { settings: mine } );
-	}, MINE );
-	await expect.poll( () => page.evaluate( () => window.seen.at( -1 ) ) ).toEqual( { wishlist: 'Z', readError: '' } );
+		browser.storage.sync.set( { settings: changed } );
+	}, SettingsWith( { shortcuts: { wishlist: Key( 'Y' ) } } ) );
+	await expect.poll( () => page.evaluate( () => window.seen.at( -1 ) ) ).toEqual( { wishlist: 'Y', readError: '' } );
 } );
 
 test( 'watch ends on the newest settings when reads finish out of order', async( { page } ) =>
@@ -208,13 +209,21 @@ test( 'watch ends on the newest settings when reads finish out of order', async(
 	} );
 	await expect.poll( () => page.evaluate( () => window.seen ) ).toEqual( [ 'W' ] );
 
-	// Two quick changes. Each refresh reads twice (is sync on? then the settings). The first refresh's
-	// settings read sees A but answers last; the second sees B and answers first. A must not win.
-	await page.evaluate( ( [ a, b ] ) =>
+	// Two quick changes. Each refresh reads twice (is sync on? then the settings). The first refresh's settings read
+	// sees A but answers late; the second change comes while it waits, and its refresh sees B and answers first.
+	// A must not win.
+	await page.evaluate( async( [ a, b ] ) =>
 	{
-		window.__readDelays = [ 0, 0, 150, 0 ];
-		browser.storage.sync.set( { settings: a } );
-		browser.storage.sync.set( { settings: b } );
+		window.__readDelays = [ 0, 150 ];
+		await browser.storage.sync.set( { settings: a } );
+
+		// Until the first refresh has read A and is waiting on its slow answer
+		while( window.__readDelays.length )
+		{
+			await new Promise( ( resolve ) => setTimeout( resolve ) );
+		}
+
+		await browser.storage.sync.set( { settings: b } );
 	}, [ SettingsWith( { shortcuts: { wishlist: Key( 'A' ) } } ), SettingsWith( { shortcuts: { wishlist: Key( 'B' ) } } ) ] );
 
 	await page.clock.runFor( 300 );

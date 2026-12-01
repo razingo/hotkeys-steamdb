@@ -252,16 +252,17 @@ test( 'when the settings can\'t be read, the page says so on every tab and nothi
 	await page.getByRole( 'tab', { name: 'About' } ).click();
 	await expect( message ).toBeVisible();
 
-	// A later read that works, after any change in storage, shows your settings and unlocks the page
-	await page.evaluate( ( mine ) =>
+	// A later read that works, after a change in storage (from another computer, say), shows your settings and
+	// unlocks the page. It has to be a real change: like the browser, writing the same value announces nothing.
+	await page.evaluate( ( changed ) =>
 	{
 		window.__failReads = false;
-		browser.storage.sync.set( { settings: mine } );
-	}, SettingsWith( { shortcuts: { wishlist: Key( 'Z' ) } } ) );
+		browser.storage.sync.set( { settings: changed } );
+	}, SettingsWith( { shortcuts: { wishlist: Key( 'Y' ) } } ) );
 
 	await expect( message ).toBeHidden();
 	await page.getByRole( 'tab', { name: 'Shortcuts' } ).click();
-	await expect( KeyButton( page, 'Wishlist' ) ).toHaveText( 'Z' );
+	await expect( KeyButton( page, 'Wishlist' ) ).toHaveText( 'Y' );
 	await expect( KeyButton( page, 'Wishlist' ) ).toBeEnabled();
 } );
 

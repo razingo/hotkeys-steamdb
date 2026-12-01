@@ -2,6 +2,18 @@
 
 What changed in each version. The newest is at the top.
 
+## 1.11.2
+
+### Fixed
+
+- When the browser won't put the store page right next to the tab you pressed Q in (that tab just closed, or Steam is in a pop-up window), the page now opens in that same window, instead of whichever window the browser picks.
+
+### For developers
+
+- Real-browser tests (tests/extension.spec.js, Chromium on GitHub) now call the real install step and press keys afterwards, checking each runs once; read the records from Chrome's own storage in every test; and press Q after stopping the background script the way Chrome does (it opened the tab in about 0.2 seconds, well inside the one second content.js waits).
+- The tests' stand-in for storage announces changes like Chrome: only real changes, a moment after the write. The stand-in can refuse to open a tab, and the second try and the amber "couldn't open it" are tested.
+- background.js catches a failed tab search on install, and its install step can be awaited.
+
 ## 1.11.1
 
 ### Fixed
