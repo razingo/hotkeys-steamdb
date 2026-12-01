@@ -417,6 +417,24 @@ kbd {
 	color: var(--danger);
 }
 
+/* Locked while the settings couldn't be read */
+.key:disabled,
+.btn-steam:disabled,
+.toggle:has( input:disabled ) {
+	opacity: 0.5;
+	cursor: default;
+}
+
+/* The settings couldn't be read: above the tabs' content, on every tab, until a read works */
+.unreadable {
+	margin: 0 0 12px;
+	padding: 8px 10px;
+	border: 1px solid var(--danger);
+	border-radius: 4px;
+	color: var(--danger);
+	font-size: 12px;
+}
+
 /* The About tab's bug report details */
 .report-buttons {
 	display: flex;

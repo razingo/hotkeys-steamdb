@@ -7,8 +7,9 @@
 //
 // Events from content.js: hotkeys-steamdb:click, :toggle-wishlist, :toggle-ignore, :capsule-wishlist and :capsule-ignore.
 // The action is part of the name because extra event data from the extension needs special handling in Firefox.
-// When something can't be done, this sends hotkeys-steamdb:unavailable back on the same element, and content.js
-// shows its amber flash. This script never flashes anything itself.
+// Every event gets an answer on the same element: hotkeys-steamdb:done once it's done, or hotkeys-steamdb:unavailable
+// when it can't be done. content.js flashes green or amber from that, and no answer at all means nobody's listening.
+// This script never flashes anything itself.
 //
 // Pages could send these events themselves, but they can already do all of this on their own, so it gives them nothing new.
 
@@ -21,8 +22,18 @@ const Wait = ( ms ) => new Promise( ( resolve ) => setTimeout( resolve, ms ) );
 // A fully transparent menu option doesn't count as shown. Every browser the manifest allows has checkVisibility.
 const IsVisible = ( el ) => el.checkVisibility?.( { checkOpacity: true, checkVisibilityCSS: true } ) ?? true;
 
-// Tells content.js this couldn't be done, so the key press isn't silently lost
+// Tells content.js what became of the event, so its flash and the bug report details say what really happened
+const ReportDone = ( el ) => el.dispatchEvent( new CustomEvent( 'hotkeys-steamdb:done', { bubbles: true } ) );
 const ReportUnavailable = ( el ) => el.dispatchEvent( new CustomEvent( 'hotkeys-steamdb:unavailable', { bubbles: true } ) );
+
+// Menu options have no ids or classes of their own, so they're picked by their text, in each language we have
+// real Steam pages of. English: "Add to wishlist", "Remove from wishlist", "Ignore Game", "Remove from ignore list".
+// Polish (seen on Steam in Polish): "Dodaj do listy życzeń", "Ignoruj grę", "Preferencje". Any form of "życzeń" and
+// "ignor" counts, so the remove options match too.
+const MENU_LABELS = {
+	wishlist: /wishlist|życzeń/i,
+	ignore: /ignor/i,
+};
 
 const VisibleOptions = ( selector ) => [ ...document.querySelectorAll( selector ) ].filter( IsVisible );
 
@@ -43,6 +54,7 @@ const PickMenuOption = async( open, selector, label, reportOn ) =>
 		if( option )
 		{
 			option.click();
+			ReportDone( reportOn );
 			return;
 		}
 
@@ -60,6 +72,7 @@ document.addEventListener( 'hotkeys-steamdb:click', ( e ) =>
 	if( e.target instanceof HTMLElement )
 	{
 		e.target.click();
+		ReportDone( e.target );
 	}
 } );
 
@@ -85,7 +98,7 @@ const ToggleDynamicItem = ( item, kind ) =>
 
 		if( optionsButton )
 		{
-			PickMenuOption( () => optionsButton.click(), '.ds_options_tooltip .option', kind === 'wishlist' ? /wishlist/i : /ignore/i, item );
+			PickMenuOption( () => optionsButton.click(), '.ds_options_tooltip .option', MENU_LABELS[ kind ], item );
 		}
 		else
 		{
@@ -116,6 +129,7 @@ const ToggleDynamicItem = ( item, kind ) =>
 	}
 
 	Redecorate();
+	ReportDone( item );
 };
 
 document.addEventListener( 'hotkeys-steamdb:toggle-wishlist', ( e ) => ToggleDynamicItem( e.target, 'wishlist' ) );
@@ -132,7 +146,7 @@ const PickFromCapsuleMenu = ( menuButton, label ) =>
 	}
 };
 
-document.addEventListener( 'hotkeys-steamdb:capsule-wishlist', ( e ) => PickFromCapsuleMenu( e.target, /wishlist/i ) );
-document.addEventListener( 'hotkeys-steamdb:capsule-ignore', ( e ) => PickFromCapsuleMenu( e.target, /ignore/i ) );
+document.addEventListener( 'hotkeys-steamdb:capsule-wishlist', ( e ) => PickFromCapsuleMenu( e.target, MENU_LABELS.wishlist ) );
+document.addEventListener( 'hotkeys-steamdb:capsule-ignore', ( e ) => PickFromCapsuleMenu( e.target, MENU_LABELS.ignore ) );
 
 } )();

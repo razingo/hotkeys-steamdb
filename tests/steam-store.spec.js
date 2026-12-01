@@ -2,7 +2,8 @@
 'use strict';
 
 const { test, expect } = require( '@playwright/test' );
-const { OpenWithContentScript, SteamStorePage, SettingsWith } = require( './helpers' );
+const { OpenWithContentScript, SettingsWith, KeyResults } = require( './helpers' );
+const { SteamStorePage } = require( './pages/steam-game' );
 
 const URL = 'https://store.steampowered.com/app/730/CounterStrike_2/';
 
@@ -29,6 +30,53 @@ test( 'W, E and R press Steam\'s Wishlist, Follow and Ignore buttons', async( { 
 	await PressEach( page, [ 'KeyW', 'KeyE', 'KeyR' ] );
 
 	expect( await Clicks( page ) ).toEqual( { wishlist: 1, unwishlist: 0, follow: 1, unfollow: 0, ignore: 1, unignore: 0, ignoreElsewhere: 0 } );
+	expect( await KeysSeenByPage( page ) ).toEqual( [] );
+} );
+
+const GREEN = 'rgb(102, 192, 244)';
+const AMBER = 'rgb(224, 161, 0)';
+
+test( 'the page answers each press, and the button flashes green once it has', async( { page } ) =>
+{
+	await OpenWithContentScript( page, { url: URL, html: SteamStorePage() } );
+	await page.keyboard.press( 'KeyW' );
+
+	await expect( page.locator( '#add_to_wishlist_area a' ) ).toHaveCSS( 'outline-color', GREEN );
+	expect( await KeyResults( page ) ).toEqual( [ 'wishlist done' ] );
+} );
+
+// Say an old tab after an update, or an event renamed on one side only. It used to flash green and say "done".
+test( 'when nothing in the page answers, the press flashes amber after a second and says so', async( { page } ) =>
+{
+	await OpenWithContentScript( page, { url: URL, html: SteamStorePage() } );
+	await page.evaluate( () => window.addEventListener( 'hotkeys-steamdb:click', ( e ) => e.stopPropagation(), true ) );
+	const button = page.locator( '#add_to_wishlist_area a' );
+
+	await page.keyboard.press( 'KeyW' );
+	expect( await KeyResults( page ) ).toEqual( [ 'wishlist waiting' ] );
+	await expect( button ).toHaveCSS( 'outline-style', 'none' );
+
+	await page.clock.runFor( 1000 );
+	await expect( button ).toHaveCSS( 'outline-color', AMBER );
+	expect( ( await Clicks( page ) ).wishlist ).toBe( 0 );
+	await expect.poll( () => KeyResults( page ) ).toEqual( [ 'wishlist no-answer' ] );
+} );
+
+// Steam in another language: none of the labels are English. Text made up on purpose, so it can't match by chance.
+test( 'the buttons are found by Steam ids, so W, E, R and T work whatever language Steam is in', async( { page } ) =>
+{
+	await OpenWithContentScript( page, { url: URL, html: SteamStorePage() } );
+	await page.evaluate( () =>
+	{
+		for( const label of document.querySelectorAll( '.queue_actions_ctn span, .option_title, .queue_menu_option_label' ) )
+		{
+			label.textContent = 'Zzz';
+		}
+	} );
+
+	await PressEach( page, [ 'KeyW', 'KeyE', 'KeyR', 'KeyT' ] );
+
+	expect( await Clicks( page ) ).toMatchObject( { wishlist: 1, follow: 1, ignore: 1, ignoreElsewhere: 1 } );
 	expect( await KeysSeenByPage( page ) ).toEqual( [] );
 } );
 
@@ -96,4 +144,5 @@ test( 'can be turned off in the settings', async( { page } ) =>
 
 	expect( ( await Clicks( page ) ).wishlist ).toBe( 0 );
 	expect( await KeysSeenByPage( page ) ).toEqual( [ 'KeyW' ] );
+	expect( await KeyResults( page ) ).toEqual( [ 'wishlist steam-off' ] );
 } );

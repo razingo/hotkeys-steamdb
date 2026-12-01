@@ -312,7 +312,7 @@ test( 'KeyGate: only text boxes count as typing, so a focused checkbox or button
 
 	for( const focus of typing )
 	{
-		expect( await Gate( focus ), JSON.stringify( focus ) ).toEqual( { skip: 'typing' } );
+		expect( await Gate( focus ), JSON.stringify( focus ) ).toEqual( { skip: 'typing', action: 'wishlist' } );
 	}
 
 	for( const focus of notTyping )
@@ -328,7 +328,8 @@ test( 'KeyGate: repeats, composing and keys that aren\'t shortcuts are skipped, 
 		{ focus: { tag: 'body' }, shortcuts: ${shortcuts}, verdicts: JudgeSettings( ${shortcuts} ) } )` );
 
 	expect( await Gate( { repeat: true } ) ).toEqual( { skip: 'repeat' } );
-	expect( await Gate( { isComposing: true } ) ).toEqual( { skip: 'composing' } );
+	expect( await Gate( { isComposing: true } ) ).toEqual( { skip: 'composing', action: 'wishlist' } );
+	expect( await Gate( { isComposing: true, code: 'KeyG' } ) ).toEqual( { skip: 'composing' } );
 	expect( await Gate( { code: 'KeyG' } ) ).toEqual( { skip: 'no-shortcut' } );
 	expect( await Gate( { code: 'KeyQ' } ) ).toEqual( { action: 'store' } );
 

@@ -10,7 +10,12 @@ const fs = require( 'node:fs' );
 const os = require( 'node:os' );
 const path = require( 'node:path' );
 const { test, expect, chromium } = require( '@playwright/test' );
-const { BUILT, SteamDbPage, SteamStorePage, SteamListPage, SteamFrontPage, SteamSalePage } = require( './helpers' );
+const { BUILT } = require( './helpers' );
+const { SteamDbPage } = require( './pages/steamdb' );
+const { SteamStorePage } = require( './pages/steam-game' );
+const { SteamListPage } = require( './pages/steam-list' );
+const { SteamFrontPage } = require( './pages/steam-front' );
+const { SteamSalePage } = require( './pages/steam-sale' );
 
 test.skip( ( { browserName } ) => browserName !== 'chromium', 'Playwright can only load extensions into Chromium' );
 

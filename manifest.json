@@ -1,7 +1,7 @@
 {
 	"manifest_version": 3,
 	"name": "Popup Hotkeys for SteamDB",
-	"version": "1.8.1",
+	"version": "1.9.0",
 	"description": "Keyboard shortcuts for steamdb.info and the Steam Store: Q opens the store page, W wishlists, E follows, R ignores. Unofficial.",
 	"homepage_url": "https://github.com/razingo/hotkeys-steamdb",
 	"minimum_chrome_version": "111",
@@ -37,7 +37,7 @@
 	[
 		{
 			"matches": [ "https://steamdb.info/*", "https://store.steampowered.com/*" ],
-			"js": [ "shared.js", "hover-target.js", "content.js" ],
+			"js": [ "shared.js", "hover-target.js", "key-press.js", "content.js" ],
 			"run_at": "document_idle"
 		},
 		{

@@ -5,7 +5,8 @@
 // OpenWithContentScript, with a pretend tabs.create). Uses SteamDB's popup, but it's the same on the Steam store.
 
 const { test, expect } = require( '@playwright/test' );
-const { OpenWithContentScript, SteamDbPage, SettingsWith, KeyResults } = require( './helpers' );
+const { OpenWithContentScript, SettingsWith, KeyResults } = require( './helpers' );
+const { SteamDbPage } = require( './pages/steamdb' );
 
 const URL = 'https://steamdb.info/charts/';
 const GAME = 'https://store.steampowered.com/app/730/';

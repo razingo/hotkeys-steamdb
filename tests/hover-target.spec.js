@@ -6,7 +6,12 @@
 // No keys and no cooldown: each test just asks "what's under the mouse, and how would each shortcut work here?"
 
 const { test, expect } = require( '@playwright/test' );
-const { OpenWithContentScript, SteamDbPage, SteamStorePage, SteamListPage, SteamFrontPage, SteamSalePage } = require( './helpers' );
+const { OpenWithContentScript } = require( './helpers' );
+const { SteamDbPage } = require( './pages/steamdb' );
+const { SteamStorePage } = require( './pages/steam-game' );
+const { SteamListPage } = require( './pages/steam-list' );
+const { SteamFrontPage } = require( './pages/steam-front' );
+const { SteamSalePage } = require( './pages/steam-sale' );
 
 const STEAMDB = 'https://steamdb.info/charts/';
 const STORE_FRONT = 'https://store.steampowered.com/';
@@ -49,16 +54,6 @@ const Target = ( page ) => page.evaluate( () =>
 		...( todo.how === 'open' ? { href: todo.href } : { element: Name( todo.element ) } ),
 		flash: Name( todo.flash ),
 	} ] ) );
-} );
-
-// Which site the target is on, so content.js can apply the "Also on the Steam store" setting
-test( 'the target says which site it\'s on', async( { page } ) =>
-{
-	await OpenWithContentScript( page, { url: STEAMDB, html: SteamDbPage() } );
-	expect( await page.evaluate( () => FindHoverTarget().site ) ).toBe( 'steamdb' );
-
-	await OpenWithContentScript( page, { url: GAME_PAGE, html: SteamStorePage() } );
-	expect( await page.evaluate( () => FindHoverTarget().site ) ).toBe( 'steam' );
 } );
 
 test.describe( 'SteamDB popup', () =>

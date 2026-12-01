@@ -140,8 +140,10 @@ var RecordKey = ( state, event, settings ) =>
  * @property {boolean} resetArmed Reset was clicked once; a second click within a few seconds resets
  * @property {RecorderState} recorder what the key recorder is doing
  * @property {string} note a warning about the key just recorded, said along with "Saved" once it's saved
+ * @property {string} unreadable why the settings couldn't be read, or '' when they could. Until a read works,
+ *   what's on screen are the defaults, not yours, so nothing can be changed.
  *
- * @typedef {RecorderEvent | {type: 'clear', id: string} | {type: 'stored', syncOn: boolean} |
+ * @typedef {RecorderEvent | {type: 'clear', id: string} | {type: 'stored', syncOn: boolean, readError?: string} |
  *   {type: 'sync-switch', on: boolean} | {type: 'sync-answer', keep: 'this'|'synced'} |
  *   {type: 'sync-done', on: boolean, keep?: string, result: string} | {type: 'sync-failed', on: boolean, message: string} |
  *   {type: 'reset-click'} | {type: 'reset-timeout'} | {type: 'reset-blur'} |
@@ -160,7 +162,14 @@ var RecordKey = ( state, event, settings ) =>
  */
 
 /** @type {SettingsPageState} */
-var SETTINGS_PAGE_START = { switchOn: false, syncBusy: false, asking: false, resetArmed: false, recorder: RECORDER_START, note: '' };
+var SETTINGS_PAGE_START = { switchOn: false, syncBusy: false, asking: false, resetArmed: false, recorder: RECORDER_START, note: '', unreadable: '' };
+
+// What changes the settings. None of it works while the settings couldn't be read: saving would replace yours with
+// the defaults on screen, and the store refuses to write after a failed read anyway.
+var CHANGING_EVENTS = new Set( [ 'click', 'keydown', 'clear', 'sync-switch', 'sync-answer', 'reset-click' ] );
+
+// Shown for as long as the settings can't be read
+var UNREADABLE_MESSAGE = 'Couldn\'t read your settings, so nothing here can be changed right now. Your settings weren\'t lost. Reopen this page to try again.';
 
 // How long Reset waits for its second click
 var RESET_CONFIRM_MS = 4000;
@@ -176,6 +185,11 @@ var RECORDER_EVENTS = new Set( [ 'click', 'blur', 'keydown', 'keyup' ] );
 var SettingsPage = ( state, event, settings = null ) =>
 {
 	const Result = ( next = {}, effects = [], handled = false ) => ( { state: { ...state, ...next }, effects, handled } );
+
+	if( state.unreadable && CHANGING_EVENTS.has( event.type ) )
+	{
+		return Result();
+	}
 
 	if( RECORDER_EVENTS.has( event.type ) )
 	{
@@ -214,8 +228,15 @@ var SettingsPage = ( state, event, settings = null ) =>
 			return Result( { recorder: { ...state.recorder, refused: { ...state.recorder.refused, [ event.id ]: '' } } }, [ { turnOff: event.id }, { focus: `key-${event.id}` } ] );
 
 		// While asking which settings to keep, the switch shows "on" before sync really is, so leave it be
+		// A failed read stops everything that changes the settings; the next read that works lets it go again
 		case 'stored':
-			return Result( state.asking ? {} : { switchOn: event.syncOn } );
+			if( event.readError )
+			{
+				// Also stops recording, Reset's second click and the sync question, which couldn't finish now
+				return Result( { unreadable: event.readError, recorder: RECORDER_START, resetArmed: false, asking: false } );
+			}
+
+			return Result( { unreadable: '', ...( state.asking ? {} : { switchOn: event.syncOn } ) } );
 
 		case 'sync-switch':
 			// One sync change at a time: a flick while one is running is undone on screen, so a late

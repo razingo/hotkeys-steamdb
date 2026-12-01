@@ -17,7 +17,7 @@ const Fixture = ( name ) => fs.readFileSync( path.join( __dirname, 'fixtures', n
 const Target = ( page ) => page.evaluate( () =>
 {
 	const target = FindHoverTarget();
-	return target && { site: target.site, ...Object.fromEntries( Object.entries( target.actions ).map( ( [ action, todo ] ) => [ action, todo.how === 'open' ? `open ${todo.href}` : todo.how ] ) ) };
+	return target && { ...Object.fromEntries( Object.entries( target.actions ).map( ( [ action, todo ] ) => [ action, todo.how === 'open' ? `open ${todo.href}` : todo.how ] ) ) };
 } );
 
 test.describe( 'the Steam front page', () =>
@@ -29,7 +29,6 @@ test.describe( 'the Steam front page', () =>
 		await page.locator( '.store_main_capsule' ).hover();
 
 		expect( await Target( page ) ).toEqual( {
-			site: 'steam',
 			store: 'open https://store.steampowered.com/app/1174180/Red_Dead_Redemption_2/',
 			wishlist: 'toggle',
 			ignore: 'toggle',
@@ -41,7 +40,6 @@ test.describe( 'the Steam front page', () =>
 		await page.locator( 'a[href*="/app/4078430/"]' ).hover();
 
 		expect( await Target( page ) ).toEqual( {
-			site: 'steam',
 			store: 'open https://store.steampowered.com/app/4078430/STAR_WARS_Galactic_Racer/',
 			wishlist: 'capsule',
 			ignore: 'capsule',
@@ -62,9 +60,42 @@ test( 'a row in Steam\'s search results: Store opens it, Wishlist and Ignore use
 	await page.locator( '[data-ds-appid="2666160"]' ).hover();
 
 	expect( await Target( page ) ).toEqual( {
-		site: 'steam',
 		store: 'open https://store.steampowered.com/app/2666160/STARVEIL_PROTOCOL_AAA/',
 		wishlist: 'toggle',
 		ignore: 'toggle',
 	} );
+} );
+
+// An owned game, so there's no Wishlist button. Steam's ids and classes find the buttons, not their English labels.
+test( 'a game page: Follow, Ignore and "Played on Another Platform" are its own buttons', async( { page } ) =>
+{
+	await OpenWithContentScript( page, { url: 'https://store.steampowered.com/app/730/CounterStrike_2/', html: Fixture( 'steam-game-real.html' ) } );
+
+	expect( await Target( page ) ).toEqual( { follow: 'page-click', ignore: 'page-click', ignoreElsewhere: 'page-click' } );
+
+	const pressed = await page.evaluate( () => Object.fromEntries( Object.entries( FindHoverTarget().actions ).map( ( [ action, todo ] ) => [ action, todo.element.id || todo.element.textContent.trim() ] ) ) );
+	expect( pressed ).toEqual( { follow: 'Follow', ignore: 'Ignore', ignoreElsewhere: 'queue_ignore_menu_option_owned_elsewhere' } );
+} );
+
+test( 'the same game page with Steam in Polish: the same buttons, found by the same ids', async( { page } ) =>
+{
+	await OpenWithContentScript( page, { url: 'https://store.steampowered.com/app/730/CounterStrike_2/', html: Fixture( 'steam-game-polish-real.html' ) } );
+
+	const pressed = await page.evaluate( () => Object.fromEntries( Object.entries( FindHoverTarget().actions ).map( ( [ action, todo ] ) => [ action, `${todo.how} ${todo.element.id || todo.element.textContent.trim()}` ] ) ) );
+	expect( pressed ).toEqual( { follow: 'page-click Obserwuj', ignore: 'page-click Ignoruj', ignoreElsewhere: 'page-click queue_ignore_menu_option_owned_elsewhere' } );
+} );
+
+test( 'a sale page tile: Store opens it, and Wishlist is its own button, found by Steam\'s class whatever it says', async( { page } ) =>
+{
+	await OpenWithContentScript( page, { url: 'https://store.steampowered.com/specials', html: Fixture( 'steam-sale-real.html' ) } );
+	await page.locator( '.StoreSaleWidgetTitle' ).hover();
+
+	expect( await Target( page ) ).toEqual( {
+		store: 'open https://store.steampowered.com/app/1259420/Days_Gone?snr=1_2300_4__100726',
+		wishlist: 'page-click',
+	} );
+
+	// In another language the button says something else, but it's still the button
+	await page.evaluate( () => document.querySelector( '.WishlistButtonText' ).textContent = '★' );
+	expect( await page.evaluate( () => FindHoverTarget().actions.wishlist.element.classList.contains( 'WishlistButton' ) ) ).toBe( true );
 } );

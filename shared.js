@@ -238,7 +238,8 @@ var SameSettings = ( a, b ) =>
  * - read(): the settings and whether sync is on, straight from storage; throws if they can't be read (for diagnostics)
  * - update( change ): reads what's stored now, lets change edit it, and writes it back only if something changed.
  *   Never writes after a failed read, so a read error can't replace your settings with the defaults.
- * - watch( callback ): calls back now and after every change with the newest settings and whether sync is on
+ * - watch( callback ): calls back now and after every change with the newest settings and whether sync is on.
+ *   When reading fails, it hands over the defaults, so keys still work, plus why the read failed.
  * - setSync( on, keep ): turns sync on or off, see below
  */
 var SettingsStore = ( () =>
@@ -296,7 +297,9 @@ var SettingsStore = ( () =>
 	/**
 	 * Two changes close together (turning sync on writes to both storage areas) start two reads, which can finish
 	 * in either order. Each read is numbered, and an answer older than one already passed on is dropped.
-	 * @param {( settings: Settings, syncOn: boolean ) => void} callback
+	 * readError is '' when the read worked. Otherwise settings are the defaults and aren't yours, which the settings
+	 * page has to say instead of showing them.
+	 * @param {( settings: Settings, syncOn: boolean, readError: string ) => void} callback
 	 */
 	const watch = ( callback ) =>
 	{
@@ -315,7 +318,7 @@ var SettingsStore = ( () =>
 			catch( error )
 			{
 				console.error( LOG_PREFIX, 'Failed to load settings', error );
-				result = { settings: CloneDefaults(), syncOn: true };
+				result = { settings: CloneDefaults(), syncOn: true, readError: error instanceof Error ? error.message : String( error ) };
 			}
 
 			if( mine < delivered )
@@ -324,7 +327,7 @@ var SettingsStore = ( () =>
 			}
 
 			delivered = mine;
-			callback( result.settings, result.syncOn );
+			callback( result.settings, result.syncOn, result.readError ?? '' );
 		};
 
 		// Settings live in sync or local storage depending on the sync switch, so react to both
@@ -790,11 +793,12 @@ var IsTyping = ( focus ) => !!focus.editable ||
 /**
  * The key gate: should this key press count, and as which action? The cheap checks come first, so typing in a
  * search box costs almost nothing. Returns { action } or { skip: reason }, the reason being one short word:
- * repeat, composing, typing or no-shortcut. (content.js adds steam-off once it knows the site.)
+ * repeat, composing, typing or no-shortcut. For composing and typing it also gives the action when the key was
+ * one of your shortcuts, so the press can be recorded. (key-press.js decides the rest, such as steam-off.)
  * @param {{code: string, ctrlKey: boolean, altKey: boolean, shiftKey: boolean, metaKey: boolean, repeat?: boolean, isComposing?: boolean}} key
  *        a KeyboardEvent works
  * @param {{focus: {tag: string, type?: string, editable?: boolean}, shortcuts: Record<string, Shortcut|null>, verdicts: Record<string, {verdict: string}>}} context
- * @returns {{action: string} | {skip: string}}
+ * @returns {{action: string} | {skip: string, action?: string}}
  */
 var KeyGate = ( key, { focus, shortcuts, verdicts } ) =>
 {
@@ -803,18 +807,25 @@ var KeyGate = ( key, { focus, shortcuts, verdicts } ) =>
 		return { skip: 'repeat' };
 	}
 
+	const Shortcut = () => ActionForKey( /** @type {KeyboardEvent} */ ( key ), shortcuts, verdicts );
+	const Skip = ( skip ) =>
+	{
+		const action = Shortcut();
+		return action ? { skip, action } : { skip };
+	};
+
 	// Typing an accent or using an input method for another language
 	if( key.isComposing )
 	{
-		return { skip: 'composing' };
+		return Skip( 'composing' );
 	}
 
 	if( IsTyping( focus ) )
 	{
-		return { skip: 'typing' };
+		return Skip( 'typing' );
 	}
 
-	const action = ActionForKey( /** @type {KeyboardEvent} */ ( key ), shortcuts, verdicts );
+	const action = Shortcut();
 	return action ? { action } : { skip: 'no-shortcut' };
 };
 

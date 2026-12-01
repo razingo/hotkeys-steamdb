@@ -25,6 +25,7 @@ const SHIPPED = [
 	'icons/icon-16.png',
 	'icons/icon-32.png',
 	'icons/icon-48.png',
+	'key-press.js',
 	'manifest.json',
 	'options.css',
 	'options.html',
@@ -63,12 +64,12 @@ test( 'every file the manifest names is in the build', () =>
 	}
 } );
 
-test( 'content scripts load shared.js and hover-target.js first and only run on SteamDB and the Steam store', () =>
+test( 'content scripts load shared.js, hover-target.js and key-press.js first and only run on SteamDB and the Steam store', () =>
 {
 	const [ script, steamPageClick ] = manifest.content_scripts;
 
-	// content.js uses names from both
-	expect( script.js ).toEqual( [ 'shared.js', 'hover-target.js', 'content.js' ] );
+	// content.js uses names from all three, and key-press.js uses shared.js
+	expect( script.js ).toEqual( [ 'shared.js', 'hover-target.js', 'key-press.js', 'content.js' ] );
 	expect( script.matches ).toEqual( [ 'https://steamdb.info/*', 'https://store.steampowered.com/*' ] );
 
 	// Clicks Steam's javascript: links from the page's own context
@@ -118,6 +119,25 @@ test( 'every script and stylesheet options.html loads is packaged, with shared.j
 	// options.js asks diagnostics.js for the bug report details, and diagnostics.js uses shared.js
 	expect( scripts.indexOf( 'diagnostics.js' ) ).toBeGreaterThan( 0 );
 	expect( scripts.indexOf( 'diagnostics.js' ) ).toBeLessThan( scripts.indexOf( 'options.js' ) );
+} );
+
+// key-press.js and content.js on one side and steam-page-click.js on the other can't share a file (one runs in the page's own context), so each spells out
+// the event names. A name on one side only would mean a key that quietly does nothing.
+test( 'every event key-press.js plans to send to the page has a listener there, and every answer the page sends is listened for', () =>
+{
+	const Names = ( source, pattern ) => new Set( [ ...source.matchAll( pattern ) ].map( ( match ) => match[ 1 ] ) );
+	const content = Read( 'content.js' );
+	const page = Read( 'steam-page-click.js' );
+
+	const sent = Names( Read( 'key-press.js' ).match( /const PAGE_EVENTS = \{([\s\S]*?)\};/ )[ 1 ], /'(hotkeys-steamdb:[\w-]+)'/g );
+	const heard = Names( page, /addEventListener\( '(hotkeys-steamdb:[\w-]+)'/g );
+	expect( sent.size ).toBeGreaterThan( 0 );
+	expect( [ ...heard ].sort() ).toEqual( [ ...sent ].sort() );
+
+	const answers = Names( page, /new CustomEvent\( '(hotkeys-steamdb:[\w-]+)'/g );
+	const listened = Names( content, /addEventListener\( '(hotkeys-steamdb:[\w-]+)'/g );
+	expect( [ ...answers ].sort() ).toEqual( [ 'hotkeys-steamdb:done', 'hotkeys-steamdb:unavailable' ] );
+	expect( [ ...listened ].sort() ).toEqual( [ ...answers ].sort() );
 } );
 
 // A new option is one line in OPTIONS plus one checkbox marked with its id, which options.js wires up by itself
@@ -233,9 +253,9 @@ test( 'the README sections the issue forms link to exist', () =>
 
 // Firefox runs each content script file separately: a top-level const or let in shared.js
 // can't be seen from content.js, which then stops working (this happened before 1.5.0)
-test( 'shared.js and hover-target.js declare their top-level names with var, so Firefox content scripts can see them', () =>
+test( 'shared.js, hover-target.js and key-press.js declare their top-level names with var, so Firefox content scripts can see them', () =>
 {
-	for( const file of [ 'shared.js', 'hover-target.js' ] )
+	for( const file of [ 'shared.js', 'hover-target.js', 'key-press.js' ] )
 	{
 		const source = fs.readFileSync( path.join( ROOT, file ), 'utf8' );
 		const topLevel = source.split( '\n' ).filter( ( line ) => /^(const|let|class)\s/.test( line ) );
@@ -250,4 +270,11 @@ test( 'hover-target.js shares only FindHoverTarget', () =>
 	const shared = [ ...Read( 'hover-target.js' ).matchAll( /^var (\w+)/gm ) ].map( ( match ) => match[ 1 ] );
 
 	expect( shared ).toEqual( [ 'FindHoverTarget' ] );
+} );
+
+test( 'key-press.js shares only DecidePress', () =>
+{
+	const shared = [ ...Read( 'key-press.js' ).matchAll( /^var (\w+)/gm ) ].map( ( match ) => match[ 1 ] );
+
+	expect( shared ).toEqual( [ 'DecidePress' ] );
 } );

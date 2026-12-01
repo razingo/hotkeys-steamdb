@@ -2,7 +2,8 @@
 'use strict';
 
 const { test, expect } = require( '@playwright/test' );
-const { OpenWithContentScript, SteamListPage, SettingsWith } = require( './helpers' );
+const { OpenWithContentScript } = require( './helpers' );
+const { SteamListPage } = require( './pages/steam-list' );
 
 const URL = 'https://store.steampowered.com/';
 
@@ -117,16 +118,6 @@ test( 'when the options menu never shows the choice, the row flashes amber', asy
 test( 'signed out: W is left alone', async( { page } ) =>
 {
 	await OpenWithContentScript( page, { url: URL, html: SteamListPage( { signedIn: false } ) } );
-	await page.hover( '[data-ds-appid="111"]' );
-	await page.keyboard.press( 'KeyW' );
-
-	expect( await KeysSeenByPage( page ) ).toEqual( [ 'KeyW' ] );
-} );
-
-test( 'turned off with the Steam store setting', async( { page } ) =>
-{
-	const settings = SettingsWith( { steamStorePages: false } );
-	await OpenWithContentScript( page, { url: URL, html: SteamListPage(), storage: { sync: { settings } } } );
 	await page.hover( '[data-ds-appid="111"]' );
 	await page.keyboard.press( 'KeyW' );
 

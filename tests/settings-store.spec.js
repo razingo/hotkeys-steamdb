@@ -186,6 +186,27 @@ test( 'watch hands over the settings and whether sync is on, now and after chang
 	await expect.poll( () => page.evaluate( () => window.seen.at( -1 ) ) ).toEqual( { wishlist: 'Z', syncOn: true } );
 } );
 
+test( 'when the read fails, watch hands over the defaults and says why, so they aren\'t taken for yours', async( { page } ) =>
+{
+	await OpenStore( page, { sync: { settings: MINE } } );
+
+	await page.evaluate( () =>
+	{
+		window.__failReads = true;
+		window.seen = [];
+		SettingsStore.watch( ( settings, syncOn, readError ) => window.seen.push( { wishlist: settings.shortcuts.wishlist.label, readError } ) );
+	} );
+	await expect.poll( () => page.evaluate( () => window.seen ) ).toEqual( [ { wishlist: 'W', readError: 'Storage read failed' } ] );
+
+	// Once a read works again, the next change hands over yours, with no error
+	await page.evaluate( ( mine ) =>
+	{
+		window.__failReads = false;
+		browser.storage.sync.set( { settings: mine } );
+	}, MINE );
+	await expect.poll( () => page.evaluate( () => window.seen.at( -1 ) ) ).toEqual( { wishlist: 'Z', readError: '' } );
+} );
+
 test( 'watch ends on the newest settings when reads finish out of order', async( { page } ) =>
 {
 	await OpenStore( page, { sync: { settings: SettingsWith() } } );

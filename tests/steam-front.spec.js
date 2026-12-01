@@ -2,7 +2,9 @@
 'use strict';
 
 const { test, expect } = require( '@playwright/test' );
-const { OpenWithContentScript, SteamFrontPage, SteamStorePage, KeyResults } = require( './helpers' );
+const { OpenWithContentScript, KeyResults } = require( './helpers' );
+const { SteamFrontPage } = require( './pages/steam-front' );
+const { SteamStorePage } = require( './pages/steam-game' );
 
 const Clicks = ( page ) => page.evaluate( () => window.clicks );
 const KeysSeenByPage = ( page ) => page.evaluate( () => window.keysSeenByPage );
@@ -125,6 +127,19 @@ test.describe( 'capsules', () =>
 		expect( await KeysSeenByPage( page ) ).toEqual( [] );
 	} );
 
+	test( 'with Steam in Polish, W and R pick the Polish options', async( { page } ) =>
+	{
+		await OpenWithContentScript( page, { url: 'https://store.steampowered.com/', html: SteamFrontPage( { language: 'polish' } ) } );
+		await page.hover( 'a[href*="/app/555/"]' );
+
+		await page.keyboard.press( 'KeyW' );
+		await expect.poll( async() => ( await Clicks( page ) ).capsuleWishlist ).toEqual( [ '555' ] );
+
+		await page.clock.runFor( 1100 );
+		await page.keyboard.press( 'KeyR' );
+		await expect.poll( async() => ( await Clicks( page ) ).capsuleIgnore ).toEqual( [ '555' ] );
+	} );
+
 	test( 'R picks "Ignore Game" from the hovered capsule\'s menu', async( { page } ) =>
 	{
 		await page.hover( 'a[href*="/app/444/"]' );
@@ -139,6 +154,18 @@ test.describe( 'capsules', () =>
 		await page.keyboard.press( 'KeyQ' );
 
 		expect( await SentMessages( page ) ).toEqual( [ OpenStoreMessage( 'https://store.steampowered.com/app/555/Cat_Cafe/' ) ] );
+	} );
+
+	test( 'a capsule\'s press waits for its menu, then flashes the game green and says done', async( { page } ) =>
+	{
+		const link = page.locator( 'a[href*="/app/444/"]' );
+
+		await link.hover();
+		await page.keyboard.press( 'KeyR' );
+
+		expect( await KeyResults( page ) ).toEqual( [ 'ignore waiting' ] );
+		await expect( link ).toHaveCSS( 'outline-color', 'rgb(102, 192, 244)', { timeout: 2000 } );
+		await expect.poll( () => KeyResults( page ) ).toEqual( [ 'ignore done' ] );
 	} );
 
 	test( 'when the menu never shows the choice, the game flashes amber, not its "..." button', async( { page } ) =>
