@@ -160,3 +160,22 @@ test.describe( 'the held key', () =>
 		expect( ( await Feed( page, [ Click( 'follow' ), Down( ...SPACE ), Blur( 'follow' ), KeyboardClick( 'follow' ) ] ) ).state.waiting ).toBe( 'follow' );
 	} );
 } );
+
+// The page around the recorder says refusals and warnings out loud, from the recorder's own verdict
+test( 'a key just pressed comes with the rulebook\'s verdict, and other events with none', async( { page } ) =>
+{
+	const Judged = ( events ) => page.evaluate( ( events ) =>
+	{
+		let state = RECORDER_START;
+		return events.map( ( event ) =>
+		{
+			const result = RecordKey( state, event, DEFAULT_SETTINGS );
+			state = result.state;
+			return result.judged;
+		} );
+	}, events );
+
+	expect( await Judged( [ Click( 'wishlist' ), Down( 'KeyQ' ) ] ) ).toEqual( [ null, { verdict: 'refused', reason: 'duplicate', message: 'Q is already used by Store. Pick another key.' } ] );
+	expect( ( await Judged( [ Click( 'follow' ), Down( 'KeyF', 'f', { ctrlKey: true } ) ] ) )[ 1 ] ).toMatchObject( { verdict: 'warned' } );
+	expect( ( await Judged( [ Click( 'wishlist' ), Down( 'KeyG' ) ] ) )[ 1 ] ).toMatchObject( { verdict: 'ok' } );
+} );

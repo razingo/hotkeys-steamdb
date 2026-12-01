@@ -12,8 +12,8 @@
  *  - result: what to record. null when it depends on how running it goes (run says what to run).
  *  - prevent: keep the key from the page. Only when there's something here for it to do.
  *  - cooldown: the cooldown group to start now.
- *  - flash: the element to flash right away, green (ok) or amber. Something sent to Steam's page flashes once
- *    the page answers instead, so green always means it happened.
+ *  - flash: the element to flash right away, blue (ok) or amber. Something sent to Steam's page flashes once
+ *    the page answers instead, so blue always means it happened.
  *  - run: open a store page, click a button right here (SteamDB), or send an event to steam-page-click.js
  * @typedef {object} PressPlan
  * @property {string} action

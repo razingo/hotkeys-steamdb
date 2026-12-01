@@ -176,11 +176,11 @@ for( const [ name, key, shown ] of [ [ 'Space', 'Space', 'Space' ], [ 'Enter', '
 
 		await KeyButton( page, 'Follow' ).click();
 		await page.keyboard.down( key );
-		await page.waitForTimeout( 600 );
+		await page.clock.runFor( 600 );
 		await page.keyboard.down( key );
 		await page.keyboard.down( key );
 		await page.keyboard.up( key );
-		await page.waitForTimeout( 100 );
+		await page.clock.runFor( 100 );
 
 		await expect( KeyButton( page, 'Follow' ) ).toHaveText( shown );
 		await expect( page.locator( '.key.recording' ) ).toHaveCount( 0 );
@@ -273,9 +273,9 @@ test( '"Saved" isn\'t shown when nothing changed', async( { page } ) =>
 	await page.keyboard.press( 'Backspace' );
 
 	await expect( KeyButton( page, 'Ignore' ) ).toHaveText( 'Off' );
-	await page.waitForTimeout( 200 );
+	await page.clock.runFor( 200 );
 
-	// Checked once, not retried: a "Saved" would clear itself after 2 seconds and pass a retrying check
+	// Checked once, not retried: a "Saved" would clear itself after 3 seconds and pass a retrying check
 	expect( await page.locator( '#status' ).textContent() ).toBe( '' );
 } );
 
@@ -516,12 +516,25 @@ test( 'the About tab copies details for a bug report, and can clear the key pres
 	await expect( details ).toBeVisible();
 	await expect( details ).toHaveValue( /^Popup Hotkeys for SteamDB test\nBrowser: .+ on .+\nSync: on\nShortcuts:\n {2}Store: Q\n/ );
 	await expect( details ).toHaveValue( /\n {2}Follow: off\n/ );
-	await expect( details ).toHaveValue( /Last key presses \(times in UTC\):\n {2}2026-12-01 10:20:30 steamdb wishlist: no-target$/ );
+	await expect( details ).toHaveValue( /Last key presses \(times in UTC\):\n {2}2026-12-01 10:20:30 steamdb wishlist: no-target \(nothing under the mouse has a button for this\)$/ );
 	await expect( page.locator( '#status' ) ).toHaveText( /Copied|Copying was blocked here/ );
 
 	await page.getByRole( 'button', { name: 'Clear the key presses' } ).click();
 	await expect( details ).toBeHidden();
 	await expect.poll( () => page.evaluate( () => window.__storage.local.recentKeys ) ).toBeUndefined();
+} );
+
+test( 'when clearing the key presses fails, the page says so, and the details stay', async( { page } ) =>
+{
+	await OpenOptionsPage( page, { local: { recentKeys: [ { time: '2026-12-01T10:20:30.000Z', site: 'steam', action: 'wishlist', result: 'no-target' } ] } } );
+	await page.getByRole( 'tab', { name: 'About' } ).click();
+	await page.getByRole( 'button', { name: 'Copy details for a bug report' } ).click();
+
+	await page.evaluate( () => window.__failWrites = true );
+	await page.getByRole( 'button', { name: 'Clear the key presses' } ).click();
+
+	await expect( page.locator( '#status' ) ).toHaveText( 'Couldn\'t clear the key presses: Storage write failed' );
+	await expect( page.getByRole( 'textbox', { name: 'Details for a bug report' } ) ).toBeVisible();
 } );
 
 // The message line sits below the tabs, so it shows and is read out on the About tab too

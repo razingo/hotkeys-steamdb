@@ -173,6 +173,21 @@
 					s.shortcuts[ effect.save ] = effect.shortcut;
 				} );
 			}
+			else if( 'setOption' in effect )
+			{
+				Change( ( s ) =>
+				{
+					s[ effect.setOption.id ] = effect.setOption.on;
+				} );
+			}
+			else if( 'copyDetails' in effect )
+			{
+				CopyDetails();
+			}
+			else if( 'clearDetails' in effect )
+			{
+				ClearDetails();
+			}
 			else if( 'turnOff' in effect )
 			{
 				Change( ( s ) =>
@@ -260,15 +275,7 @@
 
 	for( const box of optionBoxes )
 	{
-		box.addEventListener( 'change', () =>
-		{
-			const option = box.dataset.option;
-			const on = box.checked;
-			Change( ( s ) =>
-			{
-				s[ option ] = on;
-			} );
-		} );
+		box.addEventListener( 'change', () => Dispatch( { type: 'option', id: box.dataset.option, on: box.checked } ) );
 	}
 
 	syncSettings.addEventListener( 'change', () => Dispatch( { type: 'sync-switch', on: syncSettings.checked } ) );
@@ -295,7 +302,7 @@
 	// The About tab's bug report details. Shown in the box too, so they can be copied by hand if the clipboard says no.
 	const details = /** @type {HTMLTextAreaElement} */ ( document.getElementById( 'details' ) );
 
-	document.getElementById( 'copy-details' ).addEventListener( 'click', async() =>
+	const CopyDetails = async() =>
 	{
 		const text = await BugReportText();
 
@@ -312,12 +319,24 @@
 			details.select();
 			Dispatch( { type: 'details-copy-blocked' } );
 		}
-	} );
+	};
 
-	document.getElementById( 'clear-details' ).addEventListener( 'click', async() =>
+	const ClearDetails = async() =>
 	{
-		await KeyLog.clear();
+		try
+		{
+			await KeyLog.clear();
+		}
+		catch( error )
+		{
+			Dispatch( { type: 'details-clear-failed', message: error instanceof Error ? error.message : String( error ) } );
+			return;
+		}
+
 		details.hidden = true;
 		Dispatch( { type: 'details-cleared' } );
-	} );
+	};
+
+	document.getElementById( 'copy-details' ).addEventListener( 'click', () => Dispatch( { type: 'details-copy' } ) );
+	document.getElementById( 'clear-details' ).addEventListener( 'click', () => Dispatch( { type: 'details-clear' } ) );
 } )();

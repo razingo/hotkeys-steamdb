@@ -209,6 +209,7 @@ test( 'when the read fails, watch hands over the defaults and says why, so they 
 
 test( 'watch ends on the newest settings when reads finish out of order', async( { page } ) =>
 {
+	await page.clock.install();
 	await OpenStore( page, { sync: { settings: SettingsWith() } } );
 
 	await page.evaluate( () =>
@@ -227,6 +228,6 @@ test( 'watch ends on the newest settings when reads finish out of order', async(
 		browser.storage.sync.set( { settings: b } );
 	}, [ SettingsWith( { shortcuts: { wishlist: Key( 'A' ) } } ), SettingsWith( { shortcuts: { wishlist: Key( 'B' ) } } ) ] );
 
-	await page.waitForTimeout( 300 );
+	await page.clock.runFor( 300 );
 	expect( await page.evaluate( () => window.seen ) ).toEqual( [ 'W', 'B' ] );
 } );

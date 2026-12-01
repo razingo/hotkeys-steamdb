@@ -2,6 +2,24 @@
 
 What changed in each version. The newest is at the top.
 
+## 1.9.1
+
+### Fixed
+
+- On a slow Steam page, a capsule's ⋯ menu could take longer than the extension waited for it. Then W added the game to your wishlist but flashed amber, and the bug report details said "no-answer". Now Steam's page and the extension use the same deadline, and an answer that still comes late corrects the bug report.
+- Clicking a shortcut on the settings page to change it now says "Press the new shortcut for …, or Escape to cancel." on the message line, which screen readers hear.
+- When "Clear the key presses" fails, the About tab says so instead of nothing happening.
+- The bug report details explain each key press in plain words after its result, such as "no-target (nothing under the mouse has a button for this)".
+- Typing in a search box no longer writes to the browser's storage for every shortcut letter, which also woke every other Steam tab. A run of presses with "Also on the Steam store" turned off is now one entry in the bug report details too.
+
+### For developers
+
+- New `page-bridge.js`: `PageBridge.Step` decides what each answer from Steam's page, or none in time, means for the record and the flash, and `PageBridge.StoreResult` does the same for `background.js`'s answer. Tested in Node in `tests/page-bridge.spec.js`.
+- The page's answers name the press: `hotkeys-steamdb:done:<id>` and `:unavailable:<id>`. The id and how long the page may take go along as `data-hotkeys-press` and `data-hotkeys-wait` attributes.
+- The option checkboxes and the About tab's buttons are `SettingsPage` events, and `RecordKey` returns the rulebook's verdict on the key it judged.
+- `KEY_RESULTS` in `shared.js` lists every key press result with its sentence, and a package test checks none is missing.
+- The tests wait until the scripts have their settings instead of a fixed 50 ms, use the pretend clock everywhere outside the packaged-extension tests, and read the flash colours and timings from the extension's files.
+
 ## 1.9.0
 
 ### Added
@@ -10,7 +28,7 @@ What changed in each version. The newest is at the top.
 
 ### Fixed
 
-- On Steam, a green flash now always means it worked. The extension used to count a press as done the moment it was sent to Steam's page, so in a tab left open while the extension updated you could get a green flash for nothing. Now the page answers every press; with no answer within a second, it flashes amber and the bug report details say "no-answer".
+- On Steam, the blue flash now always means it worked. The extension used to count a press as done the moment it was sent to Steam's page, so in a tab left open while the extension updated you could get a blue flash for nothing. Now the page answers every press; with no answer within a second, it flashes amber and the bug report details say "no-answer".
 - When your settings can't be read, the settings page says so above the tabs and turns off its controls until they can, instead of showing the default shortcuts as if they were yours and then failing with "Could not save".
 - With "Also on the Steam store" turned off, the extension no longer searches Steam pages on every shortcut key, and typing in Steam's search box isn't recorded for the bug report.
 - A Store press on a link that isn't a Steam store page no longer starts the one-second cooldown.
@@ -120,7 +138,7 @@ Nothing changes when you use it: every shortcut and every note on the settings p
 ### For developers
 
 - `hover-target.js` finds a capsule's "..." button and sends the event straight to it, so `steam-page-click.js` no longer looks for it a second time.
-- `steam-page-click.js` doesn't flash anything any more. When it can't do something it sends `hotkeys-steamdb:unavailable` back, and `content.js` flashes amber on the element it flashed green, and only for something it sent.
+- `steam-page-click.js` doesn't flash anything any more. When it can't do something it sends `hotkeys-steamdb:unavailable` back, and `content.js` flashes amber on the element it flashed blue, and only for something it sent.
 - The test that compared event names by reading the source text is gone; the key-press tests send every event.
 
 ## 1.7.1

@@ -22,6 +22,7 @@
  *   A real KeyboardEvent works as a keydown or keyup event
  *
  * @typedef {{save: string, shortcut: Shortcut} | {turnOff: string} | null} RecorderEffect
+ * @typedef {{verdict: 'ok'|'warned'|'refused', reason: string, message: string}} RecorderVerdict what the rulebook said about a key just pressed
  */
 
 /** @type {RecorderState} */
@@ -34,12 +35,15 @@ var RECORDER_START = { waiting: null, preview: null, refused: {}, held: null };
  * ignored, even after release, since Space's click comes right after its keyup. It's forgotten on the next press of
  * any key, on a mouse click and when the button loses focus, so it can't get stuck.
  *
+ * Along with the new state and at most one effect, it gives the rulebook's verdict on a key just pressed, so the
+ * page around it can say it out loud without judging the key a second time.
+ *
  * @param {RecorderState} state @param {RecorderEvent} event @param {Settings} settings
- * @returns {{state: RecorderState, effect: RecorderEffect, handled: boolean}}
+ * @returns {{state: RecorderState, effect: RecorderEffect, handled: boolean, judged: RecorderVerdict|null}}
  */
 var RecordKey = ( state, event, settings ) =>
 {
-	const Result = ( next, effect = null, handled = true ) => ( { state: { ...state, ...next }, effect, handled } );
+	const Result = ( next, effect = null, handled = true, judged = null ) => ( { state: { ...state, ...next }, effect, handled, judged } );
 
 	// Stops waiting. The key that did it is now held.
 	const End = ( next = {} ) => ( { waiting: null, preview: null, held: { code: event.code, released: false }, ...next } );
@@ -122,11 +126,11 @@ var RecordKey = ( state, event, settings ) =>
 
 	if( judged.verdict === 'refused' )
 	{
-		return Result( End( { refused: { ...state.refused, [ id ]: judged.message } } ) );
+		return Result( End( { refused: { ...state.refused, [ id ]: judged.message } } ), null, true, judged );
 	}
 
 	// Warnings save anyway, the settings page shows them on the row
-	return Result( End(), { save: id, shortcut } );
+	return Result( End(), { save: id, shortcut }, true, judged );
 };
 
 // The page around the recorder: the sync switch and its "which settings to keep?" question, Reset's two clicks,
@@ -148,17 +152,21 @@ var RecordKey = ( state, event, settings ) =>
  *   {type: 'sync-done', on: boolean, keep?: string, result: string} | {type: 'sync-failed', on: boolean, message: string} |
  *   {type: 'reset-click'} | {type: 'reset-timeout'} | {type: 'reset-blur'} |
  *   {type: 'saved', written: boolean} | {type: 'save-failed', message: string} |
- *   {type: 'details-copied'} | {type: 'details-copy-blocked'} | {type: 'details-cleared'}} SettingsPageEvent
+ *   {type: 'option', id: string, on: boolean} |
+ *   {type: 'details-copy'} | {type: 'details-copied'} | {type: 'details-copy-blocked'} |
+ *   {type: 'details-clear'} | {type: 'details-cleared'} | {type: 'details-clear-failed', message: string}} SettingsPageEvent
  *   clear: the row's × button. stored: the settings store's watch reported in. sync-done and sync-failed:
- *   SettingsStore.setSync finished. saved and save-failed: SettingsStore.update finished. details-*: the About
- *   tab's bug report buttons (the clipboard itself is options.js's job).
+ *   SettingsStore.setSync finished. saved and save-failed: SettingsStore.update finished. option: an on/off option's
+ *   checkbox. details-copy and details-clear: the About tab's bug report buttons; details-copied and the rest say how
+ *   that went (the clipboard and storage are options.js's job).
  *
- * @typedef {{save: string, shortcut: Shortcut} | {turnOff: string} | {setSync: {on: boolean, keep?: string}} |
- *   {focus: string} | {status: string, error?: boolean} | {armReset: number} | {reset: true} | {putBack: true}} SettingsPageEffect
+ * @typedef {{save: string, shortcut: Shortcut} | {turnOff: string} | {setOption: {id: string, on: boolean}} |
+ *   {setSync: {on: boolean, keep?: string}} | {focus: string} | {status: string, error?: boolean} | {armReset: number} |
+ *   {reset: true} | {putBack: true} | {copyDetails: true} | {clearDetails: true}} SettingsPageEffect
  *   focus is an element id. status is also what screen readers hear: the status line is a polite live region, below
  *   the tabs so it shows on every tab. A message fades after a few seconds; an error stays until the next click or key.
  *   armReset: call back with reset-timeout after that many ms. putBack: show the stored settings again,
- *   because the change on screen wasn't saved.
+ *   because the change on screen wasn't saved. A status of '' takes the current message away.
  */
 
 /** @type {SettingsPageState} */
@@ -166,7 +174,7 @@ var SETTINGS_PAGE_START = { switchOn: false, syncBusy: false, asking: false, res
 
 // What changes the settings. None of it works while the settings couldn't be read: saving would replace yours with
 // the defaults on screen, and the store refuses to write after a failed read anyway.
-var CHANGING_EVENTS = new Set( [ 'click', 'keydown', 'clear', 'sync-switch', 'sync-answer', 'reset-click' ] );
+var CHANGING_EVENTS = new Set( [ 'click', 'keydown', 'clear', 'option', 'sync-switch', 'sync-answer', 'reset-click' ] );
 
 // Shown for as long as the settings can't be read
 var UNREADABLE_MESSAGE = 'Couldn\'t read your settings, so nothing here can be changed right now. Your settings weren\'t lost. Reopen this page to try again.';
@@ -199,25 +207,33 @@ var SettingsPage = ( state, event, settings = null ) =>
 			return Result();
 		}
 
-		const recorded = RecordKey( state.recorder, /** @type {RecorderEvent} */ ( event ), settings );
-		const { effect } = recorded;
-		const id = state.recorder.waiting;
-		const refusal = id && recorded.state.refused[ id ] && recorded.state.refused[ id ] !== state.recorder.refused[ id ] ? recorded.state.refused[ id ] : '';
+		const { effect, judged, handled, state: recorder } = RecordKey( state.recorder, /** @type {RecorderEvent} */ ( event ), settings );
 
 		// A refused key: say why out loud too, not only in red on the row
-		if( refusal )
+		if( judged?.verdict === 'refused' )
 		{
-			return Result( { recorder: recorded.state }, [ { status: refusal } ], recorded.handled );
+			return Result( { recorder }, [ { status: judged.message } ], handled );
 		}
 
-		if( effect && 'save' in effect )
+		// Starting to record: say what to do, since the button's new label isn't read out everywhere. When recording
+		// stops, that message goes; "Saved" follows once a key is saved.
+		const effects = state.recorder.waiting && !recorder.waiting ? [ { status: '' } ] : [];
+
+		if( recorder.waiting && recorder.waiting !== state.recorder.waiting )
 		{
-			// Saved with a warning: the warning is said along with "Saved"
-			const judged = JudgeNewKey( effect.save, effect.shortcut, settings.shortcuts );
-			return Result( { recorder: recorded.state, note: judged.verdict === 'warned' ? judged.message : '' }, [ effect ], recorded.handled );
+			const { name } = SHORTCUT_ACTIONS.find( ( { id } ) => id === recorder.waiting );
+			effects.push( { status: `Press the new shortcut for ${name}, or Escape to cancel.` } );
 		}
 
-		return Result( { recorder: recorded.state }, effect ? [ effect ] : [], recorded.handled );
+		if( effect )
+		{
+			effects.push( effect );
+		}
+
+		// Saved with a warning: the warning is said along with "Saved"
+		const saving = !!effect && 'save' in effect;
+		const note = saving ? ( judged?.verdict === 'warned' ? judged.message : '' ) : state.note;
+		return Result( { recorder, note }, effects, handled );
 	}
 
 	switch( event.type )
@@ -298,6 +314,20 @@ var SettingsPage = ( state, event, settings = null ) =>
 
 		case 'save-failed':
 			return Result( { note: '' }, [ { putBack: true }, { status: `Could not save: ${event.message}`, error: true } ] );
+
+		case 'option':
+			return Result( {}, [ { setOption: { id: event.id, on: event.on } } ] );
+
+		// The bug report details are always there to copy, even when the settings couldn't be read: that's
+		// when they're needed most
+		case 'details-copy':
+			return Result( {}, [ { copyDetails: true } ] );
+
+		case 'details-clear':
+			return Result( {}, [ { clearDetails: true } ] );
+
+		case 'details-clear-failed':
+			return Result( {}, [ { status: `Couldn't clear the key presses: ${event.message}`, error: true } ] );
 
 		case 'details-copied':
 			return Result( {}, [ { status: 'Copied. Paste it into your bug report.' } ] );

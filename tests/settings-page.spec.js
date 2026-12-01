@@ -51,6 +51,13 @@ test.describe( 'settings that couldn\'t be read', () =>
 		expect( effects ).toEqual( [] );
 	} );
 
+	test( 'the options are locked too, but the bug report details can still be copied and cleared', async( { page } ) =>
+	{
+		const { effects } = await Feed( page, [ Unreadable, { type: 'option', id: 'storeInBackground', on: false }, { type: 'details-copy' }, { type: 'details-clear' } ] );
+
+		expect( effects ).toEqual( [ { copyDetails: true }, { clearDetails: true } ] );
+	} );
+
 	test( 'a failed read also stops a recording that was going on', async( { page } ) =>
 	{
 		const { state } = await Feed( page, [ { type: 'click', id: 'wishlist' }, Unreadable, Key( 'KeyG' ) ] );
@@ -193,8 +200,22 @@ test.describe( 'with the key recorder', () =>
 	{
 		const { effects, view } = await FeedAll( page, [ { type: 'click', id: 'wishlist', byKeyboard: false }, Key( 'KeyQ' ) ] );
 
-		expect( effects ).toEqual( [ { status: 'Q is already used by Store. Pick another key.' } ] );
+		expect( effects ).toEqual( [ { status: 'Press the new shortcut for Wishlist, or Escape to cancel.' }, { status: 'Q is already used by Store. Pick another key.' } ] );
 		expect( view.wishlist.error ).toBe( 'Q is already used by Store. Pick another key.' );
+	} );
+
+	test( 'starting to record says what to do, and the message goes when recording stops', async( { page } ) =>
+	{
+		const { effects } = await FeedAll( page, [ { type: 'click', id: 'ignore', byKeyboard: false }, Key( 'Escape', 'Escape' ) ] );
+
+		expect( effects ).toEqual( [ { status: 'Press the new shortcut for Ignore, or Escape to cancel.' }, { status: '' } ] );
+	} );
+
+	test( 'an option is saved through the page too', async( { page } ) =>
+	{
+		const { effects } = await FeedAll( page, [ { type: 'option', id: 'storeInBackground', on: false } ] );
+
+		expect( effects ).toEqual( [ { setOption: { id: 'storeInBackground', on: false } } ] );
 	} );
 
 	test( 'a key saved with a warning says the warning along with "Saved"', async( { page } ) =>
@@ -205,8 +226,8 @@ test.describe( 'with the key recorder', () =>
 			{ type: 'saved', written: true },
 		] );
 
-		expect( effects[ 0 ] ).toMatchObject( { save: 'follow', shortcut: { code: 'KeyF', ctrl: true } } );
-		expect( effects[ 1 ] ).toEqual( { status: 'Saved. Ctrl + F is also the browser\'s shortcut to find in the page. On SteamDB popups and the Steam store, it will do Follow instead.' } );
+		expect( effects.slice( 0, 3 ) ).toMatchObject( [ { status: 'Press the new shortcut for Follow, or Escape to cancel.' }, { status: '' }, { save: 'follow', shortcut: { code: 'KeyF', ctrl: true } } ] );
+		expect( effects[ 3 ] ).toEqual( { status: 'Saved. Ctrl + F is also the browser\'s shortcut to find in the page. On SteamDB popups and the Steam store, it will do Follow instead.' } );
 	} );
 
 	test( 'the × button turns the shortcut off and clears an old refusal on its row', async( { page } ) =>
@@ -246,6 +267,9 @@ test.describe( 'with the key recorder', () =>
 
 test( 'the About tab\'s buttons say what happened, and a blocked copy is an error that stays', async( { page } ) =>
 {
+	expect( ( await Feed( page, [ { type: 'details-copy' } ] ) ).effects ).toEqual( [ { copyDetails: true } ] );
+	expect( ( await Feed( page, [ { type: 'details-clear' } ] ) ).effects ).toEqual( [ { clearDetails: true } ] );
+	expect( ( await Feed( page, [ { type: 'details-clear-failed', message: 'Storage write failed' } ] ) ).effects ).toEqual( [ { status: 'Couldn\'t clear the key presses: Storage write failed', error: true } ] );
 	expect( ( await Feed( page, [ { type: 'details-copied' } ] ) ).effects ).toEqual( [ { status: 'Copied. Paste it into your bug report.' } ] );
 	expect( ( await Feed( page, [ { type: 'details-copy-blocked' } ] ) ).effects[ 0 ] ).toMatchObject( { error: true } );
 	expect( ( await Feed( page, [ { type: 'details-cleared' } ] ) ).effects ).toEqual( [ { status: 'Cleared the key presses' } ] );

@@ -7,8 +7,9 @@
 //
 // Events from content.js: hotkeys-steamdb:click, :toggle-wishlist, :toggle-ignore, :capsule-wishlist and :capsule-ignore.
 // The action is part of the name because extra event data from the extension needs special handling in Firefox.
-// Every event gets an answer on the same element: hotkeys-steamdb:done once it's done, or hotkeys-steamdb:unavailable
-// when it can't be done. content.js flashes green or amber from that, and no answer at all means nobody's listening.
+// Every event gets an answer on the same element: hotkeys-steamdb:done:<press id> once it's done, or
+// hotkeys-steamdb:unavailable:<press id> when it can't be done, in time (content.js says how long it waits).
+// content.js flashes blue or amber from that, and no answer at all means nobody's listening.
 // This script never flashes anything itself.
 //
 // Pages could send these events themselves, but they can already do all of this on their own, so it gives them nothing new.
@@ -22,9 +23,16 @@ const Wait = ( ms ) => new Promise( ( resolve ) => setTimeout( resolve, ms ) );
 // A fully transparent menu option doesn't count as shown. Every browser the manifest allows has checkVisibility.
 const IsVisible = ( el ) => el.checkVisibility?.( { checkOpacity: true, checkVisibilityCSS: true } ) ?? true;
 
-// Tells content.js what became of the event, so its flash and the bug report details say what really happened
-const ReportDone = ( el ) => el.dispatchEvent( new CustomEvent( 'hotkeys-steamdb:done', { bubbles: true } ) );
-const ReportUnavailable = ( el ) => el.dispatchEvent( new CustomEvent( 'hotkeys-steamdb:unavailable', { bubbles: true } ) );
+/**
+ * What content.js sent along with an event: the press's id, which goes into the answer's name so it can only settle
+ * that press, and how long this may take. Read as soon as the event comes, because content.js removes them right after.
+ * @returns {{el: HTMLElement, id: string, wait: number}|null}
+ */
+const PressOf = ( el ) => el instanceof HTMLElement ? { el, id: el.dataset.hotkeysPress ?? '', wait: Number( el.dataset.hotkeysWait ) || 800 } : null;
+
+// Tells content.js what became of the press, so its flash and the bug report details say what really happened
+const ReportDone = ( press ) => press.el.dispatchEvent( new CustomEvent( `hotkeys-steamdb:done:${press.id}`, { bubbles: true } ) );
+const ReportUnavailable = ( press ) => press.el.dispatchEvent( new CustomEvent( `hotkeys-steamdb:unavailable:${press.id}`, { bubbles: true } ) );
 
 // Menu options have no ids or classes of their own, so they're picked by their text, in each language we have
 // real Steam pages of. English: "Add to wishlist", "Remove from wishlist", "Ignore Game", "Remove from ignore list".
@@ -38,23 +46,24 @@ const MENU_LABELS = {
 const VisibleOptions = ( selector ) => [ ...document.querySelectorAll( selector ) ].filter( IsVisible );
 
 /**
- * Opens a menu, then waits up to half a second for an option matching the label and clicks it.
- * Only options that weren't already showing count, so an unrelated menu elsewhere on the page is never used.
- * If the option doesn't show up, Escape closes the menu again and the element it was for is reported unavailable.
+ * Opens a menu, then waits for an option matching the label and clicks it, for as long as content.js said it may
+ * take (press.wait). Only options that weren't already showing count, so an unrelated menu elsewhere on the page is
+ * never used. If the option doesn't show up in time, Escape closes the menu again and the press is reported unavailable.
  */
-const PickMenuOption = async( open, selector, label, reportOn ) =>
+const PickMenuOption = async( open, selector, label, press ) =>
 {
+	const deadline = performance.now() + press.wait;
 	const before = new Set( VisibleOptions( selector ) );
 	open();
 
-	for( let attempt = 0; attempt < 20; attempt++ )
+	while( performance.now() < deadline )
 	{
 		const option = VisibleOptions( selector ).find( ( el ) => !before.has( el ) && label.test( el.textContent ) );
 
 		if( option )
 		{
 			option.click();
-			ReportDone( reportOn );
+			ReportDone( press );
 			return;
 		}
 
@@ -62,17 +71,19 @@ const PickMenuOption = async( open, selector, label, reportOn ) =>
 	}
 
 	document.dispatchEvent( new KeyboardEvent( 'keydown', { key: 'Escape', code: 'Escape', bubbles: true } ) );
-	ReportUnavailable( reportOn );
+	ReportUnavailable( press );
 };
 
 // Steam's "Add to your wishlist" button on game pages is a link to javascript:AddToWishlist(...).
 // Browsers don't run javascript: links clicked from an extension's content script, but they do from here.
 document.addEventListener( 'hotkeys-steamdb:click', ( e ) =>
 {
-	if( e.target instanceof HTMLElement )
+	const press = PressOf( e.target );
+
+	if( press )
 	{
-		e.target.click();
-		ReportDone( e.target );
+		press.el.click();
+		ReportDone( press );
 	}
 } );
 
@@ -81,13 +92,16 @@ document.addEventListener( 'hotkeys-steamdb:click', ( e ) =>
 // whether the game is already on the wishlist or ignored, and redraws the "ON WISHLIST" badges right away.
 // Only the page can see those functions, which is why this check is here and not in hover-target.js.
 // If Steam ever drops them, list rows fall back to their options menu.
-const ToggleDynamicItem = ( item, kind ) =>
+const ToggleDynamicItem = ( target, kind ) =>
 {
-	if( !( item instanceof HTMLElement ) )
+	const press = PressOf( target );
+
+	if( !press )
 	{
 		return;
 	}
 
+	const item = press.el;
 	const appid = Number( item.dataset.dsAppid );
 	const store = window.GDynamicStore;
 	const $ = window.$J;
@@ -98,11 +112,11 @@ const ToggleDynamicItem = ( item, kind ) =>
 
 		if( optionsButton )
 		{
-			PickMenuOption( () => optionsButton.click(), '.ds_options_tooltip .option', MENU_LABELS[ kind ], item );
+			PickMenuOption( () => optionsButton.click(), '.ds_options_tooltip .option', MENU_LABELS[ kind ], press );
 		}
 		else
 		{
-			ReportUnavailable( item );
+			ReportUnavailable( press );
 		}
 
 		return;
@@ -129,7 +143,7 @@ const ToggleDynamicItem = ( item, kind ) =>
 	}
 
 	Redecorate();
-	ReportDone( item );
+	ReportDone( press );
 };
 
 document.addEventListener( 'hotkeys-steamdb:toggle-wishlist', ( e ) => ToggleDynamicItem( e.target, 'wishlist' ) );
@@ -140,9 +154,11 @@ document.addEventListener( 'hotkeys-steamdb:toggle-ignore', ( e ) => ToggleDynam
 // "Ignore Game" / "Remove from ignore list" and "Preferences". This opens it and picks the option.
 const PickFromCapsuleMenu = ( menuButton, label ) =>
 {
-	if( menuButton instanceof HTMLElement )
+	const press = PressOf( menuButton );
+
+	if( press )
 	{
-		PickMenuOption( () => menuButton.click(), '.contextMenuItem, [role="menuitem"]', label, menuButton );
+		PickMenuOption( () => press.el.click(), '.contextMenuItem, [role="menuitem"]', label, press );
 	}
 };
 

@@ -5,12 +5,11 @@
 // OpenWithContentScript, with a pretend tabs.create). Uses SteamDB's popup, but it's the same on the Steam store.
 
 const { test, expect } = require( '@playwright/test' );
-const { OpenWithContentScript, SettingsWith, KeyResults } = require( './helpers' );
+const { OpenWithContentScript, SettingsWith, KeyResults, FLASH } = require( './helpers' );
 const { SteamDbPage } = require( './pages/steamdb' );
 
 const URL = 'https://steamdb.info/charts/';
 const GAME = 'https://store.steampowered.com/app/730/';
-const AMBER = 'rgb(224, 161, 0)';
 
 const CreatedTabs = ( page ) => page.evaluate( () => window.__createdTabs );
 const StoreButton = ( page ) => page.locator( '.hover-buttons a', { hasText: 'Store' } );
@@ -57,7 +56,7 @@ test( 'a link that isn\'t a Steam store page opens nothing at all, and flashes a
 	} );
 	await page.keyboard.press( 'KeyQ' );
 
-	await expect( StoreButton( page ) ).toHaveCSS( 'outline-color', AMBER );
+	await expect( StoreButton( page ) ).toHaveCSS( 'outline-color', FLASH.nothingDone );
 	expect( await CreatedTabs( page ) ).toEqual( [] );
 	expect( await OpenedByPage( page ) ).toEqual( [] );
 	expect( await page.evaluate( () => window.__sentMessages ) ).toEqual( [] );
@@ -92,7 +91,7 @@ test( 'when background.js\'s answer gets lost, nothing else opens: the tab may a
 	await Open( page, { storage: { replyLost: true } } );
 	await page.keyboard.press( 'KeyQ' );
 
-	await expect( StoreButton( page ) ).toHaveCSS( 'outline-color', AMBER );
+	await expect( StoreButton( page ) ).toHaveCSS( 'outline-color', FLASH.nothingDone );
 	expect( await OpenedByPage( page ) ).toEqual( [] );
 
 	// background.js did get the message and opened the tab; only its answer was lost

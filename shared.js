@@ -1,6 +1,6 @@
 'use strict';
 
-// Shared by content.js, options.js, settings-page.js, tabs.js and background.js
+// Shared by content.js, key-press.js, options.js, settings-page.js, diagnostics.js, tabs.js and background.js
 //
 // Settings are stored under "settings" in storage.sync, or storage.local when the user turns sync off.
 // That choice is stored as "syncSettings" in storage.local.
@@ -72,22 +72,53 @@ var LOG_PREFIX = '[Popup Hotkeys for SteamDB]';
  * shortcut keys pressed while typing in a text box becomes one "typing" record, so typing a search can't push the
  * press you want to report out of the list.
  * @typedef {{id: string, time: string, site: 'steam'|'steamdb', action: string, result: string}} KeyRecord
+ *   result is one of KEY_RESULTS
  */
+/**
+ * Every result a key record can have, and what it means in plain words, for the bug report details. Each comes from
+ * one place: typing and composing from KeyGate, the ones decided before anything is done from key-press.js, the
+ * answers from page-bridge.js, and opened-directly from content.js. tests/package.spec.js checks none is missing.
+ */
+var KEY_RESULTS = {
+	'done': 'it worked',
+	'typing': 'you were typing in a text box, so the key was left to the page',
+	'composing': 'you were typing an accent or in another language, so the key was left to the page',
+	'steam-off': '"Also on the Steam store" is turned off',
+	'no-target': 'nothing under the mouse has a button for this',
+	'cooldown': 'too soon after the one before (one-second cooldown)',
+	'not-a-store-link': 'the link is not a Steam store page',
+	'no-listener': 'nothing on this page can do it this way',
+	'waiting': 'sent to Steam\'s page, and no answer was recorded',
+	'page-unavailable': 'Steam\'s page could not do it: the button or menu option was not there',
+	'no-answer': 'no answer in time',
+	'extension-said-no': 'the extension would not open it',
+	'opened-directly': 'opened without the extension\'s help, in a tab left open while it updated',
+};
+
 var KeyLog = ( () =>
 {
 	const KEY = 'recentKeys';
 	const MAX = 10;
 
+	// Results that say the same thing every time, so a run of them on one site is one record: the first, saying
+	// when the run started. Typing a search can't push out the press you wanted to report.
+	const RUNS = new Set( [ 'typing', 'steam-off' ] );
+
 	/**
-	 * The list after adding a record: a typing record right after another on the same site replaces it
+	 * The list after adding a record. A record that only continues a run leaves the list as it was, the very same
+	 * list, so add can tell there's nothing to write.
 	 * @param {KeyRecord[]} recent @param {KeyRecord} record @returns {KeyRecord[]}
 	 */
 	const AddTo = ( recent, record ) =>
 	{
 		const last = recent.at( -1 );
-		const sameRun = record.result === 'typing' && last?.result === 'typing' && last.site === record.site;
 
-		return [ ...( sameRun ? recent.slice( 0, -1 ) : recent ), record ].slice( -MAX );
+		if( RUNS.has( record.result ) && last?.result === record.result && last.site === record.site )
+		{
+			return recent;
+		}
+
+		return [ ...recent, record ].slice( -MAX );
 	};
 
 	/**
@@ -99,12 +130,44 @@ var KeyLog = ( () =>
 	// One change at a time, so a press and its late failure can't overwrite each other
 	let queue = Promise.resolve();
 
+	/**
+	 * The list as this page last read or wrote it, kept current through storage.onChanged when another tab or the
+	 * settings page changes it. null until the first change. Lets add skip the storage round trip, and waking every
+	 * other tab, for a record that only continues a run: each shortcut letter typed into a search box, say.
+	 * @type {KeyRecord[]|null}
+	 */
+	let known = null;
+	let watching = false;
+
+	const Watch = () =>
+	{
+		if( !watching )
+		{
+			watching = true;
+			ExtApi.storage.onChanged.addListener( ( changes, area ) =>
+			{
+				if( area === 'local' && KEY in changes )
+				{
+					known = changes[ KEY ].newValue ?? [];
+				}
+			} );
+		}
+	};
+
 	const Change = ( change ) =>
 	{
+		Watch();
+
 		queue = queue.then( async() =>
 		{
 			const { [ KEY ]: recent = [] } = await ExtApi.storage.local.get( KEY );
-			await ExtApi.storage.local.set( { [ KEY ]: change( recent ) } );
+			const changed = change( recent );
+			known = changed;
+
+			if( changed !== recent )
+			{
+				await ExtApi.storage.local.set( { [ KEY ]: changed } );
+			}
 		} ).catch( () =>
 		{
 			// In a tab left open while the extension updated, storage can't be reached. Not worth more than this.
@@ -114,7 +177,7 @@ var KeyLog = ( () =>
 	};
 
 	/** @param {KeyRecord} record */
-	const add = ( record ) => Change( ( recent ) => AddTo( recent, record ) );
+	const add = ( record ) => known && AddTo( known, record ) === known ? queue : Change( ( recent ) => AddTo( recent, record ) );
 
 	/** @param {string} id @param {string} result */
 	const settle = ( id, result ) => Change( ( recent ) => SettleIn( recent, id, result ) );
@@ -231,7 +294,7 @@ var SameSettings = ( a, b ) =>
 };
 
 /**
- * The settings store: the only thing that reads or writes settings. content.js and options.js talk to it,
+ * The settings store: the only thing that reads or writes settings. content.js, options.js and diagnostics.js talk to it,
  * nothing else keeps its own copy as the truth.
  *
  * - load(): the current settings, or the defaults if they can't be read, so the shortcuts still work
@@ -734,7 +797,7 @@ var JudgeShortcut = ( shortcut, { action, others = [], platform = PLATFORM } ) =
 };
 
 // A shared key: two actions with the same shortcut. Everything about who wins one is decided below.
-// When a key is pressed, content.js uses the first action in SHORTCUT_ACTIONS that matches, so in stored settings
+// When a key is pressed, ActionForKey (through KeyGate) takes the first action in SHORTCUT_ACTIONS that matches, so in stored settings
 // the earlier action wins and the later one gets the note. A newly pressed key can't take one any other action has.
 
 /** Who wins against `id`: their names and shortcuts, for JudgeShortcut */

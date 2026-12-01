@@ -1,6 +1,7 @@
 'use strict';
 
-// The details the About tab copies for a bug report. Loaded only by options.html, after shared.js.
+// The details the About tab copies for a bug report. Loaded only by options.html, after shared.js, whose
+// SettingsStore, KeyLog and KEY_RESULTS it uses.
 //
 // It gathers its own facts straight from storage and the browser, rather than from what the settings page shows,
 // because a bug report is exactly when something may have gone wrong: if the settings can't be read, the report
@@ -63,7 +64,7 @@ var BugReportDetails = ( { version, browser, platform, syncOn, settings, recent,
 	if( recent )
 	{
 		lines.push( ...( recent.length
-			? recent.map( ( record ) => `  ${record.time.replace( 'T', ' ' ).slice( 0, 19 )} ${record.site} ${record.action}: ${record.result}` )
+			? recent.map( ( record ) => `  ${record.time.replace( 'T', ' ' ).slice( 0, 19 )} ${record.site} ${record.action}: ${record.result}${KEY_RESULTS[ record.result ] ? ` (${KEY_RESULTS[ record.result ]})` : ''}` )
 			: [ '  (none yet)' ] ) );
 	}
 	else
