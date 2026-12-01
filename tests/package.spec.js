@@ -164,7 +164,7 @@ test( 'every event key-press.js plans to send to the page has a listener there, 
 
 	// Answers carry the press's id: hotkeys-steamdb:done:<id>. content.js listens for each answer page-bridge.js knows.
 	const answers = Names( page, /new CustomEvent\( `hotkeys-steamdb:(\w+):\$\{press\.id\}`/g );
-	const known = Names( Read( 'page-bridge.js' ).match( /const RESULTS = \{([^}]*)\}/ )[ 1 ], /(\w+):/g );
+	const known = Names( Read( 'page-bridge.js' ).match( /const PAGE_ANSWERS = \{([^}]*)\}/ )[ 1 ], /(\w+):/g );
 	expect( [ ...answers ].sort() ).toEqual( [ 'done', 'unavailable' ] );
 	expect( [ ...known ].sort() ).toEqual( [ ...answers ].sort() );
 	expect( content ).toContain( 'hotkeys-steamdb:${answer}:${press.id}' );
@@ -316,24 +316,19 @@ test( 'page-bridge.js shares only PageBridge', () =>
 	expect( shared ).toEqual( [ 'PageBridge' ] );
 } );
 
-// The bug report details explain each result in words, so a result made up anywhere must be in KEY_RESULTS
-test( 'every result a key press can be recorded with has a sentence in KEY_RESULTS', () =>
+// The bug report details explain each result in words. Every module that makes results lists them, so the lists
+// can be checked against KEY_RESULTS both ways: no result without a sentence, no sentence for a result nobody makes.
+test( 'every result a key press can be recorded with has a sentence in KEY_RESULTS, and every sentence a result', () =>
 {
-	const explained = Object.keys( new Function( `return ${Read( 'shared.js' ).match( /var KEY_RESULTS = (\{[\s\S]*?\});/ )[ 1 ]}` )() );
-	const Found = ( file, pattern ) => [ ...Read( file ).matchAll( pattern ) ].map( ( match ) => match[ 1 ] );
+	const vm = require( 'node:vm' );
+	const sandbox = { navigator: { platform: '', userAgent: '' }, console, URL };
+	vm.createContext( sandbox );
 
-	const produced = new Set( [
-		...Found( 'shared.js', /Skip\( '([\w-]+)' \)/g ),
-		...Found( 'key-press.js', /(?:result: |NothingDone\( )'([\w-]+)'/g ),
-		...Found( 'page-bridge.js', /(?:record: |settle: |\? )'([\w-]+)'/g ),
-		...Found( 'page-bridge.js', /(?:done|unavailable): '([\w-]+)'/g ),
-		...Found( 'content.js', /return '([\w-]+)';/g ),
-	] );
-
-	expect( produced.size ).toBeGreaterThan( 10 );
-
-	for( const result of produced )
+	for( const file of [ 'shared.js', 'key-press.js', 'page-bridge.js' ] )
 	{
-		expect( explained, `${result} has a sentence` ).toContain( result );
+		vm.runInContext( Read( file ), sandbox );
 	}
+
+	const made = new Set( [ ...sandbox.DecidePress.RESULTS, ...sandbox.PageBridge.RESULTS ] );
+	expect( [ ...made ].sort() ).toEqual( Object.keys( sandbox.KEY_RESULTS ).sort() );
 } );

@@ -39,8 +39,18 @@ var PageBridge = ( () =>
 	// waiting. content.js tells it with each event, since it can't load this file.
 	const PAGE_WAIT_MS = ANSWER_MS - 200;
 
+	// Every result a step can record or settle
+	const RESULTS = {
+		done: 'done',
+		waiting: 'waiting',
+		pageUnavailable: 'page-unavailable',
+		noAnswer: 'no-answer',
+		extensionSaidNo: 'extension-said-no',
+		openedDirectly: 'opened-directly',
+	};
+
 	/** What each answer from the page means for the record */
-	const RESULTS = { done: 'done', unavailable: 'page-unavailable' };
+	const PAGE_ANSWERS = { done: RESULTS.done, unavailable: RESULTS.pageUnavailable };
 
 	// How long a late answer still corrects the record, after giving up on it
 	const LATE_MS = 10 * ANSWER_MS;
@@ -54,31 +64,31 @@ var PageBridge = ( () =>
 		if( phase === 'sending' && 'sent' in event )
 		{
 			return event.answer
-				? { phase: 'answered', record: RESULTS[ event.answer ], flash: event.answer === 'done', stop: true }
-				: { phase: 'waiting', record: 'waiting' };
+				? { phase: 'answered', record: PAGE_ANSWERS[ event.answer ], flash: event.answer === 'done', stop: true }
+				: { phase: 'waiting', record: RESULTS.waiting };
 		}
 
 		if( phase === 'waiting' && 'answer' in event )
 		{
-			return { phase: 'answered', settle: RESULTS[ event.answer ], flash: event.answer === 'done', stop: true };
+			return { phase: 'answered', settle: PAGE_ANSWERS[ event.answer ], flash: event.answer === 'done', stop: true };
 		}
 
 		if( phase === 'waiting' && 'deadline' in event )
 		{
-			return { phase: 'timed-out', settle: 'no-answer', flash: false, stopAfter: LATE_MS };
+			return { phase: 'timed-out', settle: RESULTS.noAnswer, flash: false, stopAfter: LATE_MS };
 		}
 
 		// It worked (or didn't) after all: the record says so, without another flash
 		if( phase === 'timed-out' && 'answer' in event )
 		{
-			return { phase: 'answered', settle: RESULTS[ event.answer ], stop: true };
+			return { phase: 'answered', settle: PAGE_ANSWERS[ event.answer ], stop: true };
 		}
 
 		return { phase };
 	};
 
 	/** What background.js's answer means: it opened the tab, or it said no */
-	const StoreAnswer = ( answer ) => answer.success ? 'done' : 'extension-said-no';
+	const StoreAnswer = ( answer ) => answer.success ? RESULTS.done : RESULTS.extensionSaidNo;
 
 	/**
 	 * The next step for one Store press. Q flashes once, when background.js answers, like the other shortcuts, so
@@ -89,12 +99,12 @@ var PageBridge = ( () =>
 	{
 		if( phase === 'sending' && 'threw' in event )
 		{
-			return { phase: 'answered', record: 'opened-directly', flash: true, stop: true };
+			return { phase: 'answered', record: RESULTS.openedDirectly, flash: true, stop: true };
 		}
 
 		if( phase === 'sending' && 'sent' in event )
 		{
-			return { phase: 'waiting', record: 'waiting' };
+			return { phase: 'waiting', record: RESULTS.waiting };
 		}
 
 		if( phase === 'waiting' && 'answer' in event )
@@ -105,8 +115,8 @@ var PageBridge = ( () =>
 		if( phase === 'waiting' && ( 'lost' in event || 'deadline' in event ) )
 		{
 			return 'lost' in event
-				? { phase: 'answered', settle: 'no-answer', flash: false, stop: true }
-				: { phase: 'timed-out', settle: 'no-answer', flash: false, stopAfter: LATE_MS };
+				? { phase: 'answered', settle: RESULTS.noAnswer, flash: false, stop: true }
+				: { phase: 'timed-out', settle: RESULTS.noAnswer, flash: false, stopAfter: LATE_MS };
 		}
 
 		if( phase === 'timed-out' && 'answer' in event )
@@ -122,5 +132,5 @@ var PageBridge = ( () =>
 		return { phase };
 	};
 
-	return { ANSWER_MS, PAGE_WAIT_MS, Step, StoreStep };
+	return { ANSWER_MS, PAGE_WAIT_MS, Step, StoreStep, RESULTS: Object.values( RESULTS ) };
 } )();

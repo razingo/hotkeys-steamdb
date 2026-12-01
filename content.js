@@ -236,7 +236,7 @@
 		if( 'click' in run )
 		{
 			run.click.click();
-			return 'done';
+			return null;
 		}
 
 		return SendToPage( run.send, press, run.element, run.flash );
@@ -281,6 +281,7 @@
 		}
 
 		const press = { id: NewPressId(), action: plan.action, site: SITE };
-		Record( { ...press, result: plan.run ? Run( plan.run, press ) : plan.result } );
+		// A SteamDB click is done as soon as it's clicked; what's opened or sent says how it went itself
+		Record( { ...press, result: ( plan.run && Run( plan.run, press ) ) ?? plan.result } );
 	}, true );
 } )();

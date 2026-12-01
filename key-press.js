@@ -9,7 +9,8 @@
 
 /**
  * What content.js should do with one key press.
- *  - result: what to record. null when it depends on how running it goes (run says what to run).
+ *  - result: what to record, one of DecidePress.RESULTS. null when it depends on how running it goes: then what's
+ *    run (open or send) gives it, through page-bridge.js.
  *  - prevent: keep the key from the page. Only when there's something here for it to do.
  *  - cooldown: the cooldown group to start now.
  *  - flash: the element to flash right away, blue (ok) or amber. Something sent to Steam's page, or a store page
@@ -52,7 +53,22 @@ var DecidePress = ( () =>
 		'capsule ignore': 'hotkeys-steamdb:capsule-ignore',
 	};
 
-	return ( gate, { site, steamOn, findTarget, now, lastUsed } ) =>
+	// Every result a plan can carry. typing and composing come from KeyGate, passed through. done is a SteamDB click,
+	// which happens right here. The answers that come later are page-bridge.js's.
+	const RESULTS = {
+		done: 'done',
+		typing: 'typing',
+		composing: 'composing',
+		steamOff: 'steam-off',
+		noTarget: 'no-target',
+		notAStoreLink: 'not-a-store-link',
+		noListener: 'no-listener',
+		cooldown: 'cooldown',
+	};
+
+	const PASSED_THROUGH = new Set( [ RESULTS.typing, RESULTS.composing ] );
+
+	const Decide = ( gate, { site, steamOn, findTarget, now, lastUsed } ) =>
 	{
 		const { action } = gate;
 
@@ -65,13 +81,13 @@ var DecidePress = ( () =>
 		// With Steam turned off, the shortcuts aren't yours there, so typing them isn't worth a record
 		if( site === 'steam' && !steamOn )
 		{
-			return gate.skip ? null : { action, result: 'steam-off', prevent: false };
+			return gate.skip ? null : { action, result: RESULTS.steamOff, prevent: false };
 		}
 
 		// Typing in a text box, or composing an accent: the key is the page's
 		if( gate.skip )
 		{
-			return { action, result: gate.skip, prevent: false };
+			return PASSED_THROUGH.has( gate.skip ) ? { action, result: gate.skip, prevent: false } : null;
 		}
 
 		// No popup open, or this action doesn't work here (e.g. Wishlist without the SteamDB extension,
@@ -80,7 +96,7 @@ var DecidePress = ( () =>
 
 		if( !todo )
 		{
-			return { action, result: 'no-target', prevent: false };
+			return { action, result: RESULTS.noTarget, prevent: false };
 		}
 
 		const NothingDone = ( result ) => ( { action, result, prevent: true, flash: { element: todo.flash, ok: false } } );
@@ -89,12 +105,12 @@ var DecidePress = ( () =>
 		// Known not to work before anything is sent, so these don't use up the cooldown
 		if( todo.how === 'open' && !IsSteamStoreLink( todo.href ) )
 		{
-			return NothingDone( 'not-a-store-link' );
+			return NothingDone( RESULTS.notAStoreLink );
 		}
 
 		if( todo.how !== 'open' && todo.how !== 'click' && !event )
 		{
-			return NothingDone( 'no-listener' );
+			return NothingDone( RESULTS.noListener );
 		}
 
 		// Too soon after the previous one: the press is ignored, with an amber flash so it's clear why
@@ -102,7 +118,7 @@ var DecidePress = ( () =>
 
 		if( now - ( lastUsed[ group ] ?? -Infinity ) < COOLDOWN_MS )
 		{
-			return NothingDone( 'cooldown' );
+			return NothingDone( RESULTS.cooldown );
 		}
 
 		const go = { action, result: null, prevent: true, cooldown: group };
@@ -114,7 +130,7 @@ var DecidePress = ( () =>
 
 			// On SteamDB
 			case 'click':
-				return { ...go, flash: { element: todo.flash, ok: true }, run: { click: todo.element } };
+				return { ...go, result: RESULTS.done, flash: { element: todo.flash, ok: true }, run: { click: todo.element } };
 
 			// On Steam: a button, a game in Steam's older store sections (Steam's own functions), or one of
 			// Steam's newer capsules (sent to its "..." button, steam-page-click.js picks from its menu)
@@ -122,4 +138,7 @@ var DecidePress = ( () =>
 				return { ...go, run: { send: event, element: todo.element, flash: todo.flash } };
 		}
 	};
+
+	// So tests can check every result has its sentence in KEY_RESULTS
+	return Object.assign( Decide, { RESULTS: Object.values( RESULTS ) } );
 } )();

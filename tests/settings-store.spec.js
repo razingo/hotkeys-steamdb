@@ -67,7 +67,7 @@ test.describe( 'the sync switch', () =>
 
 		expect( await page.evaluate( () => SettingsStore.setSync( true, 'synced' ) ) ).toBe( 'adopted' );
 		expect( await Stored( page ) ).toMatchObject( { sync: { settings: SYNCED }, local: { syncSettings: true } } );
-		expect( await page.evaluate( () => SettingsStore.load() ) ).toEqual( SYNCED );
+		expect( await page.evaluate( async() => ( await SettingsStore.read() ).settings ) ).toEqual( SYNCED );
 	} );
 
 	test( 'a new option counts when comparing, because the comparison is built from the options list', async( { page } ) =>
@@ -157,17 +157,6 @@ test.describe( 'changing settings', () =>
 		expect( result ).toBe( 'Storage read failed' );
 		expect( await Writes( page ) ).toBe( 0 );
 		expect( ( await Stored( page ) ).sync.settings ).toEqual( MINE );
-	} );
-
-	test( 'loading still gives working shortcuts when the read fails: the defaults', async( { page } ) =>
-	{
-		await OpenStore( page, { sync: { settings: MINE } } );
-
-		expect( await page.evaluate( () =>
-		{
-			window.__failReads = true;
-			return SettingsStore.load();
-		} ) ).toEqual( SettingsWith() );
 	} );
 } );
 

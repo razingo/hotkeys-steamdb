@@ -95,9 +95,9 @@ var InTurn = () =>
 };
 
 /**
- * Every result a key record can have, and what it means in plain words, for the bug report details. Each comes from
- * one place: typing and composing from KeyGate, the ones decided before anything is done from key-press.js, the
- * answers from page-bridge.js, and opened-directly from content.js. tests/package.spec.js checks none is missing.
+ * Every result a key record can have, and what it means in plain words, for the bug report details. key-press.js
+ * (DecidePress.RESULTS, with typing and composing passed through from KeyGate) and page-bridge.js
+ * (PageBridge.RESULTS) list the ones they make, and tests/package.spec.js checks those lists match this one exactly.
  */
 var KEY_RESULTS = {
 	'done': 'it worked',
@@ -329,7 +329,6 @@ var SameSettings = ( a, b ) =>
  * The settings store: the only thing that reads or writes settings. content.js, options.js and diagnostics.js talk to it,
  * nothing else keeps its own copy as the truth.
  *
- * - load(): the current settings, or the defaults if they can't be read, so the shortcuts still work
  * - read(): the settings and whether sync is on, straight from storage; throws if they can't be read (for diagnostics)
  * - update( change ): reads what's stored now, lets change edit it, and writes it back only if something changed.
  *   Never writes after a failed read, so a read error can't replace your settings with the defaults.
@@ -354,20 +353,6 @@ var SettingsStore = ( () =>
 		const { settings } = await ExtApi.storage[ syncOn ? 'sync' : 'local' ].get( 'settings' );
 
 		return { settings: NormalizeSettings( settings ), syncOn };
-	};
-
-	/** @returns {Promise<Settings>} */
-	const load = async() =>
-	{
-		try
-		{
-			return ( await Read() ).settings;
-		}
-		catch( error )
-		{
-			console.error( LOG_PREFIX, 'Failed to load settings', error );
-			return CloneDefaults();
-		}
 	};
 
 	/**
@@ -492,7 +477,7 @@ var SettingsStore = ( () =>
 		return same ? 'same' : 'adopted';
 	} );
 
-	return { load, read: Read, update, watch, setSync };
+	return { read: Read, update, watch, setSync };
 } )();
 
 /**

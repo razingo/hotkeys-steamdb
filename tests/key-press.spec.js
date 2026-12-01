@@ -72,7 +72,7 @@ test( 'with Steam turned off, Steam pages aren\'t searched, and typing there isn
 	expect( target.searched ).toBe( 0 );
 
 	// SteamDB doesn't care
-	expect( Decide( { action: 'wishlist' }, { site: 'steamdb', steamOn: false } ) ).toMatchObject( { result: null, run: { click: button } } );
+	expect( Decide( { action: 'wishlist' }, { site: 'steamdb', steamOn: false } ) ).toMatchObject( { result: 'done', run: { click: button } } );
 } );
 
 test( 'nothing under the mouse, or nothing there for this action: recorded, and the key is left to the page', () =>
@@ -97,7 +97,7 @@ test( 'on SteamDB a button is clicked right here, and flashes blue right away', 
 {
 	expect( Decide( { action: 'wishlist' } ) ).toEqual( {
 		action: 'wishlist',
-		result: null,
+		result: 'done',
 		prevent: true,
 		cooldown: 'steam-request',
 		flash: { element: button, ok: true },
@@ -138,7 +138,7 @@ test( 'Wishlist, Follow and both Ignores share a one second cooldown, Store has 
 	}
 
 	expect( Decide( { action: 'store' }, { target, lastUsed } ) ).toMatchObject( { result: null, cooldown: 'store' } );
-	expect( Decide( { action: 'wishlist' }, { target, lastUsed, now: 10500 } ) ).toMatchObject( { result: null, cooldown: 'steam-request' } );
+	expect( Decide( { action: 'wishlist' }, { target, lastUsed, now: 10500 } ) ).toMatchObject( { result: 'done', cooldown: 'steam-request' } );
 } );
 
 test( 'a press that can\'t work before anything is sent flashes amber and leaves the cooldown alone', () =>
