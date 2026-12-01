@@ -1,13 +1,14 @@
 'use strict';
 
-// Needs: CooldownsOf, StoreRequest, LOG_PREFIX and ExtApi from shared.js; JudgeSettings from rulebook.js; SettingsStore and
-// KeyLog from store.js; FindHoverTarget from
-// hover-target.js; PageBridge from page-bridge.js; KeyGate and DecidePress from key-press.js
+// Needs: StoreRequest, LOG_PREFIX and ExtApi from shared.js; JudgeSettings from rulebook.js; SettingsStore and
+// KeyLog from store.js; FindHoverTarget from hover-target.js; PageBridge from page-bridge.js; KeyGate, DecidePress
+// and PressSession from key-press.js
 //
 // Runs on steamdb.info (buttons in the game popup) and on the Steam store: game pages, the front page,
 // store lists, recommendations and sale pages. hover-target.js finds what's under the mouse and how each
-// shortcut works there, and key-press.js decides what a press does. This file listens for the keys and does it:
-// flashing, opening, clicking, sending and recording. On Steam, steam-page-click.js does the actual clicking.
+// shortcut works there, and key-press.js decides what a press does, remembering the cooldowns and the popup between
+// presses (PressSession). This file listens for the keys and does it: flashing, opening, clicking, sending and
+// recording, and watching the page for a popup that's being redrawn. On Steam, steam-page-click.js does the clicking.
 
 ( () =>
 {
@@ -69,9 +70,6 @@
 			}, FLASH.ms ),
 		} );
 	};
-
-	/** When each cooldown group last started, handed to DecidePress (key-press.js explains the cooldown) @type {Record<string, number>} */
-	const lastUsed = {};
 
 	/**
 	 * Follows one press while it waits for an answer, with PageBridge.Follow: the flash goes on the game (for a
@@ -181,17 +179,14 @@
 			e.stopPropagation();
 		}
 
-		if( plan.cooldown )
-		{
-			lastUsed[ plan.cooldown ] = now;
-		}
+		session.Started( plan, now );
 
 		if( plan.flash )
 		{
 			Flash( plan.flash.element, plan.flash.ok ? FLASH.ok : FLASH.nothingDone );
 		}
 
-		if( plan.result === 'no-listener' )
+		if( plan.warn )
 		{
 			console.warn( `${LOG_PREFIX} steam-page-click.js has nothing for ${plan.action} here` );
 		}
@@ -200,62 +195,32 @@
 		press.record( plan.run ? Run( plan, press ) : plan.result );
 	};
 
-	// When FindHoverTarget last found something on SteamDB, so DecidePress can tell a popup being redrawn from no
-	// popup at all
-	let popupSeenAt = -Infinity;
-
-	const FindTarget = () =>
-	{
-		const target = FindHoverTarget();
-
-		if( target && SITE === 'steamdb' )
-		{
-			popupSeenAt = performance.now();
-		}
-
-		return target;
-	};
-
-	const Decide = ( gate ) =>
-	{
-		const now = performance.now();
-		return { now, plan: DecidePress( gate, { site: SITE, steamOn: settings.steamStorePages, findTarget: FindTarget, now, popupSeenAt, lastUsed, cooldowns: CooldownsOf( settings ) } ) };
-	};
+	const session = PressSession( { site: SITE, findTarget: FindHoverTarget } );
 
 	/**
-	 * Watches the page until the popup is back, then carries out the press decided again. After the plan's wait,
-	 * carries out the plan as it was (no-target). The page is searched once per frame at most, however many
-	 * changes the redraw makes.
+	 * Tells the session when the page changes, for a press that's waiting on a popup being redrawn. The page is
+	 * searched once per frame at most, however many changes the redraw makes. Gives back a way to stop.
 	 */
-	const WaitForPopup = ( gate, waiting ) =>
+	const WatchPage = ( changed ) =>
 	{
 		let frame = 0;
-
-		const Done = ( plan, now ) =>
-		{
-			observer.disconnect();
-			cancelAnimationFrame( frame );
-			clearTimeout( timer );
-			Carry( plan, now );
-		};
 
 		const observer = new MutationObserver( () =>
 		{
 			frame ||= requestAnimationFrame( () =>
 			{
 				frame = 0;
-				const { plan, now } = Decide( gate );
-				const decided = DecidePress.AfterWait( waiting, plan );
-
-				if( decided )
-				{
-					Done( decided, now );
-				}
+				changed();
 			} );
 		} );
 
-		const timer = setTimeout( () => Done( waiting, performance.now() ), waiting.wait );
 		observer.observe( document.documentElement, { childList: true, subtree: true, attributes: true, characterData: true } );
+
+		return () =>
+		{
+			observer.disconnect();
+			cancelAnimationFrame( frame );
+		};
 	};
 
 	document.addEventListener( 'keydown', ( e ) =>
@@ -267,7 +232,7 @@
 
 		// Repeats, typing in a text box (but not a focused checkbox or button), and keys that aren't shortcuts
 		const gate = KeyGate( e, { focus: FocusOf( e.target ), shortcuts: settings.shortcuts, verdicts } );
-		const { plan, now } = Decide( gate );
+		const { plan, at } = session.Decide( gate, settings );
 
 		if( !plan )
 		{
@@ -279,10 +244,10 @@
 		{
 			e.preventDefault();
 			e.stopPropagation();
-			WaitForPopup( gate, plan );
+			session.Wait( gate, () => settings, plan, { watch: WatchPage, setTimer: setTimeout, clearTimer: clearTimeout, carry: ( waited, when ) => Carry( waited, when ) } );
 			return;
 		}
 
-		Carry( plan, now, e );
+		Carry( plan, at, e );
 	}, true );
 } )();

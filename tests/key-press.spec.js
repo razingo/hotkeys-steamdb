@@ -10,7 +10,7 @@ const { LoadScripts } = require( './helpers' );
 
 test.skip( ( { browserName } ) => browserName !== 'chromium', 'No browser needed, runs once' );
 
-const { DecidePress, CooldownsOf, NormalizeSettings } = LoadScripts( [ 'shared.js', 'rulebook.js', 'page-bridge.js', 'key-press.js' ] );
+const { DecidePress, PressSession, CooldownsOf, NormalizeSettings } = LoadScripts( [ 'shared.js', 'rulebook.js', 'page-bridge.js', 'key-press.js' ] );
 
 // Stand-ins for the elements the hover target points at
 const button = { name: 'button' };
@@ -157,7 +157,7 @@ test( 'on Steam each way of doing it is sent as its own event, and flashes only 
 	expect( Sent( 'ignore' ) ).not.toHaveProperty( 'flash' );
 
 	// A capsule's menu has no "Played elsewhere", so nothing in the page would answer
-	expect( Sent( 'ignoreElsewhere' ) ).toEqual( { action: 'ignoreElsewhere', result: 'no-listener', prevent: true, flash: { element: game, ok: false } } );
+	expect( Sent( 'ignoreElsewhere' ) ).toEqual( { action: 'ignoreElsewhere', result: 'no-listener', prevent: true, warn: true, flash: { element: game, ok: false } } );
 } );
 
 test( 'Wishlist, Follow and both Ignores share a cooldown, Store has its own', () =>
@@ -200,4 +200,139 @@ test( 'a press that can\'t work before anything is sent flashes amber and leaves
 
 	// Even in the middle of a cooldown, the reason given is the real one
 	expect( Decide( { action: 'store' }, { target, lastUsed: { store: 9900 } } ) ).toMatchObject( { result: 'not-a-store-link' } );
+} );
+
+// PressSession: the cooldowns and the popup remembered between presses, and the wait for a redrawn popup, with a
+// pretend clock and a page that changes when the test says so
+const Session = ( { site = 'steamdb', target = SteamDbPopup() } = {} ) =>
+{
+	const clock = { time: 10000, timers: [] };
+	const session = PressSession( { site, findTarget: () => target.find(), now: () => clock.time } );
+	return { clock, target, session };
+};
+
+const SETTINGS = NormalizeSettings( {} );
+
+test( 'a session starts a cooldown with Started, and the next press inside it is ignored', () =>
+{
+	const { clock, session } = Session();
+	const first = session.Decide( { action: 'wishlist' }, SETTINGS );
+
+	expect( first.plan ).toMatchObject( { result: 'done', cooldown: 'steam-request' } );
+	session.Started( first.plan, first.at );
+
+	clock.time += 100;
+	expect( session.Decide( { action: 'wishlist' }, SETTINGS ).plan ).toMatchObject( { result: 'cooldown' } );
+
+	clock.time += 500;
+	expect( session.Decide( { action: 'wishlist' }, SETTINGS ).plan ).toMatchObject( { result: 'done' } );
+} );
+
+test( 'a plan that is decided but not started leaves the cooldown alone', () =>
+{
+	const { session } = Session();
+	session.Decide( { action: 'wishlist' }, SETTINGS );
+
+	expect( session.Decide( { action: 'wishlist' }, SETTINGS ).plan ).toMatchObject( { result: 'done' } );
+} );
+
+test( 'on SteamDB a session remembers the popup, so a key just after it vanishes waits for it', () =>
+{
+	const popup = SteamDbPopup();
+	const { clock, session } = Session( { target: popup } );
+
+	session.Decide( { action: 'store' }, SETTINGS );
+	popup.find = () => null;
+	clock.time += 300;
+
+	expect( session.Decide( { action: 'store' }, SETTINGS ).plan ).toMatchObject( { result: 'no-target', wait: 1000 } );
+
+	clock.time += 2000;
+	expect( session.Decide( { action: 'store' }, SETTINGS ).plan ).toEqual( { action: 'store', result: 'no-target', prevent: false } );
+} );
+
+test( 'on the Steam store, finding something doesn\'t start a popup wait', () =>
+{
+	const target = SteamDbPopup();
+	const { clock, session } = Session( { site: 'steam', target } );
+	session.Decide( { action: 'store' }, SETTINGS );
+	target.find = () => null;
+	clock.time += 100;
+
+	expect( session.Decide( { action: 'store' }, SETTINGS ).plan ).toMatchObject( { prevent: false } );
+} );
+
+/** A page that can be told it changed, and timers that run when the test says so */
+const WaitingPage = ( clock ) =>
+{
+	const page = { changed: null, stopped: 0, carried: [], timer: null, cleared: 0 };
+	page.how = {
+		watch: ( changed ) => ( page.changed = changed, () => page.stopped++ ),
+		setTimer: ( run, ms ) => ( page.timer = { run, ms } ),
+		clearTimer: () => page.cleared++,
+		carry: ( plan, at ) => page.carried.push( { plan, at } ),
+	};
+	return page;
+};
+
+const StartWaiting = () =>
+{
+	const popup = SteamDbPopup();
+	const { clock, session } = Session( { target: popup } );
+	session.Decide( { action: 'store' }, SETTINGS );
+	popup.find = () => null;
+	clock.time += 200;
+
+	const { plan: waiting } = session.Decide( { action: 'store' }, SETTINGS );
+	const page = WaitingPage( clock );
+	session.Wait( { action: 'store' }, () => SETTINGS, waiting, page.how );
+	return { popup, clock, session, page, waiting };
+};
+
+test( 'waiting: the press is carried out once the popup is back, and the wait stops', () =>
+{
+	const { popup, clock, page } = StartWaiting();
+	const real = SteamDbPopup();
+
+	expect( page.timer.ms ).toBe( 1000 );
+
+	// Changes that still show no popup change nothing
+	clock.time += 50;
+	page.changed();
+	expect( page.carried ).toEqual( [] );
+
+	popup.find = real.find;
+	clock.time += 50;
+	page.changed();
+
+	expect( page.carried ).toHaveLength( 1 );
+	expect( page.carried[ 0 ].plan ).toMatchObject( { result: null, run: { open: STORE_LINK } } );
+	expect( page.carried[ 0 ].at ).toBe( clock.time );
+	expect( page.stopped ).toBe( 1 );
+	expect( page.cleared ).toBe( 1 );
+
+	// A late timer or change does nothing more
+	page.timer.run();
+	page.changed();
+	expect( page.carried ).toHaveLength( 1 );
+} );
+
+test( 'waiting: when the popup never comes back, the plan as it was is carried out when the time is up', () =>
+{
+	const { clock, page, waiting } = StartWaiting();
+
+	clock.time += 1000;
+	page.timer.run();
+
+	expect( page.carried ).toEqual( [ { plan: waiting, at: clock.time } ] );
+	expect( page.stopped ).toBe( 1 );
+} );
+
+test( 'waiting: a popup that\'s back but can\'t do the action is carried out as not here', () =>
+{
+	const { popup, page } = StartWaiting();
+	popup.find = Target( { wishlist: { how: 'click', element: button, flash: button } }, button ).find;
+	page.changed();
+
+	expect( page.carried[ 0 ].plan ).toMatchObject( { result: 'not-here' } );
 } );
