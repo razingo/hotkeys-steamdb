@@ -46,6 +46,16 @@ test.afterEach( async() =>
 	fs.rmSync( extension, { recursive: true, force: true } );
 } );
 
+/** The extension's background script */
+const Worker = async() => context.serviceWorkers()[ 0 ] ?? await context.waitForEvent( 'serviceworker' );
+
+/**
+ * What the bug report details recorded, "<action> <result>" for each press, read from the real browser's storage
+ * through the background script. In the other tests storage is a stand-in; this is the real one.
+ */
+const Results = async() => ( await ( await Worker() ).evaluate( async() => ( await chrome.storage.local.get( 'recentKeys' ) ).recentKeys ?? [] ) )
+	.map( ( record ) => `${record.action} ${record.result}` );
+
 /** Content scripts start at document_idle: press the key until the extension handles it (the page sees it until then) */
 const PressUntilClicked = async( page, key, counter ) =>
 {
@@ -73,6 +83,7 @@ test( 'on steamdb.info, the packaged extension presses buttons and opens the sto
 	await page.keyboard.press( 'KeyQ' );
 
 	expect( ( await storeTab ).url() ).toBe( 'https://store.steampowered.com/app/730/' );
+	await expect.poll( Results ).toEqual( expect.arrayContaining( [ 'wishlist done', 'store done' ] ) );
 } );
 
 // Steam's Wishlist button is a javascript: link. Clicking it from a content script does nothing,
@@ -89,6 +100,9 @@ test( 'on a Steam store page, the packaged extension presses Wishlist (a javascr
 	await page.keyboard.press( 'KeyE' );
 
 	expect( await page.evaluate( () => window.clicks ) ).toMatchObject( { wishlist: 1, follow: 1 } );
+
+	// steam-page-click.js answered across the two worlds, and that went into the record
+	await expect.poll( Results ).toEqual( expect.arrayContaining( [ 'wishlist done', 'follow done' ] ) );
 } );
 
 test( 'in a Steam store list, the packaged extension picks "Add to your wishlist" from a hovered game\'s menu', async() =>
@@ -108,6 +122,7 @@ test( 'in a Steam store list, the packaged extension picks "Add to your wishlist
 	}, { timeout: 10_000 } ).toBeGreaterThan( 0 );
 
 	expect( ( await page.evaluate( () => window.clicks.wishlist ) )[ 0 ] ).toBe( '111' );
+	await expect.poll( Results ).toEqual( expect.arrayContaining( [ 'wishlist done' ] ) );
 } );
 
 /** Hovers a game and presses a key until the extension has started and the counter moves */
@@ -131,6 +146,9 @@ test( 'on Steam\'s front page, the packaged extension uses a capsule\'s "..." me
 	await HoverAndPressUntil( page, 'a[href*="/app/555/"]', 'KeyW', () => window.clicks.capsuleWishlist.length );
 
 	expect( ( await page.evaluate( () => window.clicks.capsuleWishlist ) )[ 0 ] ).toBe( '555' );
+
+	// The menu answers later: the record goes from waiting to done
+	await expect.poll( Results ).toEqual( expect.arrayContaining( [ 'wishlist done' ] ) );
 } );
 
 test( 'on a Steam sale page, the packaged extension presses a tile\'s wishlist button', async() =>
@@ -142,46 +160,90 @@ test( 'on a Steam sale page, the packaged extension presses a tile\'s wishlist b
 	await HoverAndPressUntil( page, '.tile[data-app="1111"] img', 'KeyW', () => window.clicks.wishlist.length );
 
 	expect( ( await page.evaluate( () => window.clicks.wishlist ) )[ 0 ] ).toBe( '1111' );
+	await expect.poll( Results ).toEqual( expect.arrayContaining( [ 'wishlist done' ] ) );
 } );
 
 // On a fresh install, background.js adds the content scripts to steamdb.info and Steam store tabs that were already
 // open (Chrome doesn't). That needs Chrome to let it find those tabs and add scripts to them, which only a real
 // Chrome can say: the other tests fake the browser's API, and the fake never refuses.
-test( 'the background script can find open steamdb.info and Steam store tabs and add the content scripts to them', async() =>
+test( 'the install step adds the content scripts to open tabs, and every key still runs once', async() =>
 {
 	await context.route( 'https://steamdb.info/**', ( route ) => route.fulfill( { contentType: 'text/html', body: SteamDbPage() } ) );
-	await context.route( 'https://store.steampowered.com/**', ( route ) => route.fulfill( { contentType: 'text/html', body: SteamStorePage() } ) );
+	await context.route( 'https://store.steampowered.com/app/**', ( route ) => route.fulfill( { contentType: 'text/html', body: SteamStorePage() } ) );
+	await context.route( 'https://store.steampowered.com/', ( route ) => route.fulfill( { contentType: 'text/html', body: '<title>Steam</title>' } ) );
 
-	const worker = context.serviceWorkers()[ 0 ] ?? await context.waitForEvent( 'serviceworker' );
-	await ( await context.newPage() ).goto( 'https://steamdb.info/charts/' );
-	await ( await context.newPage() ).goto( 'https://store.steampowered.com/app/730/CounterStrike_2/' );
+	const worker = await Worker();
+	const steamdb = await context.newPage();
+	await steamdb.goto( 'https://steamdb.info/charts/' );
+	const steam = await context.newPage();
+	await steam.goto( 'https://store.steampowered.com/app/730/CounterStrike_2/' );
 
-	// The same calls AddToOpenTabs makes, with the manifest's own lists
-	const outcome = await worker.evaluate( async() =>
+	// Both pages already have the scripts from the manifest. Wait until they're running, as in a tab open before install.
+	await PressUntilClicked( steamdb, 'KeyW', 'wishlist' );
+	await PressUntilClicked( steam, 'KeyW', 'wishlist' );
+
+	// The real install step, AddToOpenTabs in background.js, adds them all a second time. Chrome has to let it find
+	// the tabs and add the scripts (1.11.0 found no tabs until it had host permissions).
+	await worker.evaluate( () => AddToOpenTabs() );
+	const added = await worker.evaluate( async() => ( await chrome.tabs.query( { url: [ 'https://steamdb.info/*', 'https://store.steampowered.com/*' ] } ) ).length );
+	expect( added ).toBe( 2 );
+
+	// Past the cooldown, one press is one click: a second copy that ran too would click twice
+	await steamdb.waitForTimeout( 1100 );
+	const before = await steamdb.evaluate( () => window.clicks.wishlist );
+	await steamdb.keyboard.press( 'KeyW' );
+	await expect.poll( () => steamdb.evaluate( () => window.clicks.wishlist ) ).toBe( before + 1 );
+
+	// steam-page-click.js too: one press, one click
+	await steam.waitForTimeout( 1100 );
+	const beforeSteam = await steam.evaluate( () => window.clicks.wishlist + window.clicks.unwishlist );
+	await steam.keyboard.press( 'KeyW' );
+	await expect.poll( () => steam.evaluate( () => window.clicks.wishlist + window.clicks.unwishlist ) ).toBe( beforeSteam + 1 );
+
+	// And Q opens one tab, not two
+	const pages = context.pages().length;
+	await steamdb.waitForTimeout( 1100 );
+	await steamdb.keyboard.press( 'KeyQ' );
+	await expect.poll( () => context.pages().length ).toBe( pages + 1 );
+	await steamdb.waitForTimeout( 500 );
+	expect( context.pages().length ).toBe( pages + 1 );
+	await expect.poll( Results ).toEqual( expect.arrayContaining( [ 'store done' ] ) );
+} );
+
+// Chrome stops an extension's background script after about 30 seconds of quiet. The next Q has to wake it, and
+// content.js waits PageBridge.ANSWER_MS for the answer before flashing amber. This measures the wake.
+test( 'Q opens the store page when the background script has been stopped', async() =>
+{
+	await context.route( 'https://steamdb.info/**', ( route ) => route.fulfill( { contentType: 'text/html', body: SteamDbPage() } ) );
+	await context.route( 'https://store.steampowered.com/**', ( route ) => route.fulfill( { contentType: 'text/html', body: '<title>Steam</title>' } ) );
+
+	const page = await context.newPage();
+	await page.goto( 'https://steamdb.info/charts/' );
+	await PressUntilClicked( page, 'KeyW', 'wishlist' );
+
+	// Stop it the way the browser does when it's been quiet, and watch Chrome say it's stopped
+	const cdp = await context.newCDPSession( page );
+	let status = '';
+	cdp.on( 'ServiceWorker.workerVersionUpdated', ( { versions } ) =>
 	{
-		const results = [];
-
-		for( const { matches, js, world = 'ISOLATED' } of chrome.runtime.getManifest().content_scripts )
-		{
-			const tabs = await chrome.tabs.query( { url: matches } );
-			results.push( `${world}: ${tabs.length} tab(s)` );
-
-			for( const tab of tabs )
-			{
-				results.push( await chrome.scripting.executeScript( { target: { tabId: tab.id }, files: js, world } ).then( () => `${world}: added`, ( error ) => `${world}: ${error.message}` ) );
-			}
-		}
-
-		return results;
+		const background = versions.find( ( version ) => version.scriptURL.endsWith( '/background.js' ) );
+		status = background?.runningStatus ?? status;
 	} );
+	await cdp.send( 'ServiceWorker.enable' );
+	await cdp.send( 'ServiceWorker.stopAllWorkers' );
+	await page.waitForTimeout( 500 );
+	test.skip( status === '', 'Chrome didn't report on the background script here, so it can't be shown stopped' );
+	await expect.poll( () => status, { timeout: 5000 } ).toBe( 'stopped' );
 
-	expect( outcome ).toEqual( [
-		'ISOLATED: 2 tab(s)',
-		'ISOLATED: added',
-		'ISOLATED: added',
-		'MAIN: 1 tab(s)',
-		'MAIN: added',
-	] );
+	await page.waitForTimeout( 1100 );
+	const storeTab = context.waitForEvent( 'page' );
+	const start = Date.now();
+	await page.keyboard.press( 'KeyQ' );
+	expect( ( await storeTab ).url() ).toBe( 'https://store.steampowered.com/app/730/' );
+	const wake = Date.now() - start;
+	console.log( `Q after the background script was stopped: the tab opened after ${wake} ms` );
+
+	await expect.poll( Results ).toEqual( expect.arrayContaining( [ 'store done' ] ) );
 } );
 
 // Asking for the two sites as host permissions must not show people anything new when they install or update

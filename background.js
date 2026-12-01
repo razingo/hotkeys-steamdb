@@ -24,14 +24,25 @@ const AddToOpenTabs = async() =>
 		return;
 	}
 
+	const adding = [];
+
 	for( const { matches, js, world = 'ISOLATED' } of ExtApi.runtime.getManifest().content_scripts )
 	{
-		for( const tab of await ExtApi.tabs.query( { url: matches } ) )
+		const tabs = await ExtApi.tabs.query( { url: matches } ).catch( ( error ) =>
 		{
-			ExtApi.scripting.executeScript( { target: { tabId: tab.id }, files: js, world } )
-				.catch( ( error ) => console.debug( LOG_PREFIX, `Couldn't add ${js.join( ', ' )} to ${tab.url}`, error ) );
+			console.debug( LOG_PREFIX, `Couldn't look for open tabs on ${matches.join( ', ' )}`, error );
+			return [];
+		} );
+
+		for( const tab of tabs )
+		{
+			adding.push( ExtApi.scripting.executeScript( { target: { tabId: tab.id }, files: js, world } )
+				.catch( ( error ) => console.debug( LOG_PREFIX, `Couldn't add ${js.join( ', ' )} to ${tab.url}`, error ) ) );
 		}
 	}
+
+	// Done once every tab has its scripts, or has been skipped (tests/extension.spec.js waits for this)
+	await Promise.all( adding );
 };
 
 // On a fresh install: the scripts go into tabs that were already open, and the settings page opens with a short
