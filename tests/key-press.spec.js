@@ -81,14 +81,14 @@ test( 'nothing under the mouse, or nothing there for this action: recorded, and 
 	expect( Decide( { action: 'follow' } ) ).toEqual( { action: 'follow', result: 'no-target', prevent: false } );
 } );
 
-test( 'Store opens the link and flashes blue right away, starting its own cooldown', () =>
+// It flashes once background.js answers (page-bridge.js), so blue always means a tab opened
+test( 'Store opens the link, starting its own cooldown, and doesn\'t flash until it knows how that went', () =>
 {
 	expect( Decide( { action: 'store' } ) ).toEqual( {
 		action: 'store',
 		result: null,
 		prevent: true,
 		cooldown: 'store',
-		flash: { element: button, ok: true },
 		run: { open: STORE_LINK, flash: button },
 	} );
 } );

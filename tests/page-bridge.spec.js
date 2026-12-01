@@ -32,32 +32,32 @@ const Run = ( ...events ) =>
 	} );
 };
 
-test( 'a button answers while it\'s being sent: recorded and flashed straight away', () =>
+test( 'a button answers while it\'s being sent: recorded and flashed straight away, and nothing more to wait for', () =>
 {
-	expect( Run( { sent: true, answer: 'done' } ) ).toEqual( [ { phase: 'answered', record: 'done', flash: true } ] );
-	expect( Run( { sent: true, answer: 'unavailable' } ) ).toEqual( [ { phase: 'answered', record: 'page-unavailable', flash: false } ] );
+	expect( Run( { sent: true, answer: 'done' } ) ).toEqual( [ { phase: 'answered', record: 'done', flash: true, stop: true } ] );
+	expect( Run( { sent: true, answer: 'unavailable' } ) ).toEqual( [ { phase: 'answered', record: 'page-unavailable', flash: false, stop: true } ] );
 } );
 
 test( 'a capsule\'s menu answers later: waiting first, then settled and flashed', () =>
 {
 	expect( Run( { sent: true }, { answer: 'done' } ) ).toEqual( [
 		{ phase: 'waiting', record: 'waiting' },
-		{ phase: 'answered', settle: 'done', flash: true },
+		{ phase: 'answered', settle: 'done', flash: true, stop: true },
 	] );
 } );
 
-test( 'no answer in time: amber and no-answer', () =>
+test( 'no answer in time: amber and no-answer, and late answers are still listened for a while', () =>
 {
 	expect( Run( { sent: true }, { deadline: true } ) ).toEqual( [
 		{ phase: 'waiting', record: 'waiting' },
-		{ phase: 'timed-out', settle: 'no-answer', flash: false },
+		{ phase: 'timed-out', settle: 'no-answer', flash: false, stopAfter: 10 * PageBridge.ANSWER_MS },
 	] );
 } );
 
 // The bug this fixes: on a busy page the menu took longer than content.js waited, and a press that worked said it didn't
 test( 'a late answer after giving up corrects the record, without a second flash', () =>
 {
-	expect( Run( { sent: true }, { deadline: true }, { answer: 'done' } ).at( -1 ) ).toEqual( { phase: 'answered', settle: 'done' } );
+	expect( Run( { sent: true }, { deadline: true }, { answer: 'done' } ).at( -1 ) ).toEqual( { phase: 'answered', settle: 'done', stop: true } );
 } );
 
 test( 'once answered, nothing else changes anything', () =>
@@ -73,10 +73,40 @@ test( 'the page gives up before content.js does, so its answer always comes in t
 	expect( PageBridge.PAGE_WAIT_MS ).toBeGreaterThanOrEqual( 500 );
 } );
 
-test( 'the store opener: opened, refused, or no answer at all', () =>
+test.describe( 'the store opener', () =>
 {
-	expect( PageBridge.StoreResult( { success: true }, false ) ).toBeNull();
-	expect( PageBridge.StoreResult( { success: false }, false ) ).toBe( 'extension-said-no' );
-	expect( PageBridge.StoreResult( undefined, false ) ).toBe( 'extension-said-no' );
-	expect( PageBridge.StoreResult( undefined, true ) ).toBe( 'no-answer' );
+	const RunStore = ( ...events ) =>
+	{
+		let phase = 'sending';
+
+		return events.map( ( event ) =>
+		{
+			const step = PageBridge.StoreStep( phase, event );
+			phase = step.phase;
+			return { ...step };
+		} );
+	};
+
+	test( 'Q waits for background.js and flashes once: blue when a tab opened, amber when it said no', () =>
+	{
+		expect( RunStore( { sent: true }, { answer: { success: true } } ) ).toEqual( [
+			{ phase: 'waiting', record: 'waiting' },
+			{ phase: 'answered', settle: 'done', flash: true, stop: true },
+		] );
+		expect( RunStore( { sent: true }, { answer: { success: false } } ).at( -1 ) ).toEqual( { phase: 'answered', settle: 'extension-said-no', flash: false, stop: true } );
+	} );
+
+	test( 'a lost answer, or none in time, is no-answer, and a late one still corrects the record', () =>
+	{
+		expect( RunStore( { sent: true }, { lost: true } ).at( -1 ) ).toEqual( { phase: 'answered', settle: 'no-answer', flash: false, stop: true } );
+		expect( RunStore( { sent: true }, { deadline: true }, { answer: { success: true } } ).slice( 1 ) ).toEqual( [
+			{ phase: 'timed-out', settle: 'no-answer', flash: false, stopAfter: 10 * PageBridge.ANSWER_MS },
+			{ phase: 'answered', settle: 'done', stop: true },
+		] );
+	} );
+
+	test( 'in a tab left open while the extension updated, the page opens it directly, and that counts as done', () =>
+	{
+		expect( RunStore( { threw: true } ) ).toEqual( [ { phase: 'answered', record: 'opened-directly', flash: true, stop: true } ] );
+	} );
 } );

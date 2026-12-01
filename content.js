@@ -87,24 +87,36 @@
 	const lastUsed = {};
 
 	/**
-	 * Sends an action to steam-page-click.js, which does it from the page's own context and answers. page-bridge.js
-	 * decides what each answer, or the lack of one, means: what to record and what to flash. The flash goes on the
-	 * game (for a capsule that's the game, not its "..." button): blue for done, amber for anything else.
-	 *
-	 * The press's id and how long the page may take go along as attributes on the element, which both sides can
-	 * read in every browser (extra event data from an extension needs special handling in Firefox). The page reads
-	 * them straight away, so they're removed as soon as the event is sent. Its answer names the press, so a late
-	 * answer can only settle the press it's for.
-	 * @returns {string} the result for the record as far as it's known now: done, page-unavailable or waiting
+	 * Follows one press while it waits for an answer, step by step, as stepOf (from page-bridge.js) decides:
+	 * flashes and settles the record when it says so, gives up after PageBridge.ANSWER_MS, and stops listening
+	 * when it says to. The flash goes on the game (for a capsule that's the game, not its "..." button).
+	 * @param {{id: string, action: string}} press @param {HTMLElement} flash
+	 * @param {( phase: string, event: object ) => BridgeStep} stepOf
 	 */
-	const SendToPage = ( name, press, element, flash ) =>
+	const Await = ( press, flash, stepOf ) =>
 	{
 		let phase = 'sending';
-		let early;
 		let timer = 0;
+		let stopped = false;
+		const onStop = [];
 
-		const Apply = ( step ) =>
+		const Stop = () =>
 		{
+			stopped = true;
+			clearTimeout( timer );
+			onStop.forEach( ( cleanUp ) => cleanUp() );
+		};
+
+		/** @returns {BridgeStep} */
+		const Apply = ( event ) =>
+		{
+			if( stopped )
+			{
+				return { phase };
+			}
+
+			const step = stepOf( phase, event );
+			const wasWaiting = phase === 'waiting';
 			phase = step.phase;
 
 			if( 'flash' in step )
@@ -117,42 +129,58 @@
 				Settle( press.id, press.action, step.settle );
 			}
 
-			if( phase === 'answered' )
+			if( step.stop )
 			{
 				Stop();
+			}
+			else if( step.stopAfter )
+			{
+				clearTimeout( timer );
+				timer = setTimeout( Stop, step.stopAfter );
+			}
+			else if( phase === 'waiting' && !wasWaiting )
+			{
+				timer = setTimeout( () => Apply( { deadline: true } ), PageBridge.ANSWER_MS );
 			}
 
 			return step;
 		};
 
+		return { Apply, Phase: () => phase, OnStop: ( cleanUp ) => onStop.push( cleanUp ) };
+	};
+
+	/**
+	 * Sends an action to steam-page-click.js, which does it from the page's own context and answers.
+	 * PageBridge.Step decides what each answer, or the lack of one, means.
+	 *
+	 * The press's id and how long the page may take go along as attributes on the element, which both sides can
+	 * read in every browser (extra event data from an extension needs special handling in Firefox). The page reads
+	 * them straight away, so they're removed as soon as the event is sent. Its answer names the press, so a late
+	 * answer can only settle the press it's for. Buttons and list rows answer before the event has finished sending.
+	 * @returns {string} the result for the record as far as it's known now: done, page-unavailable or waiting
+	 */
+	const SendToPage = ( name, press, element, flash ) =>
+	{
+		const waiting = Await( press, flash, PageBridge.Step );
+		let early;
+
 		const OnAnswer = ( answer ) => () =>
 		{
-			if( phase === 'sending' )
+			if( waiting.Phase() === 'sending' )
 			{
 				early ??= answer;
 				return;
 			}
 
-			clearTimeout( timer );
-			Apply( PageBridge.Step( phase, { answer } ) );
+			waiting.Apply( { answer } );
 		};
 
-		const answers = { done: OnAnswer( 'done' ), unavailable: OnAnswer( 'unavailable' ) };
-
-		// Late answers are still listened for a while after giving up, to correct the record
-		const Stop = () =>
+		for( const answer of [ 'done', 'unavailable' ] )
 		{
-			clearTimeout( timer );
-
-			for( const [ answer, listener ] of Object.entries( answers ) )
-			{
-				document.removeEventListener( `hotkeys-steamdb:${answer}:${press.id}`, listener );
-			}
-		};
-
-		for( const [ answer, listener ] of Object.entries( answers ) )
-		{
-			document.addEventListener( `hotkeys-steamdb:${answer}:${press.id}`, listener );
+			const type = `hotkeys-steamdb:${answer}:${press.id}`;
+			const listener = OnAnswer( answer );
+			document.addEventListener( type, listener );
+			waiting.OnStop( () => document.removeEventListener( type, listener ) );
 		}
 
 		element.dataset.hotkeysPress = press.id;
@@ -161,45 +189,25 @@
 		delete element.dataset.hotkeysPress;
 		delete element.dataset.hotkeysWait;
 
-		const sent = Apply( PageBridge.Step( phase, early ? { sent: true, answer: early } : { sent: true } ) );
-
-		if( phase === 'waiting' )
-		{
-			timer = setTimeout( () =>
-			{
-				Apply( PageBridge.Step( phase, { deadline: true } ) );
-				timer = setTimeout( Stop, 10 * PageBridge.ANSWER_MS );
-			}, PageBridge.ANSWER_MS );
-		}
-
-		return sent.record;
+		return waiting.Apply( early ? { sent: true, answer: early } : { sent: true } ).record;
 	};
 
 	/**
 	 * Opens a Steam store page in a new tab, through background.js, which can put it next to this tab and in the
-	 * background. Anything that doesn't open gets the amber flash. key-press.js has already checked it's a Steam
-	 * store link (IsSteamStoreLink in shared.js), and background.js checks again.
-	 * - background.js answering "no", or no answer at all: nothing opens, and the press is settled with why.
-	 *   Without an answer the tab may have opened already, so opening it here too could make a second one.
-	 * - The extension gone: after an update, tabs that were already open keep running the old copy of this script,
-	 *   which can't reach the extension any more, and sending throws right away (Chrome; Firefox stops old scripts).
-	 *   Then the page opens directly. A page can only open tabs in front, so "background tab" can't apply there.
+	 * background. PageBridge.StoreStep decides what each outcome means: blue once a tab opened, amber when
+	 * background.js says no or doesn't answer (then nothing more is opened, since the tab may already be there).
+	 * key-press.js has already checked it's a Steam store link (IsSteamStoreLink in shared.js), and background.js
+	 * checks again.
+	 *
+	 * The extension gone: after an update, tabs that were already open keep running the old copy of this script,
+	 * which can't reach the extension any more, and sending throws right away (Chrome; Firefox stops old scripts).
+	 * Then the page opens directly. A page can only open tabs in front, so "background tab" can't apply there.
 	 * @param {string} href @param {HTMLElement} flash @param {{id: string, action: string}} press
 	 * @returns {string} the result for the record, as far as it's known now
 	 */
 	const OpenStore = ( href, flash, press ) =>
 	{
-		const Answered = ( response, failed ) =>
-		{
-			const result = PageBridge.StoreResult( response, failed );
-
-			if( result )
-			{
-				Flash( flash, FLASH_NOTHING_DONE );
-				Settle( press.id, press.action, result );
-			}
-		};
-
+		const waiting = Await( press, flash, PageBridge.StoreStep );
 		let answer;
 
 		try
@@ -209,12 +217,12 @@
 		catch
 		{
 			window.open( href, '_blank', 'noopener' );
-			return 'opened-directly';
+			return waiting.Apply( { threw: true } ).record;
 		}
 
-		Promise.resolve( answer ).then( ( response ) => Answered( response, false ), () => Answered( undefined, true ) );
-
-		return 'done';
+		const sent = waiting.Apply( { sent: true } );
+		Promise.resolve( answer ).then( ( response ) => waiting.Apply( { answer: response ?? {} } ), () => waiting.Apply( { lost: true } ) );
+		return sent.record;
 	};
 
 	/** Runs what DecidePress planned, and gives the result to record, as far as it's known now */

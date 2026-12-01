@@ -31,9 +31,13 @@ const OpenedByPage = ( page ) => page.evaluate( () => window.__opened );
 test( 'Q opens the game next to this tab, in the background', async( { page } ) =>
 {
 	await Open( page );
+
+	// Blue once background.js said the tab opened. The pretend clock stands still, so the flash stays on while checked.
+	await page.clock.pauseAt( await page.evaluate( () => Date.now() + 200 ) );
 	await page.keyboard.press( 'KeyQ' );
 
 	await expect.poll( () => CreatedTabs( page ) ).toEqual( [ { url: GAME, active: false, index: 4, openerTabId: 7 } ] );
+	await expect( StoreButton( page ) ).toHaveCSS( 'outline-color', FLASH.done );
 	expect( await OpenedByPage( page ) ).toEqual( [] );
 	await expect.poll( () => KeyResults( page ) ).toEqual( [ 'store done' ] );
 } );
