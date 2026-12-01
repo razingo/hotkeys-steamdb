@@ -2,6 +2,16 @@
 
 What changed in each version. The newest is at the top.
 
+## 1.11.5
+
+### Changed
+
+- The blue or amber flash after a key press sits just outside the button instead of on its edge, so it's easier to see on buttons that have a light border of their own.
+
+### For developers
+
+- The README shows the settings popup. `npm run readme-image` takes the picture again from the real page; a normal test run leaves it alone.
+
 ## 1.11.4
 
 ### Changed
