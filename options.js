@@ -39,13 +39,36 @@
 	/** @type {Record<string, {key: HTMLButtonElement, clear: HTMLButtonElement, error: HTMLElement, warning: HTMLElement}>} */
 	const rows = {};
 
-	// The status line is a polite live region, so screen readers hear what's put in it
-	const ShowStatus = ( text ) =>
+	// The status line is a polite live region below the tabs, so it shows and is read out on every tab.
+	// A message fades after a few seconds; an error stays until the next click or key press.
+	const ShowStatus = ( text, error = false ) =>
 	{
-		status.textContent = text;
 		clearTimeout( statusTimer );
-		statusTimer = setTimeout( () => status.textContent = '', 2000 );
+		status.textContent = text;
+		status.classList.toggle( 'error', error );
+
+		if( !error )
+		{
+			statusTimer = setTimeout( () => status.textContent = '', 3000 );
+		}
 	};
+
+	// Clears a standing error on the next click or key press. Added after this event is done, so the click or key
+	// that caused the error doesn't clear it straight away.
+	const ClearErrorSoon = () => setTimeout( () =>
+	{
+		for( const type of [ 'pointerdown', 'keydown' ] )
+		{
+			document.addEventListener( type, () =>
+			{
+				if( status.classList.contains( 'error' ) )
+				{
+					status.textContent = '';
+					status.classList.remove( 'error' );
+				}
+			}, { once: true, capture: true } );
+		}
+	} );
 
 	const Render = () =>
 	{
@@ -159,7 +182,12 @@
 			}
 			else if( 'status' in effect )
 			{
-				ShowStatus( effect.status );
+				ShowStatus( effect.status, effect.error );
+
+				if( effect.error )
+				{
+					ClearErrorSoon();
+				}
 			}
 			else if( 'armReset' in effect )
 			{
@@ -193,6 +221,7 @@
 		row.querySelector( '.row-name' ).textContent = action.name;
 		description.textContent = action.description;
 		description.id = `desc-${action.id}`;
+		key.id = `key-${action.id}`;
 		error.id = `error-${action.id}`;
 		warning.id = `warning-${action.id}`;
 
@@ -276,12 +305,12 @@
 		try
 		{
 			await navigator.clipboard.writeText( text );
-			ShowStatus( 'Copied. Paste it into your bug report.' );
+			Dispatch( { type: 'details-copied' } );
 		}
 		catch
 		{
 			details.select();
-			ShowStatus( 'Copying was blocked here. The text below is selected, so press Ctrl + C (Cmd + C on a Mac).' );
+			Dispatch( { type: 'details-copy-blocked' } );
 		}
 	} );
 
@@ -289,6 +318,6 @@
 	{
 		await KeyLog.clear();
 		details.hidden = true;
-		ShowStatus( 'Cleared the key presses' );
+		Dispatch( { type: 'details-cleared' } );
 	} );
 } )();

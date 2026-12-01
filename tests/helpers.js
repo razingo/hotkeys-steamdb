@@ -198,6 +198,8 @@ const OpenWithContentScript = async( page, { url, html, storage = {} } ) =>
  */
 const OpenOptionsPage = async( page, storage = {} ) =>
 {
+	// The same pretend clock as the content script pages, so tests can skip ahead past Reset's or a message's timeout
+	await page.clock.install();
 	await page.addInitScript( InstallFakeExtensionApi, storage );
 	await page.route( 'https://extension.test/**', ( route ) =>
 	{

@@ -145,13 +145,16 @@ var RecordKey = ( state, event, settings ) =>
  *   {type: 'sync-switch', on: boolean} | {type: 'sync-answer', keep: 'this'|'synced'} |
  *   {type: 'sync-done', on: boolean, keep?: string, result: string} | {type: 'sync-failed', on: boolean, message: string} |
  *   {type: 'reset-click'} | {type: 'reset-timeout'} | {type: 'reset-blur'} |
- *   {type: 'saved', written: boolean} | {type: 'save-failed', message: string}} SettingsPageEvent
+ *   {type: 'saved', written: boolean} | {type: 'save-failed', message: string} |
+ *   {type: 'details-copied'} | {type: 'details-copy-blocked'} | {type: 'details-cleared'}} SettingsPageEvent
  *   clear: the row's × button. stored: the settings store's watch reported in. sync-done and sync-failed:
- *   SettingsStore.setSync finished. saved and save-failed: SettingsStore.update finished.
+ *   SettingsStore.setSync finished. saved and save-failed: SettingsStore.update finished. details-*: the About
+ *   tab's bug report buttons (the clipboard itself is options.js's job).
  *
  * @typedef {{save: string, shortcut: Shortcut} | {turnOff: string} | {setSync: {on: boolean, keep?: string}} |
- *   {focus: string} | {status: string} | {armReset: number} | {reset: true} | {putBack: true}} SettingsPageEffect
- *   focus is an element id. status is also what screen readers hear: the status line is a polite live region.
+ *   {focus: string} | {status: string, error?: boolean} | {armReset: number} | {reset: true} | {putBack: true}} SettingsPageEffect
+ *   focus is an element id. status is also what screen readers hear: the status line is a polite live region, below
+ *   the tabs so it shows on every tab. A message fades after a few seconds; an error stays until the next click or key.
  *   armReset: call back with reset-timeout after that many ms. putBack: show the stored settings again,
  *   because the change on screen wasn't saved.
  */
@@ -205,9 +208,10 @@ var SettingsPage = ( state, event, settings = null ) =>
 
 	switch( event.type )
 	{
-		// The row's × button: turns the shortcut off and clears an old refusal on that row
+		// The row's × button: turns the shortcut off and clears an old refusal on that row. The × hides once the
+		// shortcut is off, so keyboard focus moves to the row's key instead of falling to the top of the page.
 		case 'clear':
-			return Result( { recorder: { ...state.recorder, refused: { ...state.recorder.refused, [ event.id ]: '' } } }, [ { turnOff: event.id } ] );
+			return Result( { recorder: { ...state.recorder, refused: { ...state.recorder.refused, [ event.id ]: '' } } }, [ { turnOff: event.id }, { focus: `key-${event.id}` } ] );
 
 		// While asking which settings to keep, the switch shows "on" before sync really is, so leave it be
 		case 'stored':
@@ -254,14 +258,14 @@ var SettingsPage = ( state, event, settings = null ) =>
 		}
 
 		case 'sync-failed':
-			return Result( { syncBusy: false, asking: false, switchOn: !event.on }, [ { status: `Could not change sync: ${event.message}` } ] );
+			return Result( { syncBusy: false, asking: false, switchOn: !event.on }, [ { status: `Could not change sync: ${event.message}`, error: true } ] );
 
 		// Reset asks for a second click, so one stray click can't wipe out your own shortcuts.
 		// Resetting also stops any recording and clears the rows' refusals.
 		case 'reset-click':
 			return state.resetArmed
 				? Result( { resetArmed: false, recorder: RECORDER_START }, [ { reset: true } ] )
-				: Result( { resetArmed: true }, [ { armReset: RESET_CONFIRM_MS } ] );
+				: Result( { resetArmed: true }, [ { armReset: RESET_CONFIRM_MS }, { status: `Click Reset again within ${RESET_CONFIRM_MS / 1000} seconds to reset everything` } ] );
 
 		case 'reset-timeout':
 		case 'reset-blur':
@@ -272,7 +276,17 @@ var SettingsPage = ( state, event, settings = null ) =>
 			return Result( { note: '' }, event.written ? [ { status: state.note ? `Saved. ${state.note}` : 'Saved' } ] : [] );
 
 		case 'save-failed':
-			return Result( { note: '' }, [ { putBack: true }, { status: `Could not save: ${event.message}` } ] );
+			return Result( { note: '' }, [ { putBack: true }, { status: `Could not save: ${event.message}`, error: true } ] );
+
+		case 'details-copied':
+			return Result( {}, [ { status: 'Copied. Paste it into your bug report.' } ] );
+
+		// The details are shown and selected below the buttons, so they can still be copied by hand
+		case 'details-copy-blocked':
+			return Result( {}, [ { status: 'Copying was blocked here. The details below are selected, so press Ctrl + C (Cmd + C on a Mac).', error: true } ] );
+
+		case 'details-cleared':
+			return Result( {}, [ { status: 'Cleared the key presses' } ] );
 
 		default:
 			return Result();

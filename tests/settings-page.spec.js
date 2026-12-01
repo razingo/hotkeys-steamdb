@@ -89,7 +89,7 @@ test.describe( 'the sync switch', () =>
 	{
 		const { state, effects } = await Feed( page, [ On, { type: 'sync-failed', on: true, message: 'Storage read failed' } ] );
 
-		expect( effects.at( -1 ) ).toEqual( { status: 'Could not change sync: Storage read failed' } );
+		expect( effects.at( -1 ) ).toEqual( { status: 'Could not change sync: Storage read failed', error: true } );
 		expect( state ).toMatchObject( { switchOn: false, syncBusy: false } );
 	} );
 } );
@@ -99,7 +99,8 @@ test.describe( 'Reset', () =>
 	test( 'the first click only asks, the second resets', async( { page } ) =>
 	{
 		const once = await Feed( page, [ { type: 'reset-click' } ] );
-		expect( once.effects ).toEqual( [ { armReset: 4000 } ] );
+		// The first click also says what it's waiting for, so a screen reader user knows
+		expect( once.effects ).toEqual( [ { armReset: 4000 }, { status: 'Click Reset again within 4 seconds to reset everything' } ] );
 		expect( once.state.resetArmed ).toBe( true );
 
 		const twice = await Feed( page, [ { type: 'reset-click' }, { type: 'reset-click' } ] );
@@ -131,7 +132,7 @@ test.describe( 'saving', () =>
 	{
 		expect( ( await Feed( page, [ { type: 'save-failed', message: 'Storage read failed' } ] ) ).effects ).toEqual( [
 			{ putBack: true },
-			{ status: 'Could not save: Storage read failed' },
+			{ status: 'Could not save: Storage read failed', error: true },
 		] );
 	} );
 } );
@@ -184,7 +185,8 @@ test.describe( 'with the key recorder', () =>
 			{ type: 'clear', id: 'wishlist' },
 		] );
 
-		expect( effects.at( -1 ) ).toEqual( { turnOff: 'wishlist' } );
+		// The × hides once the shortcut is off, so focus moves to the row's key
+		expect( effects.slice( -2 ) ).toEqual( [ { turnOff: 'wishlist' }, { focus: 'key-wishlist' } ] );
 		expect( state.recorder.refused.wishlist ).toBe( '' );
 	} );
 
@@ -261,4 +263,11 @@ test( 'the details say so when there are no key presses yet, and know Firefox on
 
 	expect( text ).toContain( 'Browser: Firefox 140 on Mac\nSync: off' );
 	expect( text ).toMatch( /Last key presses:\n {2}\(none yet\)$/ );
+} );
+
+test( 'the About tab\'s buttons say what happened, and a blocked copy is an error that stays', async( { page } ) =>
+{
+	expect( ( await Feed( page, [ { type: 'details-copied' } ] ) ).effects ).toEqual( [ { status: 'Copied. Paste it into your bug report.' } ] );
+	expect( ( await Feed( page, [ { type: 'details-copy-blocked' } ] ) ).effects[ 0 ] ).toMatchObject( { error: true } );
+	expect( ( await Feed( page, [ { type: 'details-cleared' } ] ) ).effects ).toEqual( [ { status: 'Cleared the key presses' } ] );
 } );

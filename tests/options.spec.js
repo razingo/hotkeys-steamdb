@@ -494,3 +494,42 @@ test( 'the About tab copies details for a bug report, and can clear the key pres
 	await expect( details ).toBeHidden();
 	await expect.poll( () => page.evaluate( () => window.__storage.local.recentKeys ) ).toBeUndefined();
 } );
+
+// The message line sits below the tabs, so it shows and is read out on the About tab too
+test( 'messages show on every tab, messages fade and errors stay until the next click', async( { page } ) =>
+{
+	await OpenOptionsPage( page );
+	const status = page.locator( '#status' );
+
+	await page.getByRole( 'tab', { name: 'About' } ).click();
+	await page.getByRole( 'button', { name: 'Clear the key presses' } ).click();
+
+	await expect( status ).toBeVisible();
+	await expect( status ).toHaveText( 'Cleared the key presses' );
+
+	// A message fades after 3 seconds
+	await page.clock.runFor( 3100 );
+	await expect( status ).toHaveText( '' );
+
+	// An error stays, however long it takes, until the next click
+	await page.getByRole( 'tab', { name: 'Shortcuts' } ).click();
+	await page.evaluate( () => window.__failReads = true );
+	await page.locator( '#steam-store-pages' ).click( { force: true } );
+	await expect( status ).toHaveText( /^Could not save/ );
+	await page.clock.runFor( 10000 );
+	await expect( status ).toHaveText( /^Could not save/ );
+
+	await page.locator( 'h2' ).first().click();
+	await expect( status ).toHaveText( '' );
+} );
+
+test( 'turning a shortcut off with the × keeps keyboard focus on that row', async( { page } ) =>
+{
+	await OpenOptionsPage( page );
+
+	await page.locator( '.row' ).filter( { has: page.locator( '.row-name', { hasText: /^Follow$/ } ) } ).locator( '.clear' ).focus();
+	await page.keyboard.press( 'Enter' );
+
+	await expect( KeyButton( page, 'Follow' ) ).toHaveText( 'Off' );
+	await expect( KeyButton( page, 'Follow' ) ).toBeFocused();
+} );
