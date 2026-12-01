@@ -75,6 +75,26 @@ var LOG_PREFIX = '[Popup Hotkeys for SteamDB]';
  *   result is one of KEY_RESULTS
  */
 /**
+ * Runs storage changes one after another: each read, change and write finishes before the next one reads, so two
+ * changes close together can't both start from the same old value and lose one. Each store keeps its own. A failed
+ * change rejects for its caller and doesn't stop the ones after it.
+ * Only within one page: the popup and a settings tab each have their own, but every change re-reads right before
+ * it writes, so they'd have to land within the same moment to overlap. Not worth asking background.js every time.
+ * @returns {<T>( task: () => Promise<T> ) => Promise<T>}
+ */
+var InTurn = () =>
+{
+	let queue = Promise.resolve();
+
+	return ( task ) =>
+	{
+		const run = queue.then( task );
+		queue = run.catch( () => {} );
+		return run;
+	};
+};
+
+/**
  * Every result a key record can have, and what it means in plain words, for the bug report details. Each comes from
  * one place: typing and composing from KeyGate, the ones decided before anything is done from key-press.js, the
  * answers from page-bridge.js, and opened-directly from content.js. tests/package.spec.js checks none is missing.
@@ -122,18 +142,21 @@ var KeyLog = ( () =>
 	};
 
 	/**
-	 * The list after settling one record with what finally happened. Gone already (pushed out): nothing changes.
+	 * The list after settling one record with what finally happened. Gone already (pushed out): the very same list,
+	 * so nothing is written.
 	 * @param {KeyRecord[]} recent @param {string} id @param {string} result @returns {KeyRecord[]}
 	 */
-	const SettleIn = ( recent, id, result ) => recent.map( ( record ) => record.id === id ? { ...record, result } : record );
+	const SettleIn = ( recent, id, result ) => recent.some( ( record ) => record.id === id )
+		? recent.map( ( record ) => record.id === id ? { ...record, result } : record )
+		: recent;
 
 	// One change at a time, so a press and its late failure can't overwrite each other
-	let queue = Promise.resolve();
+	const inTurn = InTurn();
 
 	/**
-	 * The list as this page last read or wrote it, kept current through storage.onChanged when another tab or the
-	 * settings page changes it. null until the first change. Lets add skip the storage round trip, and waking every
-	 * other tab, for a record that only continues a run: each shortcut letter typed into a search box, say.
+	 * The list as this page last wrote it, so a record that only continues a run (each shortcut letter typed into a
+	 * search box, say) is skipped without a storage round trip, and without waking every other tab. Any other change
+	 * to it, from another tab or the settings page, makes it unknown again (null), and the next change reads first.
 	 * @type {KeyRecord[]|null}
 	 */
 	let known = null;
@@ -146,38 +169,43 @@ var KeyLog = ( () =>
 			watching = true;
 			ExtApi.storage.onChanged.addListener( ( changes, area ) =>
 			{
-				if( area === 'local' && KEY in changes )
+				// Our own write coming back is the same list. Anything else, or an older write arriving late, isn't.
+				if( area === 'local' && KEY in changes && JSON.stringify( changes[ KEY ].newValue ?? [] ) !== JSON.stringify( known ) )
 				{
-					known = changes[ KEY ].newValue ?? [];
+					known = null;
 				}
 			} );
 		}
 	};
 
+	/** Applies one change in turn, after the ones before it have landed, and writes only if the list changed */
 	const Change = ( change ) =>
 	{
 		Watch();
 
-		queue = queue.then( async() =>
+		return inTurn( async() =>
 		{
+			if( known && change( known ) === known )
+			{
+				return;
+			}
+
 			const { [ KEY ]: recent = [] } = await ExtApi.storage.local.get( KEY );
 			const changed = change( recent );
-			known = changed;
 
 			if( changed !== recent )
 			{
+				known = changed;
 				await ExtApi.storage.local.set( { [ KEY ]: changed } );
 			}
 		} ).catch( () =>
 		{
 			// In a tab left open while the extension updated, storage can't be reached. Not worth more than this.
 		} );
-
-		return queue;
 	};
 
 	/** @param {KeyRecord} record */
-	const add = ( record ) => known && AddTo( known, record ) === known ? queue : Change( ( recent ) => AddTo( recent, record ) );
+	const add = ( record ) => Change( ( recent ) => AddTo( recent, record ) );
 
 	/** @param {string} id @param {string} result */
 	const settle = ( id, result ) => Change( ( recent ) => SettleIn( recent, id, result ) );
@@ -185,7 +213,11 @@ var KeyLog = ( () =>
 	/** @returns {Promise<KeyRecord[]>} oldest first */
 	const read = async() => ( await ExtApi.storage.local.get( KEY ) )[ KEY ] ?? [];
 
-	const clear = () => ExtApi.storage.local.remove( KEY );
+	const clear = () => inTurn( async() =>
+	{
+		known = null;
+		await ExtApi.storage.local.remove( KEY );
+	} );
 
 	return { add, settle, read, clear, AddTo, SettleIn };
 } )();
@@ -307,6 +339,9 @@ var SameSettings = ( a, b ) =>
  */
 var SettingsStore = ( () =>
 {
+	// Every read-change-write here goes in turn, so two quick changes (two options ticked one after the other)
+	// can't both start from the same settings and undo one another
+	const inTurn = InTurn();
 
 	// Whether settings sync between browsers. This choice itself is stored locally, so each browser decides for itself.
 	const IsSyncOn = async() => ( await ExtApi.storage.local.get( 'syncSettings' ) ).syncSettings !== false;
@@ -342,7 +377,7 @@ var SettingsStore = ( () =>
 	 * @param {( settings: Settings ) => Settings|void} change
 	 * @returns {Promise<boolean>} whether anything was written
 	 */
-	const update = async( change ) =>
+	const update = ( change ) => inTurn( async() =>
 	{
 		const { settings, syncOn } = await Read();
 		const before = JSON.stringify( settings );
@@ -355,7 +390,7 @@ var SettingsStore = ( () =>
 
 		await ExtApi.storage[ syncOn ? 'sync' : 'local' ].set( { settings: after } );
 		return true;
-	};
+	} );
 
 	/**
 	 * Two changes close together (turning sync on writes to both storage areas) start two reads, which can finish
@@ -419,7 +454,7 @@ var SettingsStore = ( () =>
 	 * @param {boolean} enabled @param {'this'|'synced'} [keep]
 	 * @returns {Promise<'kept'|'uploaded'|'same'|'adopted'|'conflict'>}
 	 */
-	const setSync = async( enabled, keep ) =>
+	const setSync = ( enabled, keep ) => inTurn( async() =>
 	{
 		const { settings } = await Read();
 
@@ -455,7 +490,7 @@ var SettingsStore = ( () =>
 		}
 
 		return same ? 'same' : 'adopted';
-	};
+	} );
 
 	return { load, read: Read, update, watch, setSync };
 } )();

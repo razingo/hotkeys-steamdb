@@ -394,5 +394,12 @@ test.describe( 'KeyLog records', () =>
 
 		expect( settled.map( ( r ) => `${r.action} ${r.result}` ) ).toEqual( [ 'store done', 'wishlist page-unavailable' ] );
 		expect( missing.map( ( r ) => r.result ) ).toEqual( [ 'done', 'done' ] );
+
+		// The very same list, so KeyLog writes nothing
+		expect( await page.evaluate( () =>
+		{
+			const records = [ { id: 'a', result: 'done' } ];
+			return KeyLog.SettleIn( records, 'z', 'no-answer' ) === records;
+		} ) ).toBe( true );
 	} );
 } );
