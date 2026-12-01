@@ -403,3 +403,15 @@ test.describe( 'KeyLog records', () =>
 		} ) ).toBe( true );
 	} );
 } );
+
+// W, T and R on a game page are three different questions; Q five times is one
+test( 'a run of not-here presses is one record per key', async( { page } ) =>
+{
+	const Rec = ( id, action ) => ( { id, time: '2026-12-01T10:00:00.000Z', site: 'steam', action, result: 'not-here' } );
+	const recent = await page.evaluate( ( records ) => records.reduce( KeyLog.AddTo, [] ), [
+		...[ 1, 2, 3, 4, 5 ].map( ( i ) => Rec( `q${i}`, 'store' ) ),
+		Rec( 'w', 'wishlist' ), Rec( 't', 'ignoreElsewhere' ), Rec( 'r', 'ignore' ),
+	] );
+
+	expect( recent.map( ( r ) => r.id ) ).toEqual( [ 'q1', 'w', 't', 'r' ] );
+} );
