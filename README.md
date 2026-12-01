@@ -58,24 +58,28 @@ It also works on the Steam store: on game pages, <kbd>W</kbd>, <kbd>E</kbd>, <kb
 
 ## Install
 
-The extension isn't in the browser stores yet, so it's loaded from source.
+The extension isn't in the browser stores yet. Until it is, download it from GitHub's [Releases](https://github.com/razingo/hotkeys-steamdb/releases/latest): under **Assets**, take `popup-hotkeys-for-steamdb-<version>.zip`. It's the same ZIP that goes to the stores.
 
 ### Chrome, Edge, Brave, Opera
 
-1. Download this repository (**Code → Download ZIP**) and unzip it, or clone it. If you cloned it and ran `npm install` for the tests, Chrome won't load that folder because of `node_modules`. Build it with `build.ps1` and load the `dist/extension` folder it creates instead.
+1. Unzip the ZIP into a new, empty folder.
 2. Open `chrome://extensions` (or `edge://extensions`).
 3. Turn on **Developer mode**.
-4. Click **Load unpacked** and choose the folder that contains `manifest.json`.
+4. Click **Load unpacked** and choose that folder (the one that contains `manifest.json`).
 5. Reload any open steamdb.info and Steam store tabs.
 
-Keep the folder where it is: the browser loads the extension from it. To update, replace the files, click the reload icon on the extension's card, then refresh open steamdb.info and Steam store tabs. Steam tabs keep running the previous version of `steam-page-click.js` until they're refreshed.
+Keep the folder where it is: the browser loads the extension from it. To update, download the new ZIP from Releases, replace the folder's files with it, click the reload icon on the extension's card, then refresh open steamdb.info and Steam store tabs. Steam tabs keep running the previous version of `steam-page-click.js` until they're refreshed.
 
 ### Firefox
 
 1. Open `about:debugging#/runtime/this-firefox`.
-2. Click **Load Temporary Add-on…** and choose `manifest.json`.
+2. Click **Load Temporary Add-on…** and choose the ZIP.
 
 Firefox removes temporary add-ons when it restarts.
+
+### From the source code
+
+To run your own changes, build the extension with `build.ps1` (see [Development](#development)) and load the `dist/extension` folder it creates, the same way as above. The repository folder itself won't load in Chrome once you've run `npm install`, because of `node_modules`.
 
 ## What's new
 
