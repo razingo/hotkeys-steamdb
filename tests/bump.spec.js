@@ -14,8 +14,8 @@ test.skip( ( { browserName } ) => browserName !== 'chromium', 'No browser needed
 
 const FORM = '.github/ISSUE_TEMPLATE/bug_report.yml';
 
-/** A temporary folder with bump.ps1 and the files it changes, at version 1.7.5, optionally with a publishing guide */
-const Copy = ( { guide = false } = {} ) =>
+/** A temporary folder with bump.ps1 and the files it changes, at version 1.7.5, optionally with a local hook */
+const Copy = ( { hook = false } = {} ) =>
 {
 	const dir = fs.mkdtempSync( path.join( os.tmpdir(), 'hotkeys-bump-' ) );
 	const Write = ( file, text ) =>
@@ -29,25 +29,12 @@ const Copy = ( { guide = false } = {} ) =>
 	Write( FORM, 'body:\n  - type: input\n    attributes:\n      label: Extension version\n      placeholder: 1.7.5\n' );
 	Write( 'CHANGELOG.md', '# Changelog\n\nWhat changed in each version.\n\n## 1.7.5\n\n### Fixed\n\n- Something.\n' );
 
-	if( guide )
+	// A stand-in for a local hook: notes what it was given, using a helper from bump.ps1
+	if( hook )
 	{
-		Write( 'store/PUBLISHING.md', [
-			'   - Bug fix: `1.7.5` → `1.7.6`',
-			'   - New feature: `1.7.6` → `1.8.0`',
-			'',
-			'For 1.7.5, which also covers 1.7.0 to 1.7.4:',
-			'',
-			'```text',
-			'1.7.5',
-			'• Fixed: things.',
-			'```',
-			'',
-			'For later versions, the same layout:',
-			'',
-			'```text',
-			'1.7.6',
-			'• New: ...',
-			'```',
+		Write( 'bump.local.ps1', [
+			'param( [string] $Current, [string] $New )',
+			'Write-Text \'hook.txt\' "$Current -> $New, next $( Get-Next $New \'patch\' )"',
 			'',
 		].join( '\n' ) );
 	}
@@ -100,28 +87,15 @@ test( 'a changelog section that\'s already there is left alone', async() =>
 	expect( copy.Read( 'CHANGELOG.md' ) ).toBe( '# Changelog\n\n## 1.7.6\n\n- Already written.\n\n## 1.7.5\n\n- Something.\n' );
 } );
 
-test( 'the local publishing guide\'s version examples move along, when it\'s there', async() =>
+test( 'a local hook runs last with the old and new version, when there is one', async() =>
 {
-	const copy = Copy( { guide: true } );
+	const copy = Copy( { hook: true } );
 	copy.Bump( 'patch' );
 
-	expect( copy.Read( 'store/PUBLISHING.md' ) ).toBe( [
-		'   - Bug fix: `1.7.6` → `1.7.7`',
-		'   - New feature: `1.7.6` → `1.8.0`',
-		'',
-		'For 1.7.6, which also covers 1.7.0 to 1.7.5:',
-		'',
-		'```text',
-		'1.7.6',
-		'• Fixed: things.',
-		'```',
-		'',
-		'For later versions, the same layout:',
-		'',
-		'```text',
-		'1.7.7',
-		'• New: ...',
-		'```',
-		'',
-	].join( '\n' ) );
+	expect( copy.Read( 'hook.txt' ) ).toBe( '1.7.5 -> 1.7.6, next 1.7.7' );
+
+	// Without one, nothing else happens
+	const plain = Copy();
+	plain.Bump( 'patch' );
+	expect( fs.existsSync( path.join( plain.dir, 'hook.txt' ) ) ).toBe( false );
 } );

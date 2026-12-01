@@ -7,7 +7,7 @@
 # Writes the version to manifest.json and the bug report form, and adds a section for it at the top of
 # CHANGELOG.md with empty "Fixed" and "For developers" parts. Fill those in, and remove a part you don't need:
 # tests/package.spec.js fails while the newest section still has an empty line in it.
-# If store/PUBLISHING.md is there (it's kept locally, not in git), its version examples move along too.
+# If there's a bump.local.ps1 next to this script (for files kept outside git), it runs last. See the end.
 # The stores refuse a version that isn't higher than the published one, so this refuses those as well.
 
 param(
@@ -92,27 +92,11 @@ else
 	Write-Host "CHANGELOG.md: added a section for $new. Fill it in before releasing."
 }
 
-# The local publishing guide: the version examples and the release notes heading
-$guideFile = 'store/PUBLISHING.md'
+# Anything else that keeps a version locally, outside git, can be updated by an optional hook next to this
+# script. It gets the old and the new version, and can use Get-Next, Read-Text and Write-Text from here.
+$hook = Join-Path $root 'bump.local.ps1'
 
-if( Test-Path ( Join-Path $root $guideFile ) )
+if( Test-Path $hook )
 {
-	$guide = Read-Text $guideFile
-	$nextPatch = Get-Next $new 'patch'
-	$nextMinor = Get-Next $new 'minor'
-
-	# The arrow is written as its character code: Windows PowerShell 5.1 misreads non-ASCII in a script saved without a BOM
-	$arrow = [char] 0x2192
-	$guide = $guide -replace "Bug fix: ``[\d.]+`` $arrow ``[\d.]+``", "Bug fix: ``$new`` $arrow ``$nextPatch``"
-	$guide = $guide -replace "New feature: ``[\d.]+`` $arrow ``[\d.]+``", "New feature: ``$new`` $arrow ``$nextMinor``"
-
-	# "For 1.7.5, which also covers 1.7.0 to 1.7.4", and the version on the first line of those notes
-	$guide = $guide -replace "For $( [regex]::Escape( $current ) ), which also covers ([\d.]+) to [\d.]+", "For $new, which also covers `$1 to $current"
-	$guide = $guide -replace "(?m)(``````text\n)$( [regex]::Escape( $current ) )\n", "`${1}$new`n"
-
-	# The "later versions" example names the version after this one
-	$guide = $guide -replace "(?m)(For later versions, the same layout:\n\n``````text\n)[\d.]+\n", "`${1}$nextPatch`n"
-
-	Write-Text $guideFile $guide
-	Write-Host "${guideFile}: version examples moved to $new. Add its release notes there by hand."
+	. $hook -Current $current -New $new
 }
