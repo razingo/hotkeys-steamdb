@@ -235,6 +235,35 @@ test( 'when a change can\'t be saved, the page shows what\'s really stored again
 	await expect( KeyButton( page, 'Wishlist' ) ).toHaveText( 'Z' );
 } );
 
+test( 'when the settings can\'t be read, the page says so on every tab and nothing can be changed until they can', async( { page } ) =>
+{
+	await page.addInitScript( () => window.__failReads = true );
+	await OpenOptionsPage( page, { sync: { settings: SettingsWith( { shortcuts: { wishlist: Key( 'Z' ) } } ) } } );
+
+	const message = page.locator( '#unreadable' );
+	await expect( message ).toHaveText( /^Couldn't read your settings/ );
+	await expect( message ).toHaveAttribute( 'role', 'alert' );
+	await expect( KeyButton( page, 'Wishlist' ) ).toBeDisabled();
+	await expect( page.locator( '#reset' ) ).toBeDisabled();
+	await expect( page.locator( '#sync-settings' ) ).toBeDisabled();
+	await expect( page.locator( '#steam-store-pages' ) ).toBeDisabled();
+
+	await page.getByRole( 'tab', { name: 'About' } ).click();
+	await expect( message ).toBeVisible();
+
+	// A later read that works, after any change in storage, shows your settings and unlocks the page
+	await page.evaluate( ( mine ) =>
+	{
+		window.__failReads = false;
+		browser.storage.sync.set( { settings: mine } );
+	}, SettingsWith( { shortcuts: { wishlist: Key( 'Z' ) } } ) );
+
+	await expect( message ).toBeHidden();
+	await page.getByRole( 'tab', { name: 'Shortcuts' } ).click();
+	await expect( KeyButton( page, 'Wishlist' ) ).toHaveText( 'Z' );
+	await expect( KeyButton( page, 'Wishlist' ) ).toBeEnabled();
+} );
+
 test( '"Saved" isn\'t shown when nothing changed', async( { page } ) =>
 {
 	await OpenOptionsPage( page, { sync: { settings: SettingsWith( { shortcuts: { ignore: null } } ) } } );

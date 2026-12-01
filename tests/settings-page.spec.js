@@ -36,6 +36,37 @@ const On = { type: 'sync-switch', on: true };
 const Off = { type: 'sync-switch', on: false };
 const Done = ( result, extra = {} ) => ( { type: 'sync-done', on: true, result, ...extra } );
 
+test.describe( 'settings that couldn\'t be read', () =>
+{
+	const Unreadable = { type: 'stored', syncOn: true, readError: 'Storage read failed' };
+	const Key = ( code ) => ( { type: 'keydown', code, key: code.slice( -1 ).toLowerCase(), repeat: false, ctrlKey: false, altKey: false, shiftKey: false, metaKey: false } );
+
+	test( 'nothing can be changed: no recording, no turning off, no sync, no Reset', async( { page } ) =>
+	{
+		const { state, effects } = await Feed( page, [ Unreadable, { type: 'click', id: 'wishlist' }, { type: 'clear', id: 'wishlist' }, On, { type: 'reset-click' } ] );
+
+		expect( state.unreadable ).toBe( 'Storage read failed' );
+		expect( state.recorder.waiting ).toBeFalsy();
+		expect( state.resetArmed ).toBe( false );
+		expect( effects ).toEqual( [] );
+	} );
+
+	test( 'a failed read also stops a recording that was going on', async( { page } ) =>
+	{
+		const { state } = await Feed( page, [ { type: 'click', id: 'wishlist' }, Unreadable, Key( 'KeyG' ) ] );
+
+		expect( state.recorder.waiting ).toBeFalsy();
+	} );
+
+	test( 'the next read that works lets everything go again', async( { page } ) =>
+	{
+		const { state, effects } = await Feed( page, [ Unreadable, { type: 'stored', syncOn: false, readError: '' }, { type: 'clear', id: 'wishlist' } ] );
+
+		expect( state.unreadable ).toBe( '' );
+		expect( effects ).toContainEqual( { turnOff: 'wishlist' } );
+	} );
+} );
+
 test.describe( 'the sync switch', () =>
 {
 	test( 'turning it on asks the store, and says so when it worked', async( { page } ) =>

@@ -13,6 +13,7 @@
 	const syncChoice = document.getElementById( 'sync-choice' );
 	const resetButton = document.getElementById( 'reset' );
 	const status = document.getElementById( 'status' );
+	const unreadable = document.getElementById( 'unreadable' );
 	const RESET_LABEL = resetButton.textContent;
 
 	// One checkbox per on/off option, marked with data-option="<its id in OPTIONS>" in options.html
@@ -70,6 +71,13 @@
 
 	const Render = () =>
 	{
+		// When the settings couldn't be read, the rows show the defaults, which aren't yours: say so, and lock it all
+		const locked = !!page.unreadable;
+		unreadable.hidden = !locked;
+		unreadable.textContent = locked ? UNREADABLE_MESSAGE : '';
+		syncSettings.disabled = locked;
+		resetButton.disabled = locked;
+
 		syncSettings.checked = page.switchOn;
 		syncChoice.hidden = !page.asking;
 		resetButton.textContent = page.resetArmed ? 'Click again to reset' : RESET_LABEL;
@@ -91,7 +99,8 @@
 			key.setAttribute( 'aria-label', row.label );
 			key.classList.toggle( 'recording', row.recording );
 			key.classList.toggle( 'off', row.off );
-			clear.disabled = !row.canClear;
+			key.disabled = locked;
+			clear.disabled = locked || !row.canClear;
 			error.textContent = row.error;
 			error.hidden = !row.error;
 			warning.textContent = row.warning;
@@ -101,6 +110,7 @@
 		for( const box of optionBoxes )
 		{
 			box.checked = settings[ box.dataset.option ];
+			box.disabled = locked;
 		}
 	};
 
@@ -275,11 +285,11 @@
 	// Shows the stored settings, and keeps them current when they change in another window (the popup and the
 	// settings tab both open) or on another computer through sync. That includes while a key is being recorded:
 	// the other rows update, and the row being recorded keeps waiting for its key.
-	SettingsStore.watch( ( latest, on ) =>
+	SettingsStore.watch( ( latest, on, readError ) =>
 	{
 		settings = latest;
 		stored = latest;
-		Dispatch( { type: 'stored', syncOn: on } );
+		Dispatch( { type: 'stored', syncOn: on, readError } );
 	} );
 
 	// The About tab's bug report details. Shown in the box too, so they can be copied by hand if the clipboard says no.

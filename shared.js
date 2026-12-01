@@ -238,7 +238,8 @@ var SameSettings = ( a, b ) =>
  * - read(): the settings and whether sync is on, straight from storage; throws if they can't be read (for diagnostics)
  * - update( change ): reads what's stored now, lets change edit it, and writes it back only if something changed.
  *   Never writes after a failed read, so a read error can't replace your settings with the defaults.
- * - watch( callback ): calls back now and after every change with the newest settings and whether sync is on
+ * - watch( callback ): calls back now and after every change with the newest settings and whether sync is on.
+ *   When reading fails, it hands over the defaults, so keys still work, plus why the read failed.
  * - setSync( on, keep ): turns sync on or off, see below
  */
 var SettingsStore = ( () =>
@@ -296,7 +297,9 @@ var SettingsStore = ( () =>
 	/**
 	 * Two changes close together (turning sync on writes to both storage areas) start two reads, which can finish
 	 * in either order. Each read is numbered, and an answer older than one already passed on is dropped.
-	 * @param {( settings: Settings, syncOn: boolean ) => void} callback
+	 * readError is '' when the read worked. Otherwise settings are the defaults and aren't yours, which the settings
+	 * page has to say instead of showing them.
+	 * @param {( settings: Settings, syncOn: boolean, readError: string ) => void} callback
 	 */
 	const watch = ( callback ) =>
 	{
@@ -315,7 +318,7 @@ var SettingsStore = ( () =>
 			catch( error )
 			{
 				console.error( LOG_PREFIX, 'Failed to load settings', error );
-				result = { settings: CloneDefaults(), syncOn: true };
+				result = { settings: CloneDefaults(), syncOn: true, readError: error instanceof Error ? error.message : String( error ) };
 			}
 
 			if( mine < delivered )
@@ -324,7 +327,7 @@ var SettingsStore = ( () =>
 			}
 
 			delivered = mine;
-			callback( result.settings, result.syncOn );
+			callback( result.settings, result.syncOn, result.readError ?? '' );
 		};
 
 		// Settings live in sync or local storage depending on the sync switch, so react to both
