@@ -35,36 +35,16 @@
 	 */
 	const Record = ( { id, action, site, result } ) =>
 	{
-		// Steam's page can answer "unavailable" while the event is still being sent, before the press is recorded
-		const final = early.get( id ) ?? result;
-		early.delete( id );
-		recorded.add( id );
-
-		// Only recent presses can still fail later, so the oldest ids can go
-		if( recorded.size > 50 )
-		{
-			recorded.delete( recorded.values().next().value );
-		}
-
-		console.debug( `${LOG_PREFIX} ${action} on ${site}: ${final}` );
-		KeyLog.add( { id, time: new Date().toISOString(), site, action, result: final } );
+		console.debug( `${LOG_PREFIX} ${action} on ${site}: ${result}` );
+		KeyLog.add( { id, time: new Date().toISOString(), site, action, result } );
 	};
 
-	/** @type {Set<string>} presses already recorded */
-	const recorded = new Set();
-
-	/** @type {Map<string, string>} failures that came back before their press was recorded */
-	const early = new Map();
-
-	/** Something sent on its way failed after all: the same record gets the reason */
+	/**
+	 * The answer for a press that was waiting came in: the same record gets it. Answers always come after the press
+	 * was recorded: the ones that come back straight away are handled before it's recorded (see SendToPage).
+	 */
 	const Settle = ( id, action, result ) =>
 	{
-		if( !recorded.has( id ) )
-		{
-			early.set( id, result );
-			return;
-		}
-
 		console.debug( `${LOG_PREFIX} ${action}: ${result} after all` );
 		KeyLog.settle( id, result );
 	};
@@ -123,10 +103,14 @@
 		return true;
 	};
 
-	// What was sent to steam-page-click.js, by the element it went to. When it answers "unavailable", the amber flash
-	// goes where the green one was (for a capsule that's the game, not its "..." button), and that press is settled.
-	/** @type {WeakMap<HTMLElement, {flash: HTMLElement, id: string, action: string}>} */
+	// What was sent to steam-page-click.js, by the element it went to, until it answers. The flash goes on the game
+	// (for a capsule that's the game, not its "..." button): green for done, amber for anything else.
+	/** @type {WeakMap<HTMLElement, {flash: HTMLElement, id: string, action: string, answer: string|null, timer: number}>} */
 	const sentTo = new WeakMap();
+
+	// steam-page-click.js answers every event. A capsule's menu can take half a second to show its option, so after
+	// a second without an answer nobody's listening (an old tab after an update, say) and nothing happened.
+	const PAGE_ANSWER_MS = 1000;
 
 	// Every event steam-page-click.js listens for, by how an action is done (and which action, where it matters).
 	// The action is in the name because extra event data from the extension needs special handling in Firefox.
@@ -138,9 +122,13 @@
 		'capsule ignore': 'hotkeys-steamdb:capsule-ignore',
 	};
 
+	const FlashFor = ( result ) => result === 'done' ? FLASH_OK : FLASH_NOTHING_DONE;
+
 	/**
-	 * Sends an action to steam-page-click.js, which does it from the page's own context
-	 * @returns {string} the result for the record: done, or no-listener
+	 * Sends an action to steam-page-click.js, which does it from the page's own context and answers. Buttons and list
+	 * rows answer before the event has even finished sending. A capsule's menu answers later, so its press is recorded
+	 * as "waiting" and settled when the answer comes, or as "no-answer" after a second.
+	 * @returns {string} the result for the record: done, page-unavailable, no-listener or waiting
 	 */
 	const SendToPage = ( how, press, element, flash ) =>
 	{
@@ -154,23 +142,63 @@
 			return 'no-listener';
 		}
 
-		sentTo.set( element, { flash, id: press.id, action: press.action } );
+		// An earlier press on the same element still waiting has had its second
+		const earlier = sentTo.get( element );
+
+		if( earlier?.timer )
+		{
+			clearTimeout( earlier.timer );
+			Settle( earlier.id, earlier.action, 'no-answer' );
+		}
+
+		const sent = { flash, id: press.id, action: press.action, answer: null, timer: 0 };
+		sentTo.set( element, sent );
 		element.dispatchEvent( new CustomEvent( name, { bubbles: true } ) );
-		return 'done';
+
+		if( sent.answer )
+		{
+			sentTo.delete( element );
+			Flash( flash, FlashFor( sent.answer ) );
+			return sent.answer;
+		}
+
+		sent.timer = setTimeout( () =>
+		{
+			sentTo.delete( element );
+			Flash( flash, FLASH_NOTHING_DONE );
+			Settle( sent.id, sent.action, 'no-answer' );
+		}, PAGE_ANSWER_MS );
+
+		return 'waiting';
 	};
 
-	// Only ever answers something this script sent, so on SteamDB, where nothing is sent, it never fires
-	document.addEventListener( 'hotkeys-steamdb:unavailable', ( e ) =>
+	/** steam-page-click.js answering an event this script sent. Anything else is ignored, so the page can't make things flash. */
+	const OnPageAnswer = ( answer ) => ( e ) =>
 	{
 		const sent = e.target instanceof HTMLElement && sentTo.get( e.target );
 
-		// Only for something this script sent, so the page can't make anything else flash
-		if( sent )
+		if( !sent || sent.answer )
 		{
-			Flash( sent.flash, FLASH_NOTHING_DONE );
-			Settle( sent.id, sent.action, 'page-unavailable' );
+			return;
 		}
-	} );
+
+		sent.answer = answer;
+
+		// Still sending: SendToPage takes it from here
+		if( !sent.timer )
+		{
+			return;
+		}
+
+		clearTimeout( sent.timer );
+		sentTo.delete( e.target );
+		Flash( sent.flash, FlashFor( answer ) );
+		Settle( sent.id, sent.action, answer );
+	};
+
+	// Only ever answers something this script sent, so on SteamDB, where nothing is sent, they never fire
+	document.addEventListener( 'hotkeys-steamdb:done', OnPageAnswer( 'done' ) );
+	document.addEventListener( 'hotkeys-steamdb:unavailable', OnPageAnswer( 'page-unavailable' ) );
 
 	/**
 	 * Opens a Steam store page in a new tab, through background.js, which can put it next to this tab and in the
@@ -266,20 +294,21 @@
 			return { ...press, result: 'cooldown' };
 		}
 
-		Flash( todo.flash );
-
 		switch( todo.how )
 		{
 			case 'open':
+				Flash( todo.flash );
 				return { ...press, result: OpenStore( todo.href, todo.flash, press ) };
 
 			// On SteamDB
 			case 'click':
+				Flash( todo.flash );
 				todo.element.click();
 				return { ...press, result: 'done' };
 
 			// On Steam: a button, a game in Steam's older store sections (Steam's own functions), or one of
-			// Steam's newer capsules (sent to its "..." button, steam-page-click.js picks from its menu)
+			// Steam's newer capsules (sent to its "..." button, steam-page-click.js picks from its menu).
+			// It flashes once the page answers.
 			default:
 				return { ...press, result: SendToPage( todo.how, press, todo.element, todo.flash ) };
 		}

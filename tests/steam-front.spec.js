@@ -141,6 +141,18 @@ test.describe( 'capsules', () =>
 		expect( await SentMessages( page ) ).toEqual( [ OpenStoreMessage( 'https://store.steampowered.com/app/555/Cat_Cafe/' ) ] );
 	} );
 
+	test( 'a capsule\'s press waits for its menu, then flashes the game green and says done', async( { page } ) =>
+	{
+		const link = page.locator( 'a[href*="/app/444/"]' );
+
+		await link.hover();
+		await page.keyboard.press( 'KeyR' );
+
+		expect( await KeyResults( page ) ).toEqual( [ 'ignore waiting' ] );
+		await expect( link ).toHaveCSS( 'outline-color', 'rgb(102, 192, 244)', { timeout: 2000 } );
+		await expect.poll( () => KeyResults( page ) ).toEqual( [ 'ignore done' ] );
+	} );
+
 	test( 'when the menu never shows the choice, the game flashes amber, not its "..." button', async( { page } ) =>
 	{
 		// The menu opens, but its options never become visible

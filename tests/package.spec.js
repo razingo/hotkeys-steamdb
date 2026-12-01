@@ -120,6 +120,25 @@ test( 'every script and stylesheet options.html loads is packaged, with shared.j
 	expect( scripts.indexOf( 'diagnostics.js' ) ).toBeLessThan( scripts.indexOf( 'options.js' ) );
 } );
 
+// content.js and steam-page-click.js can't share a file (one runs in the page's own context), so each spells out
+// the event names. A name on one side only would mean a key that quietly does nothing.
+test( 'every event content.js sends to the page has a listener there, and every answer the page sends is listened for', () =>
+{
+	const Names = ( source, pattern ) => new Set( [ ...source.matchAll( pattern ) ].map( ( match ) => match[ 1 ] ) );
+	const content = Read( 'content.js' );
+	const page = Read( 'steam-page-click.js' );
+
+	const sent = Names( content.match( /const PAGE_EVENTS = \{([\s\S]*?)\};/ )[ 1 ], /'(hotkeys-steamdb:[\w-]+)'/g );
+	const heard = Names( page, /addEventListener\( '(hotkeys-steamdb:[\w-]+)'/g );
+	expect( sent.size ).toBeGreaterThan( 0 );
+	expect( [ ...heard ].sort() ).toEqual( [ ...sent ].sort() );
+
+	const answers = Names( page, /new CustomEvent\( '(hotkeys-steamdb:[\w-]+)'/g );
+	const listened = Names( content, /addEventListener\( '(hotkeys-steamdb:[\w-]+)'/g );
+	expect( [ ...answers ].sort() ).toEqual( [ 'hotkeys-steamdb:done', 'hotkeys-steamdb:unavailable' ] );
+	expect( [ ...listened ].sort() ).toEqual( [ ...answers ].sort() );
+} );
+
 // A new option is one line in OPTIONS plus one checkbox marked with its id, which options.js wires up by itself
 test( 'every option in OPTIONS has exactly one checkbox on the settings page, and every checkbox has an option', () =>
 {

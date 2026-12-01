@@ -7,8 +7,9 @@
 //
 // Events from content.js: hotkeys-steamdb:click, :toggle-wishlist, :toggle-ignore, :capsule-wishlist and :capsule-ignore.
 // The action is part of the name because extra event data from the extension needs special handling in Firefox.
-// When something can't be done, this sends hotkeys-steamdb:unavailable back on the same element, and content.js
-// shows its amber flash. This script never flashes anything itself.
+// Every event gets an answer on the same element: hotkeys-steamdb:done once it's done, or hotkeys-steamdb:unavailable
+// when it can't be done. content.js flashes green or amber from that, and no answer at all means nobody's listening.
+// This script never flashes anything itself.
 //
 // Pages could send these events themselves, but they can already do all of this on their own, so it gives them nothing new.
 
@@ -21,7 +22,8 @@ const Wait = ( ms ) => new Promise( ( resolve ) => setTimeout( resolve, ms ) );
 // A fully transparent menu option doesn't count as shown. Every browser the manifest allows has checkVisibility.
 const IsVisible = ( el ) => el.checkVisibility?.( { checkOpacity: true, checkVisibilityCSS: true } ) ?? true;
 
-// Tells content.js this couldn't be done, so the key press isn't silently lost
+// Tells content.js what became of the event, so its flash and the bug report details say what really happened
+const ReportDone = ( el ) => el.dispatchEvent( new CustomEvent( 'hotkeys-steamdb:done', { bubbles: true } ) );
 const ReportUnavailable = ( el ) => el.dispatchEvent( new CustomEvent( 'hotkeys-steamdb:unavailable', { bubbles: true } ) );
 
 const VisibleOptions = ( selector ) => [ ...document.querySelectorAll( selector ) ].filter( IsVisible );
@@ -43,6 +45,7 @@ const PickMenuOption = async( open, selector, label, reportOn ) =>
 		if( option )
 		{
 			option.click();
+			ReportDone( reportOn );
 			return;
 		}
 
@@ -60,6 +63,7 @@ document.addEventListener( 'hotkeys-steamdb:click', ( e ) =>
 	if( e.target instanceof HTMLElement )
 	{
 		e.target.click();
+		ReportDone( e.target );
 	}
 } );
 
@@ -116,6 +120,7 @@ const ToggleDynamicItem = ( item, kind ) =>
 	}
 
 	Redecorate();
+	ReportDone( item );
 };
 
 document.addEventListener( 'hotkeys-steamdb:toggle-wishlist', ( e ) => ToggleDynamicItem( e.target, 'wishlist' ) );
