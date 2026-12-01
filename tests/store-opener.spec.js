@@ -116,3 +116,53 @@ test( 'installing opens the settings page with a welcome, and an update opens no
 	await page.evaluate( () => window.__installedListeners.forEach( ( listener ) => listener( { reason: 'install' } ) ) );
 	expect( await CreatedTabs( page ) ).toEqual( [ { url: 'https://extension.test/options.html?welcome' } ] );
 } );
+
+// Chrome only adds content scripts to pages loaded after installing, so the first Q in the tab you came from did nothing
+test( 'installing in Chrome adds the scripts to steamdb.info and Steam store tabs that were already open, and an update doesn\'t', async( { page } ) =>
+{
+	await Open( page );
+	await page.evaluate( () =>
+	{
+		window.__openTabs = [
+			{ id: 1, url: 'https://steamdb.info/charts/' },
+			{ id: 2, url: 'https://store.steampowered.com/app/730/' },
+			{ id: 3, url: 'https://example.com/' },
+		];
+	} );
+
+	await page.evaluate( () => window.__installedListeners.forEach( ( listener ) => listener( { reason: 'update', previousVersion: '1.0.0' } ) ) );
+	expect( await page.evaluate( () => window.__injected ) ).toEqual( [] );
+
+	await page.evaluate( () => window.__installedListeners.forEach( ( listener ) => listener( { reason: 'install' } ) ) );
+	const files = [ 'shared.js', 'hover-target.js', 'key-press.js', 'page-bridge.js', 'content.js' ];
+
+	await expect.poll( () => page.evaluate( () => window.__injected ) ).toEqual( [
+		{ target: { tabId: 1 }, files, world: 'ISOLATED' },
+		{ target: { tabId: 2 }, files, world: 'ISOLATED' },
+		{ target: { tabId: 2 }, files: [ 'steam-page-click.js' ], world: 'MAIN' },
+	] );
+} );
+
+test( 'in Firefox, which adds them to open tabs by itself, installing adds nothing', async( { page } ) =>
+{
+	await Open( page, { storage: { firefox: true } } );
+	await page.evaluate( () =>
+	{
+		window.__openTabs = [ { id: 1, url: 'https://steamdb.info/charts/' } ];
+		window.__installedListeners.forEach( ( listener ) => listener( { reason: 'install' } ) );
+	} );
+
+	await expect.poll( () => CreatedTabs( page ) ).toHaveLength( 1 );
+	expect( await page.evaluate( () => window.__injected ) ).toEqual( [] );
+} );
+
+// Added twice by mistake, the scripts would make every key press count twice
+test( 'the content scripts run once, even when added to a page a second time', async( { page } ) =>
+{
+	await Open( page );
+	await page.addScriptTag( { path: require( 'node:path' ).join( require( './helpers' ).BUILT, 'content.js' ) } );
+	await page.keyboard.press( 'KeyQ' );
+
+	await expect.poll( () => CreatedTabs( page ) ).toHaveLength( 1 );
+	await expect.poll( () => KeyResults( page ) ).toEqual( [ 'store done' ] );
+} );

@@ -12,7 +12,7 @@
 		"48": "icons/icon-48.png",
 		"128": "icons/icon-128.png"
 	},
-	"permissions": [ "storage" ],
+	"permissions": [ "storage", "scripting" ],
 	"background":
 	{
 		"scripts": [ "shared.js", "background.js" ],

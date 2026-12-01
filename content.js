@@ -10,6 +10,15 @@
 
 ( () =>
 {
+	// Added once only. On a fresh install background.js adds this file to tabs that were already open; if the browser
+	// had done that too, a second copy would make every key press count twice.
+	if( globalThis.__popupHotkeysContent )
+	{
+		return;
+	}
+
+	globalThis.__popupHotkeysContent = true;
+
 	/** @type {Settings|null} null for the few milliseconds before they've loaded; keys are left alone until then */
 	let settings = null;
 

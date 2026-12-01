@@ -81,7 +81,9 @@ test( 'content scripts load shared.js, hover-target.js, key-press.js and page-br
 		world: 'MAIN',
 	} );
 	expect( manifest.content_scripts ).toHaveLength( 2 );
-	expect( manifest.permissions ).toEqual( [ 'storage' ] );
+	// storage for the settings and the key log. scripting only so background.js can add the content scripts to tabs
+	// that were already open on install (Chrome doesn't); it gives no access beyond the two sites above.
+	expect( manifest.permissions ).toEqual( [ 'storage', 'scripting' ] );
 	expect( manifest.host_permissions ).toBeUndefined();
 } );
 
