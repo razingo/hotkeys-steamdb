@@ -350,7 +350,20 @@ test.describe( 'KeyLog records', () =>
 			...[ 'store', 'wishlist', 'follow', 'ignore', 'store', 'wishlist', 'follow', 'ignore', 'store', 'wishlist', 'follow', 'ignore' ].map( ( action, i ) => Rec( `t${i}`, action, 'typing' ) ),
 		] );
 
-		expect( recent.map( ( r ) => `${r.action} ${r.result}` ) ).toEqual( [ 'wishlist no-target', 'ignore typing' ] );
+		// The run's first record, saying when it started
+		expect( recent.map( ( r ) => `${r.action} ${r.result}` ) ).toEqual( [ 'wishlist no-target', 'store typing' ] );
+	} );
+
+	test( 'a run of steam-off presses is one record too, and continuing a run leaves the very same list', async( { page } ) =>
+	{
+		const [ recent, unchanged ] = await page.evaluate( ( records ) =>
+		{
+			const list = records.reduce( KeyLog.AddTo, [] );
+			return [ list, KeyLog.AddTo( list, records.at( -1 ) ) === list ];
+		}, [ Rec( '1', 'wishlist', 'steam-off' ), Rec( '2', 'ignore', 'steam-off' ), Rec( '3', 'store', 'steam-off', 'steamdb' ) ] );
+
+		expect( recent.map( ( r ) => r.id ) ).toEqual( [ '1', '3' ] );
+		expect( unchanged ).toBe( true );
 	} );
 
 	test( 'typing on another site, or after another press, starts a new record', async( { page } ) =>

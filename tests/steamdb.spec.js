@@ -71,9 +71,10 @@ test.describe( 'steamdb.info popup with the SteamDB extension', () =>
 
 		expect( await page.locator( '#search' ).inputValue() ).toBe( 'qwerg' );
 
-		// Recorded, so a report shows "typing" as the reason, but a run of typing is one record (the latest shortcut key).
-		// G isn't a shortcut, so it isn't recorded at all.
-		await expect.poll( () => KeyResults( page ) ).toEqual( [ 'ignore typing' ] );
+		// Recorded, so a report shows "typing" as the reason, but a run of typing is one record (the first shortcut key),
+		// written once: the letters after it don't touch storage at all. G isn't a shortcut, so it isn't recorded.
+		await expect.poll( () => KeyResults( page ) ).toEqual( [ 'store typing' ] );
+		expect( await page.evaluate( () => window.__writes ) ).toBe( 1 );
 		expect( await Clicks( page ) ).toMatchObject( { wishlist: 0, follow: 0, ignore: 0 } );
 		expect( await SentMessages( page ) ).toEqual( [] );
 	} );
