@@ -285,7 +285,7 @@ const SHARED = ( () =>
 	const sandbox = { navigator: { platform: '', userAgent: '' }, console, URL };
 	vm.createContext( sandbox );
 
-	for( const file of [ 'shared.js', 'key-press.js', 'page-bridge.js' ] )
+	for( const file of [ 'shared.js', 'page-bridge.js', 'key-press.js' ] )
 	{
 		vm.runInContext( fs.readFileSync( path.join( ROOT, file ), 'utf8' ), sandbox );
 	}

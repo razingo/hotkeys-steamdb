@@ -2,11 +2,15 @@
 
 // Needs: nothing from the other files
 //
-// The rules for waiting on an answer: from steam-page-click.js, which runs in Steam's page (Step), and from
-// background.js, which opens store tabs (StoreStep). Both go the same way: record, flash once the answer is known,
-// give up after ANSWER_MS, and let a late answer still correct the record. Loaded after key-press.js and before
-// content.js, which keeps the timers and does the sending, the flashing and the recording. It doesn't touch the
-// page, so the tests run it in Node.
+// How content.js and steam-page-click.js talk, and the rules for waiting on an answer: from steam-page-click.js,
+// which runs in Steam's page (Step), and from background.js, which opens store tabs (StoreStep). Both go the same
+// way: record, flash once the answer is known, give up after ANSWER_MS, and let a late answer still correct the
+// record. Follow carries those rules out for one press, with the timers and the flashing handed in by content.js.
+// Loaded after hover-target.js and before key-press.js, which picks the event to send (EventFor), and content.js,
+// which does the sending. It doesn't touch the page, so the tests run it in Node.
+//
+// steam-page-click.js can't load this file (it runs in the page's own context), so it spells the same names out
+// itself. tests/package.spec.js checks both sides match.
 //
 // Only PageBridge is shared. Everything else stays inside, because in Firefox all content scripts share one
 // global space.
@@ -41,6 +45,23 @@ var PageBridge = ( () =>
 	// waiting. content.js tells it with each event, since it can't load this file.
 	const PAGE_WAIT_MS = ANSWER_MS - 200;
 
+	// Every event steam-page-click.js listens for, by how an action is done (and which action, where it matters).
+	// The action is in the name because extra event data from the extension needs special handling in Firefox.
+	const PAGE_EVENTS = {
+		'page-click': 'hotkeys-steamdb:click',
+		'toggle wishlist': 'hotkeys-steamdb:toggle-wishlist',
+		'toggle ignore': 'hotkeys-steamdb:toggle-ignore',
+		'capsule wishlist': 'hotkeys-steamdb:capsule-wishlist',
+		'capsule ignore': 'hotkeys-steamdb:capsule-ignore',
+	};
+
+	/**
+	 * The event that does this action this way in Steam's page, or undefined when steam-page-click.js has none
+	 * (a capsule's menu has no "Played elsewhere", say)
+	 * @param {string} how from the hover target @param {string} action
+	 */
+	const EventFor = ( how, action ) => PAGE_EVENTS[ how ] ?? PAGE_EVENTS[ `${how} ${action}` ];
+
 	// Every result a step can record or settle
 	const RESULTS = {
 		done: 'done',
@@ -53,6 +74,14 @@ var PageBridge = ( () =>
 
 	/** What each answer from the page means for the record */
 	const PAGE_ANSWERS = { done: RESULTS.done, unavailable: RESULTS.pageUnavailable };
+
+	/**
+	 * The page's answer to one press, named after it, so an answer can only settle the press it's for.
+	 * The press's id and how long the page may take go to the page as these attributes on the element.
+	 * @param {string} answer one of ANSWERS @param {string} id
+	 */
+	const AnswerEvent = ( answer, id ) => `hotkeys-steamdb:${answer}:${id}`;
+	const ATTRIBUTES = { press: 'hotkeysPress', wait: 'hotkeysWait' };
 
 	// How long a late answer still corrects the record, after giving up on it
 	const LATE_MS = 10 * ANSWER_MS;
@@ -134,5 +163,82 @@ var PageBridge = ( () =>
 		return { phase };
 	};
 
-	return { ANSWER_MS, PAGE_WAIT_MS, Step, StoreStep, RESULTS: Object.values( RESULTS ) };
+	/**
+	 * Follows one press while it waits for an answer, step by step, as stepOf (Step or StoreStep) decides: flashes
+	 * and settles the record when it says so, gives up after ANSWER_MS, and stops listening when it says to.
+	 * The timers and what flashing and settling do are handed in, so the tests can run it with a pretend clock.
+	 *  - Apply( event ): the next thing that happened. Returns the step, whose record is what to record now.
+	 *  - Phase(): where it's at. OnStop( cleanUp ): called once it stops listening.
+	 * @param {( phase: BridgePhase, event: object ) => BridgeStep} stepOf
+	 * @param {{flash: ( ok: boolean ) => void, settle: ( result: string ) => void, setTimer: ( run: () => void, ms: number ) => number, clearTimer: ( timer: number ) => void}} effects
+	 */
+	const Follow = ( stepOf, { flash, settle, setTimer, clearTimer } ) =>
+	{
+		let phase = 'sending';
+		let timer = 0;
+		let stopped = false;
+		const onStop = [];
+
+		const Stop = () =>
+		{
+			stopped = true;
+			clearTimer( timer );
+			onStop.forEach( ( cleanUp ) => cleanUp() );
+		};
+
+		/** @returns {BridgeStep} */
+		const Apply = ( event ) =>
+		{
+			if( stopped )
+			{
+				return { phase };
+			}
+
+			const step = stepOf( phase, event );
+			const wasWaiting = phase === 'waiting';
+			phase = step.phase;
+
+			if( 'flash' in step )
+			{
+				flash( step.flash );
+			}
+
+			if( step.settle )
+			{
+				settle( step.settle );
+			}
+
+			if( step.stop )
+			{
+				Stop();
+			}
+			else if( step.stopAfter )
+			{
+				clearTimer( timer );
+				timer = setTimer( Stop, step.stopAfter );
+			}
+			else if( phase === 'waiting' && !wasWaiting )
+			{
+				timer = setTimer( () => Apply( { deadline: true } ), ANSWER_MS );
+			}
+
+			return step;
+		};
+
+		return { Apply, Phase: () => phase, OnStop: ( cleanUp ) => onStop.push( cleanUp ) };
+	};
+
+	return {
+		ANSWER_MS,
+		PAGE_WAIT_MS,
+		EVENTS: Object.values( PAGE_EVENTS ),
+		ANSWERS: Object.keys( PAGE_ANSWERS ),
+		ATTRIBUTES,
+		EventFor,
+		AnswerEvent,
+		Step,
+		StoreStep,
+		Follow,
+		RESULTS: Object.values( RESULTS ),
+	};
 } )();

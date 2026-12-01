@@ -1,7 +1,7 @@
 'use strict';
 
 // Needs: SettingsStore, JudgeSettings, KeyGate, KeyLog, CooldownsOf, LOG_PREFIX and ExtApi from shared.js; FindHoverTarget from
-// hover-target.js; DecidePress from key-press.js; PageBridge from page-bridge.js
+// hover-target.js; PageBridge from page-bridge.js; DecidePress from key-press.js
 //
 // Runs on steamdb.info (buttons in the game popup) and on the Steam store: game pages, the front page,
 // store lists, recommendations and sale pages. hover-target.js finds what's under the mouse and how each
@@ -103,76 +103,25 @@
 	const lastUsed = {};
 
 	/**
-	 * Follows one press while it waits for an answer, step by step, as stepOf (from page-bridge.js) decides:
-	 * flashes and settles the record when it says so, gives up after PageBridge.ANSWER_MS, and stops listening
-	 * when it says to. The flash goes on the game (for a capsule that's the game, not its "..." button).
-	 * @param {{id: string, action: string}} press @param {HTMLElement} flash
-	 * @param {( phase: string, event: object ) => BridgeStep} stepOf
+	 * Follows one press while it waits for an answer, with PageBridge.Follow: the flash goes on the game (for a
+	 * capsule that's the game, not its "..." button), and a late answer settles the press's record.
+	 * @param {{id: string, action: string}} press @param {HTMLElement} flash @param {Function} stepOf
 	 */
-	const Await = ( press, flash, stepOf ) =>
-	{
-		let phase = 'sending';
-		let timer = 0;
-		let stopped = false;
-		const onStop = [];
-
-		const Stop = () =>
-		{
-			stopped = true;
-			clearTimeout( timer );
-			onStop.forEach( ( cleanUp ) => cleanUp() );
-		};
-
-		/** @returns {BridgeStep} */
-		const Apply = ( event ) =>
-		{
-			if( stopped )
-			{
-				return { phase };
-			}
-
-			const step = stepOf( phase, event );
-			const wasWaiting = phase === 'waiting';
-			phase = step.phase;
-
-			if( 'flash' in step )
-			{
-				Flash( flash, step.flash ? FLASH_OK : FLASH_NOTHING_DONE );
-			}
-
-			if( step.settle )
-			{
-				Settle( press.id, press.action, step.settle );
-			}
-
-			if( step.stop )
-			{
-				Stop();
-			}
-			else if( step.stopAfter )
-			{
-				clearTimeout( timer );
-				timer = setTimeout( Stop, step.stopAfter );
-			}
-			else if( phase === 'waiting' && !wasWaiting )
-			{
-				timer = setTimeout( () => Apply( { deadline: true } ), PageBridge.ANSWER_MS );
-			}
-
-			return step;
-		};
-
-		return { Apply, Phase: () => phase, OnStop: ( cleanUp ) => onStop.push( cleanUp ) };
-	};
+	const Await = ( press, flash, stepOf ) => PageBridge.Follow( stepOf, {
+		flash: ( ok ) => Flash( flash, ok ? FLASH_OK : FLASH_NOTHING_DONE ),
+		settle: ( result ) => Settle( press.id, press.action, result ),
+		setTimer: ( run, ms ) => setTimeout( run, ms ),
+		clearTimer: ( timer ) => clearTimeout( timer ),
+	} );
 
 	/**
 	 * Sends an action to steam-page-click.js, which does it from the page's own context and answers.
 	 * PageBridge.Step decides what each answer, or the lack of one, means.
 	 *
-	 * The press's id and how long the page may take go along as attributes on the element, which both sides can
-	 * read in every browser (extra event data from an extension needs special handling in Firefox). The page reads
-	 * them straight away, so they're removed as soon as the event is sent. Its answer names the press, so a late
-	 * answer can only settle the press it's for. Buttons and list rows answer before the event has finished sending.
+	 * The press's id and how long the page may take go along as attributes on the element (PageBridge.ATTRIBUTES),
+	 * which both sides can read in every browser (extra event data from an extension needs special handling in
+	 * Firefox). The page reads them straight away, so they're removed as soon as the event is sent. Its answer names
+	 * the press (PageBridge.AnswerEvent). Buttons and list rows answer before the event has finished sending.
 	 * @returns {string} the result for the record as far as it's known now: done, page-unavailable or waiting
 	 */
 	const SendToPage = ( name, press, element, flash ) =>
@@ -191,19 +140,20 @@
 			waiting.Apply( { answer } );
 		};
 
-		for( const answer of [ 'done', 'unavailable' ] )
+		for( const answer of PageBridge.ANSWERS )
 		{
-			const type = `hotkeys-steamdb:${answer}:${press.id}`;
+			const type = PageBridge.AnswerEvent( answer, press.id );
 			const listener = OnAnswer( answer );
 			document.addEventListener( type, listener );
 			waiting.OnStop( () => document.removeEventListener( type, listener ) );
 		}
 
-		element.dataset.hotkeysPress = press.id;
-		element.dataset.hotkeysWait = String( PageBridge.PAGE_WAIT_MS );
+		const { press: pressAttribute, wait: waitAttribute } = PageBridge.ATTRIBUTES;
+		element.dataset[ pressAttribute ] = press.id;
+		element.dataset[ waitAttribute ] = String( PageBridge.PAGE_WAIT_MS );
 		element.dispatchEvent( new CustomEvent( name, { bubbles: true } ) );
-		delete element.dataset.hotkeysPress;
-		delete element.dataset.hotkeysWait;
+		delete element.dataset[ pressAttribute ];
+		delete element.dataset[ waitAttribute ];
 
 		return waiting.Apply( early ? { sent: true, answer: early } : { sent: true } ).record;
 	};

@@ -80,12 +80,12 @@ test( 'every file the manifest names is in the build', () =>
 	}
 } );
 
-test( 'content scripts load shared.js, hover-target.js, key-press.js and page-bridge.js first and only run on SteamDB and the Steam store', () =>
+test( 'content scripts load shared.js, hover-target.js, page-bridge.js and key-press.js first and only run on SteamDB and the Steam store', () =>
 {
 	const [ script, steamPageClick ] = manifest.content_scripts;
 
-	// content.js uses names from all four, and key-press.js uses shared.js
-	expect( script.js ).toEqual( [ 'shared.js', 'hover-target.js', 'key-press.js', 'page-bridge.js', 'content.js' ] );
+	// content.js uses names from all four, and key-press.js uses shared.js and page-bridge.js
+	expect( script.js ).toEqual( [ 'shared.js', 'hover-target.js', 'page-bridge.js', 'key-press.js', 'content.js' ] );
 	expect( script.matches ).toEqual( [ 'https://steamdb.info/*', 'https://store.steampowered.com/*' ] );
 
 	// Clicks Steam's javascript: links from the page's own context
@@ -171,25 +171,27 @@ test( 'every script and stylesheet options.html loads is packaged, with shared.j
 	expect( scripts.indexOf( 'diagnostics.js' ) ).toBeLessThan( scripts.indexOf( 'options.js' ) );
 } );
 
-// key-press.js and content.js on one side and steam-page-click.js on the other can't share a file (one runs in the page's own context), so each spells out
-// the event names. A name on one side only would mean a key that quietly does nothing.
-test( 'every event key-press.js plans to send to the page has a listener there, and every answer the page sends is listened for', () =>
+// page-bridge.js on one side and steam-page-click.js on the other can't share a file (one runs in the page's own
+// context), so each spells out the event names. A name on one side only would mean a key that quietly does nothing.
+test( 'every event page-bridge.js can send to the page has a listener there, and both sides agree on the answers and attributes', () =>
 {
-	const Names = ( source, pattern ) => new Set( [ ...source.matchAll( pattern ) ].map( ( match ) => match[ 1 ] ) );
-	const content = Read( 'content.js' );
+	const { PageBridge } = Shared( 'page-bridge.js' );
+	const Names = ( source, pattern ) => [ ...new Set( [ ...source.matchAll( pattern ) ].map( ( match ) => match[ 1 ] ) ) ].sort();
 	const page = Read( 'steam-page-click.js' );
 
-	const sent = Names( Read( 'key-press.js' ).match( /const PAGE_EVENTS = \{([\s\S]*?)\};/ )[ 1 ], /'(hotkeys-steamdb:[\w-]+)'/g );
-	const heard = Names( page, /addEventListener\( '(hotkeys-steamdb:[\w-]+)'/g );
-	expect( sent.size ).toBeGreaterThan( 0 );
-	expect( [ ...heard ].sort() ).toEqual( [ ...sent ].sort() );
+	expect( PageBridge.EVENTS.length ).toBeGreaterThan( 0 );
+	expect( Names( page, /addEventListener\( '(hotkeys-steamdb:[\w-]+)'/g ) ).toEqual( [ ...PageBridge.EVENTS ].sort() );
 
-	// Answers carry the press's id: hotkeys-steamdb:done:<id>. content.js listens for each answer page-bridge.js knows.
+	// Answers carry the press's id: hotkeys-steamdb:done:<id>
 	const answers = Names( page, /new CustomEvent\( `hotkeys-steamdb:(\w+):\$\{press\.id\}`/g );
-	const known = Names( Read( 'page-bridge.js' ).match( /const PAGE_ANSWERS = \{([^}]*)\}/ )[ 1 ], /(\w+):/g );
-	expect( [ ...answers ].sort() ).toEqual( [ 'done', 'unavailable' ] );
-	expect( [ ...known ].sort() ).toEqual( [ ...answers ].sort() );
-	expect( content ).toContain( 'hotkeys-steamdb:${answer}:${press.id}' );
+	expect( answers ).toEqual( [ ...PageBridge.ANSWERS ].sort() );
+	expect( PageBridge.AnswerEvent( 'done', 'x1' ) ).toBe( 'hotkeys-steamdb:done:x1' );
+
+	// The press's id and the time it may take go to the page as data attributes
+	for( const attribute of Object.values( PageBridge.ATTRIBUTES ) )
+	{
+		expect( page, `steam-page-click.js reads data-${attribute}` ).toContain( `el.dataset.${attribute}` );
+	}
 } );
 
 // A new setting is one line in SETTINGS plus one control marked with its id, which options.js wires up by itself
@@ -273,7 +275,7 @@ test( 'the README and the bug report form list the same default keys as shared.j
 // way the settings page writes them (SecondsText), so changing a number in shared.js means changing the docs too.
 test( 'the README gives the same cooldown and wait lengths as the code', () =>
 {
-	const { STEAM_COOLDOWN, STORE_COOLDOWN_MS, SecondsText, DecidePress } = Shared( 'shared.js', 'key-press.js', 'settings-page.js' );
+	const { STEAM_COOLDOWN, STORE_COOLDOWN_MS, SecondsText, DecidePress } = Shared( 'shared.js', 'page-bridge.js', 'key-press.js', 'settings-page.js' );
 	const readme = Read( 'README.md' );
 
 	for( const phrase of [
@@ -362,7 +364,7 @@ test( 'page-bridge.js shares only PageBridge', () =>
 // can be checked against KEY_RESULTS both ways: no result without a sentence, no sentence for a result nobody makes.
 test( 'every result a key press can be recorded with has a sentence in KEY_RESULTS, and every sentence a result', () =>
 {
-	const sandbox = Shared( 'shared.js', 'key-press.js', 'page-bridge.js' );
+	const sandbox = Shared( 'shared.js', 'page-bridge.js', 'key-press.js' );
 	const made = new Set( [ ...sandbox.DecidePress.RESULTS, ...sandbox.PageBridge.RESULTS ] );
 	expect( [ ...made ].sort() ).toEqual( Object.keys( sandbox.KEY_RESULTS ).sort() );
 } );

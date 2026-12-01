@@ -1,9 +1,9 @@
 'use strict';
 
-// Needs: SHORTCUT_ACTIONS and IsSteamStoreLink from shared.js
+// Needs: SHORTCUT_ACTIONS and IsSteamStoreLink from shared.js; PageBridge from page-bridge.js
 //
-// What one shortcut press does, worked out without touching the page. Loaded after hover-target.js, before
-// page-bridge.js and content.js. content.js listens for the keys and carries out what DecidePress says: keep the
+// What one shortcut press does, worked out without touching the page. Loaded after page-bridge.js, before
+// content.js. content.js listens for the keys and carries out what DecidePress says: keep the
 // key from the page, flash, open, click or send, and record the result.
 //
 // Only DecidePress is shared. Everything else stays inside, because in Firefox all content scripts share one
@@ -48,17 +48,6 @@ var DecidePress = ( () =>
 	// two tabs. It's per tab: sharing it across tabs would mean asking background.js on every key press, which
 	// makes every press slower, for the rare case of switching tabs within a cooldown. How long each lasts is in
 	// shared.js (STORE_COOLDOWN_MS and STEAM_COOLDOWN), and comes in as cooldowns.
-
-	// Every event steam-page-click.js listens for, by how an action is done (and which action, where it matters).
-	// The action is in the name because extra event data from the extension needs special handling in Firefox.
-	// tests/package.spec.js checks steam-page-click.js listens for each one.
-	const PAGE_EVENTS = {
-		'page-click': 'hotkeys-steamdb:click',
-		'toggle wishlist': 'hotkeys-steamdb:toggle-wishlist',
-		'toggle ignore': 'hotkeys-steamdb:toggle-ignore',
-		'capsule wishlist': 'hotkeys-steamdb:capsule-wishlist',
-		'capsule ignore': 'hotkeys-steamdb:capsule-ignore',
-	};
 
 	// Every result a plan can carry. typing and composing come from KeyGate, passed through. done is a SteamDB click,
 	// which happens right here. The answers that come later are page-bridge.js's.
@@ -128,7 +117,7 @@ var DecidePress = ( () =>
 		}
 
 		const NothingDone = ( result ) => ( { action, result, prevent: true, flash: { element: todo.flash, ok: false } } );
-		const event = PAGE_EVENTS[ todo.how ] ?? PAGE_EVENTS[ `${todo.how} ${action}` ];
+		const event = PageBridge.EventFor( todo.how, action );
 
 		// Known not to work before anything is sent, so these don't use up the cooldown
 		if( todo.how === 'open' && !IsSteamStoreLink( todo.href ) )
