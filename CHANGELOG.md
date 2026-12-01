@@ -4,13 +4,25 @@ What changed in each version. The newest is at the top.
 
 ## 1.11.7
 
+### Changed
+
+- The cooldown slider looks like the switch above it, with a blue track up to a white knob, and the switch and its slider light up and dim together. It's saved a moment after you stop moving it, so dragging it or pressing an arrow key a few times says "Saved" once instead of every step.
+- The settings say "cooldown" everywhere instead of "break", and the numbers in the notes always match what the extension really does.
+- Screen readers no longer hear the slider's number twice.
+- If the settings come from another browser where "Change the cooldown" is off, a different slider setting there doesn't make turning sync on ask which settings to keep.
+
 ### Fixed
 
-- 
+- On steamdb.info, a key pressed while SteamDB redraws its popup is now always kept from the page while it waits, and a key pressed long after the popup has gone reaches the page straight away.
 
 ### For developers
 
-- 
+- `DecidePress` decides the SteamDB popup wait (`popupSeenAt` in, `wait` in the plan, `DecidePress.POPUP_WAIT_MS`), so `content.js` only watches the page, once per frame.
+- Every setting that isn't a shortcut is one entry in `SETTINGS` in `shared.js` (replacing `OPTIONS`), with its default and how to check what was stored. Defaults, loading, the sync comparison and the bug report details all loop over it. The page's controls are marked `data-setting`, and every change is one `set` event.
+- `settings-page.js` has `SettingsView` for the switches and the slider, and `SecondsText` for writing times. A package test checks the README's numbers and switch names against the code.
+- `page-bridge.js` owns how `content.js` and Steam's page talk: the event names (`EventFor`), the answers, the attributes and `Follow`, which follows a press until it's answered with the timers handed in. It now loads before `key-press.js`.
+- `KeyGate` moved to `key-press.js`, and `ShortcutFromEvent`, `KeyLabel` and their key tables to `settings-page.js`.
+- The tests read the cooldowns and waits from the extension's own scripts instead of with regexes, and `options.css` lost a few duplicate and unused rules.
 
 ## 1.11.6
 
