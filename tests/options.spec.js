@@ -176,11 +176,11 @@ for( const [ name, key, shown ] of [ [ 'Space', 'Space', 'Space' ], [ 'Enter', '
 
 		await KeyButton( page, 'Follow' ).click();
 		await page.keyboard.down( key );
-		await page.waitForTimeout( 600 );
+		await page.clock.runFor( 600 );
 		await page.keyboard.down( key );
 		await page.keyboard.down( key );
 		await page.keyboard.up( key );
-		await page.waitForTimeout( 100 );
+		await page.clock.runFor( 100 );
 
 		await expect( KeyButton( page, 'Follow' ) ).toHaveText( shown );
 		await expect( page.locator( '.key.recording' ) ).toHaveCount( 0 );
@@ -273,9 +273,9 @@ test( '"Saved" isn\'t shown when nothing changed', async( { page } ) =>
 	await page.keyboard.press( 'Backspace' );
 
 	await expect( KeyButton( page, 'Ignore' ) ).toHaveText( 'Off' );
-	await page.waitForTimeout( 200 );
+	await page.clock.runFor( 200 );
 
-	// Checked once, not retried: a "Saved" would clear itself after 2 seconds and pass a retrying check
+	// Checked once, not retried: a "Saved" would clear itself after 3 seconds and pass a retrying check
 	expect( await page.locator( '#status' ).textContent() ).toBe( '' );
 } );
 

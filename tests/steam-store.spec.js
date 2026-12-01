@@ -2,7 +2,7 @@
 'use strict';
 
 const { test, expect } = require( '@playwright/test' );
-const { OpenWithContentScript, SettingsWith, KeyResults } = require( './helpers' );
+const { OpenWithContentScript, SettingsWith, KeyResults, FLASH, PAST_COOLDOWN_MS, ANSWER_MS } = require( './helpers' );
 const { SteamStorePage } = require( './pages/steam-game' );
 
 const URL = 'https://store.steampowered.com/app/730/CounterStrike_2/';
@@ -17,7 +17,7 @@ const PressEach = async( page, keys ) =>
 	{
 		if( index > 0 )
 		{
-			await page.clock.runFor( 1100 );
+			await page.clock.runFor( PAST_COOLDOWN_MS );
 		}
 
 		await page.keyboard.press( key );
@@ -33,16 +33,14 @@ test( 'W, E and R press Steam\'s Wishlist, Follow and Ignore buttons', async( { 
 	expect( await KeysSeenByPage( page ) ).toEqual( [] );
 } );
 
-const GREEN = 'rgb(102, 192, 244)';
-const AMBER = 'rgb(224, 161, 0)';
 
 test( 'the page answers each press, and the button flashes green once it has', async( { page } ) =>
 {
 	await OpenWithContentScript( page, { url: URL, html: SteamStorePage() } );
 	await page.keyboard.press( 'KeyW' );
 
-	await expect( page.locator( '#add_to_wishlist_area a' ) ).toHaveCSS( 'outline-color', GREEN );
-	expect( await KeyResults( page ) ).toEqual( [ 'wishlist done' ] );
+	await expect( page.locator( '#add_to_wishlist_area a' ) ).toHaveCSS( 'outline-color', FLASH.done );
+	await expect.poll( () => KeyResults( page ) ).toEqual( [ 'wishlist done' ] );
 } );
 
 // Say an old tab after an update, or an event renamed on one side only. It used to flash green and say "done".
@@ -53,11 +51,11 @@ test( 'when nothing in the page answers, the press flashes amber after a second 
 	const button = page.locator( '#add_to_wishlist_area a' );
 
 	await page.keyboard.press( 'KeyW' );
-	expect( await KeyResults( page ) ).toEqual( [ 'wishlist waiting' ] );
+	await expect.poll( () => KeyResults( page ) ).toEqual( [ 'wishlist waiting' ] );
 	await expect( button ).toHaveCSS( 'outline-style', 'none' );
 
-	await page.clock.runFor( 1000 );
-	await expect( button ).toHaveCSS( 'outline-color', AMBER );
+	await page.clock.runFor( ANSWER_MS );
+	await expect( button ).toHaveCSS( 'outline-color', FLASH.nothingDone );
 	expect( ( await Clicks( page ) ).wishlist ).toBe( 0 );
 	await expect.poll( () => KeyResults( page ) ).toEqual( [ 'wishlist no-answer' ] );
 } );
@@ -144,5 +142,5 @@ test( 'can be turned off in the settings', async( { page } ) =>
 
 	expect( ( await Clicks( page ) ).wishlist ).toBe( 0 );
 	expect( await KeysSeenByPage( page ) ).toEqual( [ 'KeyW' ] );
-	expect( await KeyResults( page ) ).toEqual( [ 'wishlist steam-off' ] );
+	await expect.poll( () => KeyResults( page ) ).toEqual( [ 'wishlist steam-off' ] );
 } );

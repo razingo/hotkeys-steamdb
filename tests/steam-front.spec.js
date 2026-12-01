@@ -2,7 +2,7 @@
 'use strict';
 
 const { test, expect } = require( '@playwright/test' );
-const { OpenWithContentScript, KeyResults } = require( './helpers' );
+const { OpenWithContentScript, KeyResults, FLASH, PAST_COOLDOWN_MS, ANSWER_MS } = require( './helpers' );
 const { SteamFrontPage } = require( './pages/steam-front' );
 const { SteamStorePage } = require( './pages/steam-game' );
 
@@ -13,7 +13,7 @@ const SentMessages = ( page ) => page.evaluate( () => window.__sentMessages );
 const OpenStoreMessage = ( url ) => ( { type: 'open-store', url, background: true } );
 
 // Wishlist and Ignore share a 1 second cooldown. The page's clock is a pretend one, so this skips ahead instantly.
-const Cooldown = ( page ) => page.clock.runFor( 1100 );
+const Cooldown = ( page ) => page.clock.runFor( PAST_COOLDOWN_MS );
 
 const OpenFrontPage = ( { page } ) => OpenWithContentScript( page, { url: 'https://store.steampowered.com/', html: SteamFrontPage() } );
 
@@ -135,7 +135,7 @@ test.describe( 'capsules', () =>
 		await page.keyboard.press( 'KeyW' );
 		await expect.poll( async() => ( await Clicks( page ) ).capsuleWishlist ).toEqual( [ '555' ] );
 
-		await page.clock.runFor( 1100 );
+		await page.clock.runFor( PAST_COOLDOWN_MS );
 		await page.keyboard.press( 'KeyR' );
 		await expect.poll( async() => ( await Clicks( page ) ).capsuleIgnore ).toEqual( [ '555' ] );
 	} );
@@ -163,8 +163,8 @@ test.describe( 'capsules', () =>
 		await link.hover();
 		await page.keyboard.press( 'KeyR' );
 
-		expect( await KeyResults( page ) ).toEqual( [ 'ignore waiting' ] );
-		await expect( link ).toHaveCSS( 'outline-color', 'rgb(102, 192, 244)', { timeout: 2000 } );
+		// Waiting in between, until the menu answers: page-bridge.spec.js covers that step
+		await expect( link ).toHaveCSS( 'outline-color', FLASH.done, { timeout: 2000 } );
 		await expect.poll( () => KeyResults( page ) ).toEqual( [ 'ignore done' ] );
 	} );
 
@@ -178,7 +178,7 @@ test.describe( 'capsules', () =>
 		await page.keyboard.press( 'KeyW' );
 
 		// It waits half a second for the option first
-		await expect( link ).toHaveCSS( 'outline-color', 'rgb(224, 161, 0)', { timeout: 2000 } );
+		await expect( link ).toHaveCSS( 'outline-color', FLASH.nothingDone, { timeout: 2000 } );
 		await expect( page.locator( '[data-app="444"] .menu-button' ) ).toHaveCSS( 'outline-style', 'none' );
 		expect( ( await Clicks( page ) ).capsuleWishlist ).toEqual( [] );
 		await expect.poll( () => KeyResults( page ) ).toEqual( [ 'wishlist page-unavailable' ] );
@@ -191,7 +191,7 @@ test.describe( 'capsules', () =>
 		await page.hover( 'a[href*="/app/444/"]' );
 		await page.keyboard.press( 'KeyW' );
 
-		await page.clock.runFor( 1000 );
+		await page.clock.runFor( ANSWER_MS );
 		await expect.poll( () => KeyResults( page ) ).toEqual( [ 'wishlist no-answer' ] );
 
 		// The answer names the press it's for

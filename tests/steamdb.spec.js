@@ -2,7 +2,7 @@
 'use strict';
 
 const { test, expect } = require( '@playwright/test' );
-const { OpenWithContentScript, Key, SettingsWith, KeyResults } = require( './helpers' );
+const { OpenWithContentScript, Key, SettingsWith, KeyResults, PAST_COOLDOWN_MS, SettingsReads, SettingsDelivered } = require( './helpers' );
 const { SteamDbPage } = require( './pages/steamdb' );
 
 const URL = 'https://steamdb.info/charts/';
@@ -33,9 +33,9 @@ test.describe( 'steamdb.info popup with the SteamDB extension', () =>
 	{
 		// They share a 1 second cooldown, so skip ahead between presses (the page's clock is a pretend one)
 		await page.keyboard.press( 'KeyW' );
-		await page.clock.runFor( 1100 );
+		await page.clock.runFor( PAST_COOLDOWN_MS );
 		await page.keyboard.press( 'KeyE' );
-		await page.clock.runFor( 1100 );
+		await page.clock.runFor( PAST_COOLDOWN_MS );
 		await page.keyboard.press( 'KeyR' );
 
 		expect( await Clicks( page ) ).toMatchObject( { wishlist: 1, follow: 1, ignore: 1 } );
@@ -58,7 +58,7 @@ test.describe( 'steamdb.info popup with the SteamDB extension', () =>
 		const wishlist = page.locator( '.hover-buttons button', { hasText: 'Wishlist' } );
 
 		await page.keyboard.press( 'KeyW' );
-		await page.waitForTimeout( 100 );
+		await page.clock.runFor( 100 );
 		await page.keyboard.press( 'KeyW' );
 
 		await expect( wishlist ).toHaveCSS( 'outline-style', 'none', { timeout: 1000 } );
@@ -92,7 +92,7 @@ test.describe( 'steamdb.info popup with the SteamDB extension', () =>
 		expect( ( await Clicks( page ) ).wishlist ).toBe( 1 );
 
 		await page.locator( '#apply' ).focus();
-		await page.clock.runFor( 1100 );
+		await page.clock.runFor( PAST_COOLDOWN_MS );
 		await page.keyboard.press( 'KeyE' );
 		expect( ( await Clicks( page ) ).follow ).toBe( 1 );
 	} );
@@ -238,8 +238,9 @@ test.describe( 'settings', () =>
 		await OpenWithContentScript( page, { url: URL, html: SteamDbPage() } );
 
 		const settings = SettingsWith( { shortcuts: { ignore: Key( 'G' ) } } );
+		const before = await SettingsReads( page );
 		await page.evaluate( ( value ) => window.browser.storage.sync.set( { settings: value } ), settings );
-		await page.waitForTimeout( 50 );
+		await SettingsDelivered( page, before );
 		await page.keyboard.press( 'KeyG' );
 
 		expect( ( await Clicks( page ) ).ignore ).toBe( 1 );

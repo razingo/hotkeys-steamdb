@@ -28,6 +28,8 @@ const BUILT = path.join( ROOT, 'dist', 'extension' );
  * Tests can also make storage misbehave while the page runs:
  * - window.__failReads = true makes every read fail, window.__failWrites = true every write and removal
  * - window.__readDelays = [ ms, ... ] holds back the next reads' answers (read now, answered later), one per read in order
+ * window.__settingsReads counts reads of the settings whose answer has been handed over and acted on, so tests can
+ * wait for the scripts to have their settings instead of waiting a fixed time.
  * @param {{sync?: object, local?: object, contextInvalidated?: boolean, replyLost?: boolean}} storage
  */
 const InstallFakeExtensionApi = ( storage ) =>
@@ -61,6 +63,12 @@ const InstallFakeExtensionApi = ( storage ) =>
 			if( delay )
 			{
 				await new Promise( ( resolve ) => setTimeout( resolve, delay ) );
+			}
+
+			// Counted once whoever asked has had the answer: a timer runs after every promise step that follows
+			if( list.includes( 'settings' ) )
+			{
+				setTimeout( () => window.__settingsReads++ );
 			}
 
 			return result;
@@ -113,6 +121,7 @@ const InstallFakeExtensionApi = ( storage ) =>
 	window.__sentMessages = [];
 	window.__createdTabs = [];
 	window.__writes = 0;
+	window.__settingsReads = 0;
 
 	const messageListeners = [];
 	const SENDER = { tab: { id: 7, index: 3 } };
@@ -201,8 +210,14 @@ const OpenWithContentScript = async( page, { url, html, storage = {} } ) =>
 	await page.addScriptTag( { path: path.join( BUILT, 'background.js' ) } );
 
 	// The content script loads its settings asynchronously before it starts listening for keys
-	await page.evaluate( () => new Promise( ( resolve ) => setTimeout( resolve, 50 ) ) );
+	await SettingsDelivered( page, 0 );
 };
+
+/** How many times the settings have been read and handed over so far */
+const SettingsReads = ( page ) => page.evaluate( () => window.__settingsReads );
+
+/** Waits until the settings have been read and handed over more than `before` times */
+const SettingsDelivered = ( page, before ) => page.waitForFunction( ( before ) => window.__settingsReads > before, before, { polling: 10 } );
 
 /**
  * Opens the settings page with the fake extension API. The extension's files are served from https://extension.test/.
@@ -306,6 +321,17 @@ ${output}` );
 };
 
 /** What was recorded for the About tab's bug report details: "<action> <result>" for each shortcut press, oldest first */
+// The flash colours, read from content.js so the tests can't drift from it, as the browser reports them
+const Rgb = ( hex ) => `rgb(${[ 1, 3, 5 ].map( ( i ) => parseInt( hex.slice( i, i + 2 ), 16 ) ).join( ', ' )})`;
+const FlashColour = ( name ) => Rgb( fs.readFileSync( path.join( ROOT, 'content.js' ), 'utf8' ).match( new RegExp( `const ${name} = '(#[0-9a-f]{6})'` ) )[ 1 ] );
+const FLASH = { done: FlashColour( 'FLASH_OK' ), nothingDone: FlashColour( 'FLASH_NOTHING_DONE' ) };
+
+// From the extension itself: the one-second cooldown, and how long content.js waits for Steam's page to answer.
+// A little past the cooldown, to skip it with the pretend clock.
+const COOLDOWN_MS = Number( fs.readFileSync( path.join( ROOT, 'key-press.js' ), 'utf8' ).match( /const COOLDOWN_MS = (\d+);/ )[ 1 ] );
+const PAST_COOLDOWN_MS = COOLDOWN_MS + 100;
+const ANSWER_MS = Number( fs.readFileSync( path.join( ROOT, 'page-bridge.js' ), 'utf8' ).match( /const ANSWER_MS = (\d+);/ )[ 1 ] );
+
 const KeyResults = ( page ) => page.evaluate( () => ( window.__storage.local.recentKeys ?? [] ).map( ( record ) => `${record.action} ${record.result}` ) );
 
-module.exports = { ROOT, BUILT, KeyResults, RunPowerShell, InstallFakeExtensionApi, OpenWithContentScript, OpenOptionsPage, Key, SettingsWith, ExtensionFiles };
+module.exports = { ROOT, BUILT, KeyResults, FLASH, PAST_COOLDOWN_MS, ANSWER_MS, SettingsReads, SettingsDelivered, RunPowerShell, InstallFakeExtensionApi, OpenWithContentScript, OpenOptionsPage, Key, SettingsWith, ExtensionFiles };

@@ -2,7 +2,7 @@
 'use strict';
 
 const { test, expect } = require( '@playwright/test' );
-const { OpenWithContentScript } = require( './helpers' );
+const { OpenWithContentScript, FLASH } = require( './helpers' );
 const { SteamListPage } = require( './pages/steam-list' );
 
 const URL = 'https://store.steampowered.com/';
@@ -82,7 +82,6 @@ test( 'keys are left alone when the mouse isn\'t over a game', async( { page } )
 	expect( await page.evaluate( () => window.__sentMessages ) ).toEqual( [] );
 } );
 
-const AMBER = 'rgb(224, 161, 0)';
 
 test( 'when there\'s nothing to do, the row flashes amber, and the highlight doesn\'t get stuck', async( { page } ) =>
 {
@@ -94,7 +93,7 @@ test( 'when there\'s nothing to do, the row flashes amber, and the highlight doe
 	await row.hover();
 	await page.keyboard.press( 'KeyW' );
 
-	await expect( row ).toHaveCSS( 'outline-color', AMBER );
+	await expect( row ).toHaveCSS( 'outline-color', FLASH.nothingDone );
 	await expect( row ).toHaveCSS( 'outline-style', 'none', { timeout: 1000 } );
 	expect( ( await Clicks( page ) ).wishlist ).toEqual( [] );
 } );
@@ -111,7 +110,7 @@ test( 'when the options menu never shows the choice, the row flashes amber', asy
 	await page.keyboard.press( 'KeyW' );
 
 	// It waits half a second for the option first
-	await expect( row ).toHaveCSS( 'outline-color', AMBER, { timeout: 2000 } );
+	await expect( row ).toHaveCSS( 'outline-color', FLASH.nothingDone, { timeout: 2000 } );
 	expect( ( await Clicks( page ) ).wishlist ).toEqual( [] );
 } );
 
