@@ -81,7 +81,7 @@ test( 'nothing under the mouse, or nothing there for this action: recorded, and 
 	expect( Decide( { action: 'follow' } ) ).toEqual( { action: 'follow', result: 'no-target', prevent: false } );
 } );
 
-test( 'Store opens the link and flashes green right away, starting its own cooldown', () =>
+test( 'Store opens the link and flashes blue right away, starting its own cooldown', () =>
 {
 	expect( Decide( { action: 'store' } ) ).toEqual( {
 		action: 'store',
@@ -93,7 +93,7 @@ test( 'Store opens the link and flashes green right away, starting its own coold
 	} );
 } );
 
-test( 'on SteamDB a button is clicked right here, and flashes green right away', () =>
+test( 'on SteamDB a button is clicked right here, and flashes blue right away', () =>
 {
 	expect( Decide( { action: 'wishlist' } ) ).toEqual( {
 		action: 'wishlist',

@@ -130,7 +130,7 @@ The extension (everything that goes into the ZIP):
 | File | Purpose |
 |------|---------|
 | `manifest.json` | Extension manifest (Manifest V3, Chrome and Firefox) |
-| `shared.js` | Shortcut list, default keys and options, the rules for which keys can be used, the settings store (loading, saving, sync) and key matching. Used by `content.js`, `options.js`, `settings-page.js`, `tabs.js` and `background.js` |
+| `shared.js` | Shortcut list, default keys and options, the rules for which keys can be used, the settings store (loading, saving, sync) and key matching, and what each key press result means. Used by `content.js`, `key-press.js`, `options.js`, `settings-page.js`, `diagnostics.js`, `tabs.js` and `background.js` |
 | `hover-target.js` | Finds the game under the mouse on steamdb.info and the Steam store, and how each shortcut works there |
 | `key-press.js` | Decides what a shortcut press does: whether Steam is turned on, what's under the mouse, the cooldown, the flash and what's recorded. Never touches the page, so it's tested with plain objects |
 | `page-bridge.js` | Decides what an answer from Steam's page or from `background.js` means for a press: what to record and what to flash, and how long to wait. Never touches the page, so it's tested with plain objects |

@@ -34,7 +34,7 @@ test( 'W, E and R press Steam\'s Wishlist, Follow and Ignore buttons', async( { 
 } );
 
 
-test( 'the page answers each press, and the button flashes green once it has', async( { page } ) =>
+test( 'the page answers each press, and the button flashes blue once it has', async( { page } ) =>
 {
 	await OpenWithContentScript( page, { url: URL, html: SteamStorePage() } );
 	await page.keyboard.press( 'KeyW' );
@@ -43,7 +43,7 @@ test( 'the page answers each press, and the button flashes green once it has', a
 	await expect.poll( () => KeyResults( page ) ).toEqual( [ 'wishlist done' ] );
 } );
 
-// Say an old tab after an update, or an event renamed on one side only. It used to flash green and say "done".
+// Say an old tab after an update, or an event renamed on one side only. It used to flash blue and say "done".
 test( 'when nothing in the page answers, the press flashes amber after a second and says so', async( { page } ) =>
 {
 	await OpenWithContentScript( page, { url: URL, html: SteamStorePage() } );

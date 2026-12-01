@@ -156,7 +156,7 @@ test.describe( 'capsules', () =>
 		expect( await SentMessages( page ) ).toEqual( [ OpenStoreMessage( 'https://store.steampowered.com/app/555/Cat_Cafe/' ) ] );
 	} );
 
-	test( 'a capsule\'s press waits for its menu, then flashes the game green and says done', async( { page } ) =>
+	test( 'a capsule\'s press waits for its menu, then flashes the game blue and says done', async( { page } ) =>
 	{
 		const link = page.locator( 'a[href*="/app/444/"]' );
 

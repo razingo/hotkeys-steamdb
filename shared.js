@@ -1,6 +1,6 @@
 'use strict';
 
-// Shared by content.js, options.js, settings-page.js, tabs.js and background.js
+// Shared by content.js, key-press.js, options.js, settings-page.js, diagnostics.js, tabs.js and background.js
 //
 // Settings are stored under "settings" in storage.sync, or storage.local when the user turns sync off.
 // That choice is stored as "syncSettings" in storage.local.
@@ -294,7 +294,7 @@ var SameSettings = ( a, b ) =>
 };
 
 /**
- * The settings store: the only thing that reads or writes settings. content.js and options.js talk to it,
+ * The settings store: the only thing that reads or writes settings. content.js, options.js and diagnostics.js talk to it,
  * nothing else keeps its own copy as the truth.
  *
  * - load(): the current settings, or the defaults if they can't be read, so the shortcuts still work
@@ -797,7 +797,7 @@ var JudgeShortcut = ( shortcut, { action, others = [], platform = PLATFORM } ) =
 };
 
 // A shared key: two actions with the same shortcut. Everything about who wins one is decided below.
-// When a key is pressed, content.js uses the first action in SHORTCUT_ACTIONS that matches, so in stored settings
+// When a key is pressed, ActionForKey (through KeyGate) takes the first action in SHORTCUT_ACTIONS that matches, so in stored settings
 // the earlier action wins and the later one gets the note. A newly pressed key can't take one any other action has.
 
 /** Who wins against `id`: their names and shortcuts, for JudgeShortcut */
