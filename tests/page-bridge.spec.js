@@ -8,8 +8,6 @@
 const { test, expect } = require( '@playwright/test' );
 const { LoadScripts } = require( './helpers' );
 
-test.skip( ( { browserName } ) => browserName !== 'chromium', 'No browser needed, runs once' );
-
 const { PageBridge } = LoadScripts( [ 'page-bridge.js' ] );
 
 /** Runs the events from the start and collects every step */

@@ -8,8 +8,6 @@
 const { test, expect } = require( '@playwright/test' );
 const { LoadScripts } = require( './helpers' );
 
-test.skip( ( { browserName } ) => browserName !== 'chromium', 'No browser needed, runs once' );
-
 const { DecidePress, PressSession, CooldownsOf, NormalizeSettings } = LoadScripts( [ 'shared.js', 'rulebook.js', 'page-bridge.js', 'key-press.js' ] );
 
 // Stand-ins for the elements the hover target points at

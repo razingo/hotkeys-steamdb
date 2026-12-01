@@ -7,8 +7,6 @@
 const { test, expect } = require( '@playwright/test' );
 const { NodePage, InstallFakeExtensionApi, Key, SettingsWith } = require( './helpers' );
 
-test.skip( ( { browserName } ) => browserName !== 'chromium', 'No browser needed, runs once' );
-
 /** The scripts the bug report details need, in Node, behind the pretend extension storage, with a page-like evaluate */
 let page;
 const Open = async( storage = {} ) =>

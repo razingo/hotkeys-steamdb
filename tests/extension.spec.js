@@ -19,6 +19,9 @@ const { SteamSalePage } = require( './pages/steam-sale' );
 
 test.skip( ( { browserName } ) => browserName !== 'chromium', 'Playwright can only load extensions into Chromium' );
 
+// The waits for PAST_COOLDOWN_MS are real time on purpose: the real extension runs on the browser's own clock, which
+// the pretend clock of the other tests can't reach.
+
 /** A fresh copy of the built extension (dist/extension, the same files as the ZIP), so each test starts clean */
 const CopyExtension = () =>
 {
@@ -205,6 +208,8 @@ test( 'the install step adds the content scripts to open tabs, and every key sti
 	await steamdb.waitForTimeout( PAST_COOLDOWN_MS );
 	await steamdb.keyboard.press( 'KeyQ' );
 	await expect.poll( () => context.pages().length ).toBe( pages + 1 );
+
+	// Nothing to wait for here: a second tab would be the failure, so give one a moment to show up
 	await steamdb.waitForTimeout( 500 );
 	expect( context.pages().length ).toBe( pages + 1 );
 	await expect.poll( Results ).toEqual( expect.arrayContaining( [ 'store done' ] ) );
@@ -231,8 +236,10 @@ test( 'Q opens the store page when the background script has been stopped', asyn
 	} );
 	await cdp.send( 'ServiceWorker.enable' );
 	await cdp.send( 'ServiceWorker.stopAllWorkers' );
-	await page.waitForTimeout( 500 );
-	test.skip( status === '', 'Chrome did not report on the background script here, so it can not be shown stopped' );
+
+	// Waits for Chrome to report on it, instead of a fixed time. Some Chromiums never do.
+	const reported = await expect.poll( () => status, { timeout: 2000 } ).not.toBe( '' ).then( () => true, () => false );
+	test.skip( !reported, 'Chrome did not report on the background script here, so it can not be shown stopped' );
 	await expect.poll( () => status, { timeout: 5000 } ).toBe( 'stopped' );
 
 	await page.waitForTimeout( PAST_COOLDOWN_MS );

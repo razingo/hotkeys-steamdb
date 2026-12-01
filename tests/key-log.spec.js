@@ -7,8 +7,6 @@
 const { test, expect } = require( '@playwright/test' );
 const { NodePage, InstallFakeExtensionApi } = require( './helpers' );
 
-test.skip( ( { browserName } ) => browserName !== 'chromium', 'No browser needed, runs once' );
-
 /** The scripts behind the pretend extension storage, fresh for each test, with a page-like evaluate (helpers.js) */
 let page;
 test.beforeEach( () =>

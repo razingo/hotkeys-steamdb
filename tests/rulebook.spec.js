@@ -25,8 +25,6 @@ const BUILD = `window.Build = ( s, platform ) =>
 	return full;
 };`;
 
-test.skip( ( { browserName } ) => browserName !== 'chromium', 'No browser needed, runs once' );
-
 // The rulebook doesn't touch a page, so it runs in Node with a page-like evaluate (helpers.js), fresh for each test
 const SCRIPTS = [ 'shared.js', 'rulebook.js', 'page-bridge.js', 'key-press.js' ];
 let page;

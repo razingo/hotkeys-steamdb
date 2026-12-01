@@ -44,8 +44,6 @@ const SharedNames = ( file ) =>
 /** Runs these scripts together in Node and gives back what they share, so the checks use the real lists */
 const Shared = ( ...files ) => LoadScripts( files, { dir: ROOT } );
 
-test.skip( ( { browserName } ) => browserName !== 'chromium', 'No browser needed, runs once' );
-
 // What the ZIP should hold, written out by hand on purpose: build.ps1 works the list out from manifest.json and
 // options.html, and this checks it got exactly this. A new file means adding it here too, which is the point.
 const SHIPPED = [

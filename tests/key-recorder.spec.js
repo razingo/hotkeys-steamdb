@@ -7,8 +7,6 @@
 const { test, expect } = require( '@playwright/test' );
 const { NodePage } = require( './helpers' );
 
-test.skip( ( { browserName } ) => browserName !== 'chromium', 'No browser needed, runs once' );
-
 /** The scripts, fresh for each test, run in Node with a page-like evaluate (helpers.js) */
 let page;
 test.beforeEach( () =>
