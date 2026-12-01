@@ -25,7 +25,7 @@
 	// One slider per slider setting, also marked with data-setting. Its range comes from SETTINGS, and the numbers in
 	// the notes from shared.js, so the page can't say something the code doesn't do. Inside .slider-setting, which
 	// is hidden while the switch it needs is off, are the slider and the number written next to it.
-	/** @type {Record<string, {input: HTMLInputElement, box: HTMLElement, output: HTMLElement, timer: number, dragging: boolean}>} */
+	/** @type {Record<string, {input: HTMLInputElement, box: HTMLElement, output: HTMLElement, timer: number}>} */
 	const sliders = {};
 
 	for( const input of /** @type {HTMLInputElement[]} */ ( [ ...document.querySelectorAll( 'input[type="range"][data-setting]' ) ] ) )
@@ -33,7 +33,7 @@
 		const { min, max, step } = SETTINGS.find( ( { id } ) => id === input.dataset.setting );
 		const box = input.closest( '.slider-setting' );
 		Object.assign( input, { min, max, step } );
-		sliders[ input.dataset.setting ] = { input, box, output: box.querySelector( 'output' ), timer: 0, dragging: false };
+		sliders[ input.dataset.setting ] = { input, box, output: box.querySelector( 'output' ), timer: 0 };
 	}
 
 	document.getElementById( 'cooldown-default' ).textContent = SecondsText( STEAM_COOLDOWN.default );
@@ -147,11 +147,7 @@
 			slider.box.hidden = view.hidden;
 			slider.input.disabled = view.disabled;
 
-			// Not while it's being moved, or a settings update (from the save just made, say) would pull it back
-			if( !slider.dragging && !slider.timer )
-			{
-				ShowSlider( slider, view );
-			}
+			ShowSlider( slider, view );
 		}
 	};
 
@@ -236,6 +232,16 @@
 				clearTimeout( resetTimer );
 				resetTimer = setTimeout( () => Dispatch( { type: 'reset-timeout' } ), effect.armReset );
 			}
+			else if( 'armSlider' in effect )
+			{
+				const slider = sliders[ effect.armSlider.id ];
+				clearTimeout( slider.timer );
+				slider.timer = setTimeout( () => Dispatch( { type: 'slider-timeout', id: effect.armSlider.id } ), effect.armSlider.ms );
+			}
+			else if( 'clearSlider' in effect )
+			{
+				clearTimeout( sliders[ effect.clearSlider ].timer );
+			}
 			else if( 'putBack' in effect )
 			{
 				settings = stored;
@@ -298,42 +304,15 @@
 		box.addEventListener( 'change', () => Dispatch( { type: 'set', id: box.dataset.setting, value: box.checked } ) );
 	}
 
-	// The number follows the slider as it moves. It's saved once it's let go, or SLIDER_SAVE_MS after the last move
-	// (arrow keys, or holding it still), so a drag or a run of arrow presses is one save and one "Saved".
-	const SLIDER_SAVE_MS = 400;
-
+	// What a slider does with these is SettingsPage's call (the number follows it, and it saves once it's let go or still)
 	for( const [ id, slider ] of Object.entries( sliders ) )
 	{
-		const setting = SETTINGS.find( ( { id: other } ) => other === id );
-		const Value = () => setting.Valid( Number( slider.input.value ) );
+		slider.input.addEventListener( 'pointerdown', () => Dispatch( { type: 'slider-down', id } ) );
+		slider.input.addEventListener( 'input', () => Dispatch( { type: 'slider-input', id, value: Number( slider.input.value ) } ) );
 
-		const Save = () =>
-		{
-			clearTimeout( slider.timer );
-			slider.timer = 0;
-			Dispatch( { type: 'set', id, value: Value() } );
-		};
-
-		slider.input.addEventListener( 'pointerdown', () => slider.dragging = true );
-		slider.input.addEventListener( 'input', () =>
-		{
-			ShowSlider( slider, SliderView( setting, Value() ) );
-			clearTimeout( slider.timer );
-			slider.timer = setTimeout( Save, SLIDER_SAVE_MS );
-		} );
-
-		// Let go, or moved away from: saved straight away if it hasn't been
 		for( const type of [ 'pointerup', 'pointercancel', 'blur' ] )
 		{
-			slider.input.addEventListener( type, () =>
-			{
-				slider.dragging = false;
-
-				if( slider.timer )
-				{
-					Save();
-				}
-			} );
+			slider.input.addEventListener( type, () => Dispatch( { type: 'slider-release', id } ) );
 		}
 	}
 
