@@ -6,7 +6,7 @@
 	--panel: rgba(0, 0, 0, 0.2);
 	--panel-border: rgba(255, 255, 255, 0.06);
 	--text: #c7d5e0;
-	--text-strong: #fff;
+	--text-strong: #ffffff;
 	--muted: #8f98a0;
 	--accent: #66c0f4;
 	--accent-dim: rgba(102, 192, 244, 0.2);
@@ -15,11 +15,36 @@
 	--danger: #ff7b6b;
 	--warning: #e8b64c;
 	--notice: rgba(102, 192, 244, 0.08);
-	--green-from: #75b022;
-	--green-to: #588a1b;
+	/* Steam's green, a shade darker than Steam's own so its text stays readable (4.5:1, tests/package.spec.js) */
+	--green-from: #466f13;
+	--green-to: #3a5e10;
 	--green-text: #d2efa9;
-	--green-hover-from: #8ed629;
-	--green-hover-to: #6aa621;
+	--green-hover-from: #4f7d17;
+	--green-hover-to: #416a12;
+
+	/* The one column everything lines up to: header, content and footer */
+	--column: 520px;
+	--gutter: 16px;
+
+	/* One corner size for everything but the round switch */
+	--radius: 3px;
+
+	/* Edges and the keycap's shading */
+	--edge: #000;
+	--topbar-bottom: #1f2d3d;
+	--key-top: #3d4c5b;
+	--key-hover-top: #47596b;
+	--key-hover-bottom: #3a4a5b;
+
+	/* A key being recorded, and Steam's blue hover on buttons. Their light ends stop a shade darker than Steam's,
+	   so white text on them stays readable (4.5:1, tests/package.spec.js). */
+	--recording-from: #256fbf;
+	--recording-to: #1a44c2;
+	--hover-from: #2f6585;
+	--hover-to: #3a7bab;
+
+	--danger-dim: rgba(255, 123, 107, 0.08);
+	--mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
 }
 
 * {
@@ -49,9 +74,10 @@ body {
 /* Header with tabs */
 
 .topbar {
-	padding: 16px 16px 0;
-	background: linear-gradient(to bottom, var(--bg-top) 0%, #1f2d3d 100%);
-	border-bottom: 1px solid #000;
+	/* The band spans the window; what's in it lines up with the content column below */
+	padding: 16px max(var(--gutter), calc((100% - var(--column)) / 2 + var(--gutter))) 0;
+	background: linear-gradient(to bottom, var(--bg-top) 0%, var(--topbar-bottom) 100%);
+	border-bottom: 1px solid var(--edge);
 }
 
 .topbar h1 {
@@ -94,9 +120,9 @@ body {
 main {
 	flex: 1;
 	width: 100%;
-	max-width: 520px;
+	max-width: var(--column);
 	margin: 0 auto;
-	padding: 4px 16px 16px;
+	padding: 4px var(--gutter) 16px;
 }
 
 h2 {
@@ -131,10 +157,10 @@ strong {
 
 .panel,
 .shortcuts,
-.toggle {
+.toggles {
 	background: var(--panel);
 	border: 1px solid var(--panel-border);
-	border-radius: 3px;
+	border-radius: var(--radius);
 }
 
 .panel {
@@ -173,7 +199,9 @@ strong {
 	min-width: 0;
 }
 
-.row-name {
+/* A shortcut's or an option's name: the same colour in both lists */
+.row-name,
+.toggle-title {
 	color: var(--text-strong);
 }
 
@@ -191,6 +219,10 @@ strong {
 .row-warning {
 	flex-basis: 100%;
 	color: var(--warning);
+
+	/* A second line starts under the text, not under the sign */
+	padding-left: 1.3em;
+	text-indent: -1.3em;
 }
 
 .row-warning::before {
@@ -205,7 +237,8 @@ button {
 
 a:focus-visible,
 button:focus-visible,
-input:focus-visible {
+input:focus-visible,
+textarea:focus-visible {
 	outline: 2px solid var(--accent);
 	outline-offset: 2px;
 }
@@ -214,46 +247,63 @@ input:focus-visible {
 .key {
 	min-width: 100px;
 	padding: 5px 10px;
-	background: linear-gradient(to bottom, #3d4c5b 0%, var(--key-bg) 100%);
+	background: linear-gradient(to bottom, var(--key-top) 0%, var(--key-bg) 100%);
 	border: 1px solid var(--key-border);
-	border-radius: 3px;
+	border-radius: var(--radius);
 	box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 2px 0 var(--key-border);
 	color: var(--text-strong);
-	font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+	font-family: var(--mono);
 	font-size: 13px;
 	text-align: center;
 }
 
-.key:hover {
-	background: linear-gradient(to bottom, #47596b 0%, #3a4a5b 100%);
+/* Only while it can be clicked: a locked key (settings couldn't be read) stays still */
+.key:enabled:hover {
+	background: linear-gradient(to bottom, var(--key-hover-top) 0%, var(--key-hover-bottom) 100%);
 }
 
+/* Pressed down, like a key */
+.key:enabled:active {
+	transform: translateY(1px);
+	box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 1px 0 var(--key-border);
+}
+
+/* Off: an empty slot rather than a keycap, so it can't be mistaken for a locked key */
 .key.off {
-	color: var(--muted);
-	font-family: inherit;
-	font-style: italic;
-}
-
-.key.recording {
-	background: linear-gradient(to right, #47bfff 0%, #1a44c2 100%);
-	border-color: #1a44c2;
-	color: #fff;
+	background: transparent;
+	border-style: dashed;
+	border-color: var(--muted);
+	box-shadow: none;
+	color: var(--text);
 	font-family: inherit;
 }
 
-.clear {
+.key.off:enabled:hover {
+	background: var(--accent-dim);
+}
+
+/* Keeps the keycap font, so "Ctrl + …" doesn't jump when the key lands. Still blue with the mouse over it. */
+.key.recording,
+.key.recording:enabled:hover {
+	background: linear-gradient(to right, var(--recording-from) 0%, var(--recording-to) 100%);
+	border-color: var(--recording-to);
+	color: var(--text-strong);
+}
+
+/* A small × button: a row's "turn off" and the welcome's "close" */
+.icon-button {
 	width: 28px;
 	height: 28px;
 	padding: 0;
 	background: none;
 	border: none;
-	border-radius: 3px;
+	border-radius: var(--radius);
 	color: var(--muted);
 	font-size: 18px;
 	line-height: 1;
 }
 
-.clear:hover {
+.icon-button:hover {
 	background: var(--accent-dim);
 	color: var(--text-strong);
 }
@@ -266,9 +316,9 @@ kbd {
 	padding: 0 4px;
 	background: var(--key-bg);
 	border: 1px solid var(--key-border);
-	border-radius: 3px;
+	border-radius: var(--radius);
 	color: var(--text);
-	font-family: ui-monospace, Consolas, monospace;
+	font-family: var(--mono);
 	font-size: 11px;
 }
 
@@ -318,11 +368,16 @@ kbd {
 }
 
 .toggle input[role="switch"]:checked::before {
-	background: #fff;
+	background: var(--text-strong);
 	transform: translateX(16px);
 }
 
-.toggle:hover input[role="switch"]:not(:checked) {
+/* The whole row is clickable, so the whole row answers the mouse */
+.toggle:hover:not(:has( input:disabled )) {
+	background: rgba(255, 255, 255, 0.03);
+}
+
+.toggle:hover input[role="switch"]:not(:checked):enabled {
 	border-color: var(--muted);
 }
 
@@ -351,12 +406,20 @@ kbd {
 	.toggle input[role="switch"]::before {
 		transition: none;
 	}
+
+	.key:enabled:active {
+		transform: none;
+	}
 }
 
+/* The options are one list, like the shortcuts above them */
 .toggles {
 	display: flex;
 	flex-direction: column;
-	gap: 6px;
+}
+
+.toggle + .toggle {
+	border-top: 1px solid var(--panel-border);
 }
 
 .toggle-note {
@@ -389,20 +452,20 @@ kbd {
 	padding: 6px 14px;
 	background: var(--accent-dim);
 	border: none;
-	border-radius: 2px;
+	border-radius: var(--radius);
 	color: var(--accent);
 	white-space: nowrap;
 }
 
-.btn-steam:hover {
-	background: linear-gradient(-60deg, #417a9b 5%, #67c1f5 95%);
-	color: #fff;
+.btn-steam:enabled:hover {
+	background: linear-gradient(-60deg, var(--hover-from) 5%, var(--hover-to) 95%);
+	color: var(--text-strong);
 }
 
 /* Reset waiting for its second click */
 .btn-steam.confirm {
 	background: var(--warning);
-	color: #1b2838;
+	color: var(--bg);
 }
 
 /* The message line sticks to the bottom of the window, so it's in view in the toolbar popup too, which is too short
@@ -410,17 +473,37 @@ kbd {
 .status {
 	position: sticky;
 	bottom: 0;
-	margin: 12px 0 0;
-	padding: 8px 12px;
-	border-top: 1px solid var(--panel-border);
+	margin: 12px calc(-1 * var(--gutter)) 0;
+	padding: 8px var(--gutter);
+	border-top: 1px solid var(--edge);
 	background: var(--bg-top);
 	color: var(--text);
 	font-size: 12px;
+
+	/* Out to both edges of the window, whatever the column's width, with a soft shadow above it over the content */
+	box-shadow: 0 0 0 100vmax var(--bg-top), 0 -8px 12px -4px rgba(0, 0, 0, 0.5);
+	clip-path: inset(-20px -100vmax 0);
 }
 
 .status:empty {
+	margin-top: 0;
 	padding: 0;
 	border: 0;
+	box-shadow: none;
+}
+
+/* Heard by screen readers but not drawn, when it only repeats what's on the screen (a refused key's own row) */
+.status.spoken-only {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	margin: 0;
+	padding: 0;
+	overflow: hidden;
+	border: 0;
+	box-shadow: none;
+	clip-path: inset(50%);
+	white-space: nowrap;
 }
 
 /* An error stays until your next click or key press */
@@ -436,14 +519,11 @@ kbd {
 	cursor: default;
 }
 
-/* Shown once, after installing (options.html?welcome) */
+/* Shown once, after installing (options.html?welcome). A notice like the others, with room for its × */
 .welcome {
 	position: relative;
-	margin: 0 0 12px;
-	padding: 10px 36px 10px 12px;
-	border: 1px solid var(--accent-dim);
-	border-radius: 4px;
-	background: var(--notice);
+	margin: 16px 0 12px;
+	padding-right: 36px;
 }
 
 .welcome h2 {
@@ -458,30 +538,16 @@ kbd {
 	position: absolute;
 	top: 6px;
 	right: 6px;
-	width: 28px;
-	height: 28px;
-	border: 0;
-	border-radius: 4px;
-	background: none;
-	color: var(--muted);
-	font-size: 18px;
-	cursor: pointer;
 }
 
-.welcome-close:hover,
-.welcome-close:focus-visible {
-	background: var(--accent-dim);
-	color: var(--text-strong);
-}
-
-/* The settings couldn't be read: above the tabs' content, on every tab, until a read works */
+/* The settings couldn't be read: above the tabs' content, on every tab, until a read works. A notice in red. */
 .unreadable {
-	margin: 0 0 12px;
-	padding: 8px 10px;
-	border: 1px solid var(--danger);
-	border-radius: 4px;
+	margin: 16px 0 12px;
+	padding: 10px 12px;
+	background: var(--danger-dim);
+	border-left: 3px solid var(--danger);
+	border-radius: var(--radius);
 	color: var(--danger);
-	font-size: 12px;
 }
 
 /* The About tab's bug report details */
@@ -493,15 +559,14 @@ kbd {
 }
 
 .details {
-	box-sizing: border-box;
 	width: 100%;
 	margin-top: 10px;
 	padding: 8px;
 	background: var(--bg);
 	border: 1px solid var(--accent-dim);
-	border-radius: 2px;
+	border-radius: var(--radius);
 	color: var(--text);
-	font: 12px/1.4 ui-monospace, Consolas, monospace;
+	font: 12px/1.4 var(--mono);
 	resize: vertical;
 }
 
@@ -522,42 +587,39 @@ a:hover {
 	gap: 10px;
 	padding: 12px 16px;
 	background: var(--bg-top);
-	border-top: 1px solid #000;
+	border-top: 1px solid var(--edge);
 }
 
-.btn-coffee {
+/* The footer's two link buttons share their shape */
+.btn-footer {
 	display: inline-flex;
 	align-items: center;
 	gap: 8px;
 	padding: 8px 18px;
-	background: linear-gradient(to right, var(--green-from) 5%, var(--green-to) 95%);
-	border-radius: 2px;
-	box-shadow: 0 2px 4px rgba(0, 0, 0, 0.4);
-	color: var(--green-text);
+	border-radius: var(--radius);
 	font-size: 14px;
 	text-decoration: none;
+}
+
+.btn-coffee {
+	background: linear-gradient(to right, var(--green-from) 5%, var(--green-to) 95%);
+	box-shadow: 0 2px 4px rgba(0, 0, 0, 0.4);
+	color: var(--green-text);
 	text-shadow: 1px 1px 0 rgba(0, 0, 0, 0.3);
 }
 
 .btn-coffee:hover {
 	background: linear-gradient(to right, var(--green-hover-from) 5%, var(--green-hover-to) 95%);
-	color: #fff;
+	color: var(--text-strong);
 }
 
-/* Steam's dark blue secondary button, next to the green one */
+/* Steam's dark blue secondary button, next to the green one, like .btn-steam */
 .btn-github {
-	display: inline-flex;
-	align-items: center;
-	gap: 8px;
-	padding: 8px 18px;
 	background: var(--accent-dim);
-	border-radius: 2px;
 	color: var(--accent);
-	font-size: 14px;
-	text-decoration: none;
 }
 
 .btn-github:hover {
-	background: linear-gradient(-60deg, #417a9b 5%, #67c1f5 95%);
-	color: #fff;
+	background: linear-gradient(-60deg, var(--hover-from) 5%, var(--hover-to) 95%);
+	color: var(--text-strong);
 }

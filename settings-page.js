@@ -172,12 +172,13 @@ var RecordKey = ( state, event, settings ) =>
  *   that went (the clipboard and storage are options.js's job).
  *
  * @typedef {{save: string, shortcut: Shortcut} | {turnOff: string} | {setOption: {id: string, on: boolean}} |
- *   {setSync: {on: boolean, keep?: string}} | {focus: string} | {status: string, error?: boolean} | {armReset: number} |
+ *   {setSync: {on: boolean, keep?: string}} | {focus: string} | {status: string, error?: boolean, spokenOnly?: boolean} | {armReset: number} |
  *   {reset: true} | {putBack: true} | {copyDetails: true} | {clearDetails: true}} SettingsPageEffect
  *   focus is an element id. status is also what screen readers hear: the status line is a polite live region, below
  *   the tabs so it shows on every tab. A message fades after a few seconds; an error stays until the next click or key.
  *   armReset: call back with reset-timeout after that many ms. putBack: show the stored settings again,
- *   because the change on screen wasn't saved. A status of '' takes the current message away.
+ *   because the change on screen wasn't saved. A status of '' takes the current message away. spokenOnly: screen
+ *   readers hear it, but it isn't drawn, because it only repeats what's already on the screen (a row's own error).
  */
 
 /** @type {SettingsPageState} */
@@ -220,10 +221,10 @@ var SettingsPage = ( state, event, settings = null ) =>
 
 		const { effect, judged, handled, state: recorder } = RecordKey( state.recorder, /** @type {RecorderEvent} */ ( event ), settings );
 
-		// A refused key: say why out loud too, not only in red on the row
+		// A refused key: say why out loud too, not only in red on the row. The row already shows it, so it's only spoken.
 		if( judged?.verdict === 'refused' )
 		{
-			return Result( { recorder }, [ { status: judged.message } ], handled );
+			return Result( { recorder }, [ { status: judged.message, spokenOnly: true } ], handled );
 		}
 
 		// Starting to record: say what to do, since the button's new label isn't read out everywhere. When recording

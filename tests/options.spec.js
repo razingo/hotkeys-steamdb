@@ -69,6 +69,10 @@ test( 'refusals and warnings are read out, and each key is described by its own 
 
 	await expect( page.locator( '#status' ) ).toHaveText( 'Q is already used by Store. Pick another key.' );
 	await expect( page.locator( '#status' ) ).toHaveAttribute( 'aria-live', 'polite' );
+
+	// Read out, but not drawn a second time: the row already shows it in red
+	expect( ( await page.locator( '#status' ).boundingBox() ).height ).toBeLessThanOrEqual( 1 );
+	await expect( page.locator( '.row' ).getByText( 'Q is already used by Store. Pick another key.' ) ).toBeVisible();
 	await expect( KeyButton( page, 'Wishlist' ) ).toHaveAccessibleDescription( /Add to or remove from wishlist.*Q is already used by Store\. Pick another key\./ );
 
 	// A key saved with a warning says so along with "Saved"
@@ -632,4 +636,28 @@ test( 'opened any other way, there is no welcome', async( { page } ) =>
 	await OpenOptionsPage( page );
 
 	await expect( page.locator( '#welcome' ) ).toBeHidden();
+} );
+
+// An "Off" shortcut and a locked one (settings couldn't be read) used to look almost the same: a greyed keycap
+test( 'an Off shortcut looks like an empty slot, not like a locked keycap', async( { page } ) =>
+{
+	await OpenOptionsPage( page, { sync: { settings: SettingsWith( { shortcuts: { follow: null } } ) } } );
+
+	await expect( KeyButton( page, 'Follow' ) ).toHaveCSS( 'border-top-style', 'dashed' );
+	await expect( KeyButton( page, 'Follow' ) ).toHaveCSS( 'font-style', 'normal' );
+	await expect( KeyButton( page, 'Wishlist' ) ).toHaveCSS( 'border-top-style', 'solid' );
+} );
+
+// A hover rule once outranked it, so the key being recorded lost its blue while the mouse was still on it
+test( 'the key being recorded stays blue with the mouse over it, in the keycap font', async( { page } ) =>
+{
+	await OpenOptionsPage( page );
+	const key = KeyButton( page, 'Wishlist' );
+
+	await key.click();
+	await key.hover();
+
+	await expect( key ).toHaveClass( /recording/ );
+	expect( await key.evaluate( ( el ) => getComputedStyle( el ).backgroundImage ) ).toMatch( /linear-gradient\(to right/ );
+	expect( await key.evaluate( ( el ) => getComputedStyle( el ).fontFamily ) ).toMatch( /monospace/ );
 } );

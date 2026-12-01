@@ -42,11 +42,12 @@
 
 	// The status line is a polite live region below the tabs, so it shows and is read out on every tab.
 	// A message fades after a few seconds; an error stays until the next click or key press.
-	const ShowStatus = ( text, error = false ) =>
+	const ShowStatus = ( text, error = false, spokenOnly = false ) =>
 	{
 		clearTimeout( statusTimer );
 		status.textContent = text;
 		status.classList.toggle( 'error', error );
+		status.classList.toggle( 'spoken-only', spokenOnly );
 
 		if( !error )
 		{
@@ -207,7 +208,7 @@
 			}
 			else if( 'status' in effect )
 			{
-				ShowStatus( effect.status, effect.error );
+				ShowStatus( effect.status, effect.error, effect.spokenOnly );
 
 				if( effect.error )
 				{
