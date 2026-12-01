@@ -2,6 +2,26 @@
 
 What changed in each version. The newest is at the top.
 
+## 1.9.0
+
+### Added
+
+- Works with Steam in other languages. On game pages, W, E, R and T find Steam's buttons by Steam's own ids instead of their English labels, and on sale pages W finds the tile's wishlist button the same way. Store lists already worked in any language. On the front page's newer capsules, W and R work in English and Polish.
+
+### Fixed
+
+- On Steam, a green flash now always means it worked. The extension used to count a press as done the moment it was sent to Steam's page, so in a tab left open while the extension updated you could get a green flash for nothing. Now the page answers every press; with no answer within a second, it flashes amber and the bug report details say "no-answer".
+- When your settings can't be read, the settings page says so above the tabs and turns off its controls until they can, instead of showing the default shortcuts as if they were yours and then failing with "Could not save".
+- With "Also on the Steam store" turned off, the extension no longer searches Steam pages on every shortcut key, and typing in Steam's search box isn't recorded for the bug report.
+- A Store press on a link that isn't a Steam store page no longer starts the one-second cooldown.
+
+### For developers
+
+- New `key-press.js` decides what a press does (Steam on or off, the target, the cooldown, the flash and the record) and returns a plan that `content.js` carries out. It never touches the page, so `tests/key-press.spec.js` checks it with plain objects in Node.
+- `steam-page-click.js` answers every event with `hotkeys-steamdb:done` or `:unavailable`. A package test checks the event names match on both sides.
+- `SettingsStore.watch` passes why a read failed, if it did.
+- The mock pages moved out of `tests/helpers.js` into `tests/pages/`, one file per layout. New real samples: a game page in English and in Polish, and a sale tile.
+
 ## 1.8.1
 
 ### Fixed
