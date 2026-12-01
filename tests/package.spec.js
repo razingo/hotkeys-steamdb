@@ -32,6 +32,7 @@ const SHIPPED = [
 	'icons/icon-32.png',
 	'icons/icon-48.png',
 	'key-press.js',
+	'key-recorder.js',
 	'manifest.json',
 	'options.css',
 	'options.html',
@@ -170,8 +171,8 @@ test( 'every script and stylesheet options.html loads is packaged, with shared.j
 	const scripts = loaded.filter( ( file ) => file.endsWith( '.js' ) );
 	expect( scripts[ 0 ] ).toBe( 'shared.js' );
 
-	for( const [ file, needs ] of [ [ 'rulebook.js', [ 'shared.js' ] ], [ 'store.js', [ 'shared.js' ] ], [ 'settings-page.js', [ 'rulebook.js' ] ],
-		[ 'diagnostics.js', [ 'rulebook.js', 'store.js' ] ], [ 'options.js', [ 'store.js', 'settings-page.js', 'diagnostics.js' ] ] ] )
+	for( const [ file, needs ] of [ [ 'rulebook.js', [ 'shared.js' ] ], [ 'store.js', [ 'shared.js' ] ], [ 'key-recorder.js', [ 'rulebook.js' ] ], [ 'settings-page.js', [ 'rulebook.js', 'key-recorder.js' ] ],
+		[ 'diagnostics.js', [ 'rulebook.js', 'store.js' ] ], [ 'options.js', [ 'store.js', 'key-recorder.js', 'settings-page.js', 'diagnostics.js' ] ] ] )
 	{
 		expect( scripts.indexOf( file ), `${file} is loaded` ).toBeGreaterThan( 0 );
 
@@ -204,10 +205,11 @@ test( 'every setting in SETTINGS has exactly one control on the settings page, o
 } );
 
 // Only the settings page records keys and has a sync switch, so Steam and SteamDB pages don't load those files
-test( 'settings-page.js and diagnostics.js aren\'t content scripts', () =>
+test( 'key-recorder.js, settings-page.js and diagnostics.js aren\'t content scripts', () =>
 {
 	const contentScripts = manifest.content_scripts.flatMap( ( entry ) => entry.js );
 
+	expect( contentScripts ).not.toContain( 'key-recorder.js' );
 	expect( contentScripts ).not.toContain( 'settings-page.js' );
 	expect( contentScripts ).not.toContain( 'diagnostics.js' );
 } );
@@ -308,7 +310,7 @@ test( 'the README names every switch on the settings page the way the page does'
 // way the settings page writes them (SecondsText), so changing a number in shared.js means changing the docs too.
 test( 'the README gives the same cooldown and wait lengths as the code', () =>
 {
-	const { STEAM_COOLDOWN, STORE_COOLDOWN_MS, SecondsText, DecidePress } = Shared( 'shared.js', 'rulebook.js', 'page-bridge.js', 'key-press.js', 'settings-page.js' );
+	const { STEAM_COOLDOWN, STORE_COOLDOWN_MS, SecondsText, DecidePress } = Shared( 'shared.js', 'rulebook.js', 'page-bridge.js', 'key-press.js', 'key-recorder.js', 'settings-page.js' );
 	const readme = Read( 'README.md' );
 
 	for( const phrase of [
@@ -392,6 +394,12 @@ test( 'key-press.js shares only KeyGate, DecidePress and PressSession', () =>
 	expect( shared ).toEqual( [ 'KeyGate', 'DecidePress', 'PressSession' ] );
 } );
 
+test( 'key-recorder.js shares only RecordKey and RECORDER_START, and settings-page.js only what the page and the tests use', () =>
+{
+	expect( SharedNames( 'key-recorder.js' ) ).toEqual( [ 'RecordKey', 'RECORDER_START' ] );
+	expect( SharedNames( 'settings-page.js' ) ).toEqual( [ 'SETTINGS_PAGE_START', 'SettingsPage', 'RowView', 'SecondsText', 'ApplyChange', 'PageView', 'SettingsView' ] );
+} );
+
 test( 'page-bridge.js shares only PageBridge', () =>
 {
 	const shared = SharedNames( 'page-bridge.js' );
@@ -413,7 +421,7 @@ test( 'every result a key press can be recorded with has a sentence in KEY_RESUL
 test( 'every script\'s "Needs:" line lists exactly the shared names it uses', () =>
 {
 	const files = [ 'shared.js', 'rulebook.js', 'store.js', 'hover-target.js', 'key-press.js', 'page-bridge.js', 'content.js', 'steam-page-click.js',
-		'background.js', 'settings-page.js', 'diagnostics.js', 'tabs.js', 'options.js' ];
+		'background.js', 'key-recorder.js', 'settings-page.js', 'diagnostics.js', 'tabs.js', 'options.js' ];
 	const Code = ( file ) => Read( file ).replace( /\/\*[\s\S]*?\*\//g, '' ).replace( /^\s*\/\/.*$/gm, '' );
 	const sharedBy = Object.fromEntries( files.map( ( file ) => [ file, SharedNames( file ) ] ) );
 

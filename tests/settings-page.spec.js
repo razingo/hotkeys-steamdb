@@ -13,7 +13,7 @@ test.skip( ( { browserName } ) => browserName !== 'chromium', 'No browser needed
 let page;
 test.beforeEach( () =>
 {
-	page = NodePage( [ 'shared.js', 'rulebook.js', 'settings-page.js' ] );
+	page = NodePage( [ 'shared.js', 'rulebook.js', 'key-recorder.js', 'settings-page.js' ] );
 } );
 
 /** Runs the events from the start (sync off, as reported by the store) and collects every effect */
