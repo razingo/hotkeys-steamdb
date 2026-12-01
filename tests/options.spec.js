@@ -350,7 +350,7 @@ test( '"Change the cooldown" shows a slider whose number follows it, and turning
 	await OpenOptionsPage( page );
 
 	const toggle = page.getByRole( 'switch', { name: /Change the cooldown/ } );
-	const slider = page.getByRole( 'slider', { name: 'Cooldown for Wishlist, Follow and Ignore' } );
+	const slider = page.getByRole( 'slider', { name: 'Cooldown' } );
 	const shown = page.locator( '#cooldown-value' );
 
 	await expect( toggle ).not.toBeChecked();

@@ -354,6 +354,10 @@
 		settings = latest;
 		stored = latest;
 		Dispatch( { type: 'stored', syncOn: on, readError } );
+
+		// The switches slide only from now on (see .ready in options.css), not as they're first set to what's stored.
+		// A frame has to pass first, or the change that's just been drawn would still slide.
+		requestAnimationFrame( () => requestAnimationFrame( () => document.body.classList.add( 'ready' ) ) );
 	} );
 
 	// The welcome after installing (background.js opens options.html?welcome). Closing it also takes ?welcome off the
