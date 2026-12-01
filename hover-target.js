@@ -4,8 +4,8 @@
 //
 // Finds what's under the mouse and what each shortcut can do with it. Used by content.js.
 //
-// One finder per layout, all with the same shape: given what's under the mouse, return which game it's about and
-// the actions that work there, or null if this layout doesn't apply. On SteamDB there's one, the game popup. On Steam there are four,
+// One finder per layout, all with the same shape: given what's under the mouse, return which game it's about (appid,
+// when known) and the actions that work there, or null if this layout doesn't apply. On SteamDB there's one, the game popup. On Steam there are four,
 // tried in this order, because whatever is under the mouse comes before the game page's own buttons:
 //  1. a game in Steam's older store sections: list rows and recommendation boxes (they carry data-ds-appid)
 //  2. a box with its own Wishlist / Ignore buttons, such as an older front page recommendation
@@ -77,6 +77,9 @@ var FindHoverTarget = ( () =>
 	// A fully transparent element doesn't count as shown. Every browser the manifest allows has checkVisibility.
 	const IsVisible = ( el ) => el.checkVisibility( { checkOpacity: true, checkVisibilityCSS: true } );
 
+	// The elements under root that match the selector and are shown
+	const Shown = ( root, selector ) => [ ...root.querySelectorAll( selector ) ].filter( IsVisible );
+
 	// The label in the page's markup, hidden parts included
 	const LabelOf = ( el ) => ( el.textContent || el.getAttribute( 'aria-label' ) || '' ).trim().replace( /\s+/g, ' ' );
 
@@ -134,10 +137,11 @@ var FindHoverTarget = ( () =>
 	const IsSignedInToSteam = () => !!document.getElementById( 'account_pulldown' ) ||
 		!document.querySelector( 'a[href*="store.steampowered.com/login"], a[href^="/login"]' );
 
-	// Turns the buttons a layout found into actions: Store opens its link, the rest get clicked.
-	// Nothing to press (a signed-out game page, say) means no target, like everywhere else.
-	/** @param {Record<string, Element|undefined>} buttons */
-	const PressButtons = ( buttons ) =>
+	// Turns the buttons a layout found into the layout's target: Store opens its link, the rest get pressed the way
+	// `how` says (click on SteamDB, page-click on Steam). appid is the game, when the layout knows it; game is the element
+	// that is the game. Nothing to press (a signed-out game page, say) means no target, like everywhere else.
+	/** @param {'click'|'page-click'} how @param {Record<string, Element|undefined>} buttons @param {{appid?: string, game?: HTMLElement}} [about] @returns {{appid?: string, actions: Record<string, HoverAction>, game?: HTMLElement}|null} */
+	const PressButtons = ( how, buttons, { appid, game } = {} ) =>
 	{
 		/** @type {Record<string, HoverAction>} */
 		const actions = {};
@@ -153,24 +157,24 @@ var FindHoverTarget = ( () =>
 			const flash = IsVisible( element ) ? element : ( buttons.ignore ?? element );
 			const href = action === 'store' ? element.closest( 'a[href]' )?.href : undefined;
 
-			actions[ action ] = href ? { how: 'open', href, flash } : { how: IS_STEAM_STORE ? 'page-click' : 'click', element, flash };
+			actions[ action ] = href ? { how: 'open', href, flash } : { how, element, flash };
 		}
 
-		return Object.keys( actions ).length ? { actions } : null;
+		return Object.keys( actions ).length ? { appid, actions, game } : null;
 	};
 
 	// SteamDB's game popup, found from its Store button. Wishlist, Follow and Ignore are optional: steamdb.info only
 	// shows them when the SteamDB extension is installed.
 	const SteamDbPopup = () =>
 	{
-		const stores = [ ...document.querySelectorAll( CLICKABLE ) ].filter( ( el ) => LABELS.loose.store.test( LabelOf( el ) ) && IsVisible( el ) );
+		const stores = Shown( document, CLICKABLE ).filter( ( el ) => LABELS.loose.store.test( LabelOf( el ) ) );
 
 		// Prefer the most recently added one, popups are usually appended at the end of the page
 		for( const store of stores.reverse() )
 		{
 			const found = WalkUp( store.parentElement, 6, ( container ) =>
 			{
-				const buttons = [ ...container.querySelectorAll( CLICKABLE ) ].filter( IsVisible );
+				const buttons = Shown( container, CLICKABLE );
 
 				// Reached a container with another Store link, so we've walked out of the popup
 				if( buttons.some( ( el ) => el !== store && LABELS.loose.store.test( LabelOf( el ) ) ) )
@@ -190,8 +194,7 @@ var FindHoverTarget = ( () =>
 
 			if( found )
 			{
-				const target = PressButtons( found );
-				return target && { ...target, game: found.store };
+				return PressButtons( 'click', found, { game: found.store } );
 			}
 		}
 
@@ -247,7 +250,7 @@ var FindHoverTarget = ( () =>
 		}
 
 		// Links to a game page aren't action buttons, even when their text says "ON WISHLIST" (a badge on the image)
-		const buttons = [ ...container.querySelectorAll( STEAM_CLICKABLE ) ].filter( ( el ) => IsVisible( el ) && !AppIdOf( el.closest( 'a[href]' ) ) );
+		const buttons = Shown( container, STEAM_CLICKABLE ).filter( ( el ) => !AppIdOf( el.closest( 'a[href]' ) ) );
 		const Labelled = ( action ) => Innermost( buttons.filter( ( el ) => LABELS.exact[ action ].test( LabelOf( el ) ) ) );
 		const wishlist = Labelled( 'wishlist' );
 
@@ -270,8 +273,7 @@ var FindHoverTarget = ( () =>
 			return STOP;
 		}
 
-		const target = PressButtons( { store: gameLink, wishlist: wishlist[ 0 ], follow: Labelled( 'follow' )[ 0 ], ignore: Labelled( 'ignore' )[ 0 ] } );
-		return target && { appid: AppIdOf( gameLink ), game: gameLink, ...target };
+		return PressButtons( 'page-click', { store: gameLink, wishlist: wishlist[ 0 ], follow: Labelled( 'follow' )[ 0 ], ignore: Labelled( 'ignore' )[ 0 ] }, { appid: AppIdOf( gameLink ), game: gameLink } );
 	} );
 
 	// Steam's newer capsules (Discounts & Events, the Personal Calendar, ...) are links marked "Focusable".
@@ -279,7 +281,7 @@ var FindHoverTarget = ( () =>
 	// That button is found here and handed to steam-page-click.js, which only opens the menu and picks the option.
 	const CapsuleMenuButton = ( link ) => WalkUp( link, 4, ( container ) =>
 	{
-		const buttons = [ ...container.querySelectorAll( 'button' ) ].filter( IsVisible );
+		const buttons = Shown( container, 'button' );
 
 		if( buttons.length )
 		{
@@ -301,7 +303,7 @@ var FindHoverTarget = ( () =>
 		}
 
 		// Steam marks the button with a WishlistButton class, the same in every language
-		const marked = [ ...container.querySelectorAll( '.WishlistButton' ) ].find( IsVisible );
+		const marked = Shown( container, '.WishlistButton' )[ 0 ];
 
 		if( marked )
 		{
@@ -309,7 +311,7 @@ var FindHoverTarget = ( () =>
 		}
 
 		// Otherwise by its English text. Visible text only, so a wrapper around a hidden button doesn't count as the button.
-		const matching = [ ...container.querySelectorAll( 'div, span, button, a' ) ].filter( ( el ) => IsVisible( el ) && LABELS.tileWishlist.test( VisibleTextOf( el ) ) );
+		const matching = Shown( container, 'div, span, button, a' ).filter( ( el ) => LABELS.tileWishlist.test( VisibleTextOf( el ) ) );
 		return Innermost( matching )[ 0 ];
 	} );
 
@@ -341,8 +343,7 @@ var FindHoverTarget = ( () =>
 			};
 		}
 
-		const target = PressButtons( { store: link, wishlist: TileWishlistButton( link ) ?? undefined } );
-		return target && { appid, game: link, ...target };
+		return PressButtons( 'page-click', { store: link, wishlist: TileWishlistButton( link ) ?? undefined }, { appid, game: link } );
 	};
 
 	// 4. Wishlist, Follow and Ignore on a Steam game page (store.steampowered.com/app/...), in the box under the
@@ -358,8 +359,8 @@ var FindHoverTarget = ( () =>
 
 		// Found by Steam's own ids and classes, which are the same in every language. The English labels are only a
 		// fallback, in case Steam renames those.
-		const candidates = [ ...container.querySelectorAll( STEAM_CLICKABLE ) ].filter( IsVisible );
-		const ShownIn = ( areas ) => Innermost( [ ...document.querySelectorAll( areas ) ].flatMap( ( area ) => [ ...area.querySelectorAll( STEAM_CLICKABLE ) ] ).filter( IsVisible ) )[ 0 ];
+		const candidates = Shown( container, STEAM_CLICKABLE );
+		const ShownIn = ( areas ) => Innermost( [ ...document.querySelectorAll( areas ) ].flatMap( ( area ) => Shown( area, STEAM_CLICKABLE ) ) )[ 0 ];
 		const ByLabel = ( action ) => Innermost( candidates.filter( ( el ) => LABELS.loose[ action ].test( LabelOf( el ) ) ) )[ 0 ];
 		const [ wishlist, follow, ignore ] = [ 'wishlist', 'follow', 'ignore' ].map( ( action ) => ShownIn( GAME_PAGE_AREAS[ action ] ) ?? ByLabel( action ) );
 
@@ -368,8 +369,8 @@ var FindHoverTarget = ( () =>
 		const ignoreElsewhere = ignore ? document.getElementById( 'queue_ignore_menu_option_owned_elsewhere' ) ??
 			[ ...document.querySelectorAll( '[role="menuitem"]' ) ].find( ( el ) => LABELS.playedElsewhere.test( LabelOf( el ) ) ) : undefined;
 
-		const target = PressButtons( { wishlist, follow, ignore, ignoreElsewhere } );
-		return target && { appid: PageAppId(), ...target };
+		// No appid: the whole page is the game, and the page's own buttons are never skipped for being about it
+		return PressButtons( 'page-click', { wishlist, follow, ignore, ignoreElsewhere } );
 	};
 
 	const STEAM_LAYOUTS = [ OlderStoreSection, BoxWithButtons, OtherGameLink, GamePage ];
@@ -386,7 +387,7 @@ var FindHoverTarget = ( () =>
 				const target = Layout( hovered );
 
 				// The page's own game, shown again in a list or box on its page: the page's buttons handle it
-				if( !target || ( Layout !== GamePage && pageAppId && target.appid === pageAppId ) )
+				if( !target || ( pageAppId && target.appid === pageAppId ) )
 				{
 					continue;
 				}

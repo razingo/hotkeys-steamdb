@@ -182,27 +182,14 @@ test( 'every script and stylesheet options.html loads is packaged, with shared.j
 	}
 } );
 
-// page-bridge.js on one side and steam-page-click.js on the other can't share a file (one runs in the page's own
-// context), so each spells out the event names. A name on one side only would mean a key that quietly does nothing.
-test( 'every event page-bridge.js can send to the page has a listener there, and both sides agree on the answers and attributes', () =>
+// The names page-bridge.js and steam-page-click.js agree on are checked by sending every event to the real page
+// script, in tests/steam-store.spec.js. This is just the shape of an answer's name.
+test( 'an answer name is the answer and the press id', () =>
 {
 	const { PageBridge } = Shared( 'page-bridge.js' );
-	const Names = ( source, pattern ) => [ ...new Set( [ ...source.matchAll( pattern ) ].map( ( match ) => match[ 1 ] ) ) ].sort();
-	const page = Read( 'steam-page-click.js' );
 
 	expect( PageBridge.EVENTS.length ).toBeGreaterThan( 0 );
-	expect( Names( page, /addEventListener\( '(hotkeys-steamdb:[\w-]+)'/g ) ).toEqual( [ ...PageBridge.EVENTS ].sort() );
-
-	// Answers carry the press's id: hotkeys-steamdb:done:<id>
-	const answers = Names( page, /new CustomEvent\( `hotkeys-steamdb:(\w+):\$\{press\.id\}`/g );
-	expect( answers ).toEqual( [ ...PageBridge.ANSWERS ].sort() );
 	expect( PageBridge.AnswerEvent( 'done', 'x1' ) ).toBe( 'hotkeys-steamdb:done:x1' );
-
-	// The press's id and the time it may take go to the page as data attributes
-	for( const attribute of Object.values( PageBridge.ATTRIBUTES ) )
-	{
-		expect( page, `steam-page-click.js reads data-${attribute}` ).toContain( `el.dataset.${attribute}` );
-	}
 } );
 
 // A new setting is one line in SETTINGS plus one control marked with its id, which options.js wires up by itself
