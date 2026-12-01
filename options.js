@@ -125,6 +125,7 @@
 			key.title = row.label;
 			key.classList.toggle( 'recording', row.recording );
 			key.classList.toggle( 'off', row.off );
+			key.classList.toggle( 'warned', !!row.warning );
 			key.disabled = locked;
 			clear.disabled = locked || !row.canClear;
 			error.textContent = row.error;

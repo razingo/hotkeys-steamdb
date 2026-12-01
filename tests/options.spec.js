@@ -168,6 +168,10 @@ test( 'shows the warning for stored shortcuts too', async( { page } ) =>
 	await OpenOptionsPage( page, { sync: { settings: SettingsWith( { shortcuts: { wishlist: { code: 'Space', label: 'Space', ctrl: false, alt: false, shift: false, meta: false } } } ) } } );
 
 	await expect( page.locator( '.row' ).getByText( 'Space is also the browser\'s shortcut to scroll down.', { exact: false } ) ).toBeVisible();
+
+	// Its keycap shows it, and the others stay plain
+	await expect( KeyButton( page, 'Wishlist' ) ).toHaveClass( /\bwarned\b/ );
+	await expect( KeyButton( page, 'Store' ) ).not.toHaveClass( /\bwarned\b/ );
 } );
 
 // Holding a key the way a real keyboard does: the first press, then repeats (Playwright marks a second

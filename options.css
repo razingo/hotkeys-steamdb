@@ -298,6 +298,12 @@ textarea:focus-visible {
 	color: var(--text-strong);
 }
 
+/* A key that works but has a warning (Ctrl + F, say): an amber edge, so it doesn't look like a healthy one */
+.key.warned {
+	border-color: var(--warning);
+	box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 2px 0 var(--warning);
+}
+
 /* A small × button: a row's "turn off" and the welcome's "close" */
 .icon-button {
 	width: 28px;
@@ -442,6 +448,7 @@ body:not(.ready) .toggle input[role="switch"]::before {
 .toggle-note {
 	display: block;
 	margin-top: 2px;
+	text-wrap: pretty;
 }
 
 /* A slider, shown under the switch it needs (the cooldown one) while that's on. No line between them: they're one option, so they
@@ -504,14 +511,14 @@ body:not(.ready) .toggle input[role="switch"]::before {
 .slider-setting input[type="range"]::-webkit-slider-runnable-track {
 	height: 6px;
 	background: linear-gradient(to right, var(--accent) var(--fill), var(--key-bg) var(--fill));
-	border: 1px solid var(--key-border);
+	border: 1px solid var(--muted);
 	border-radius: var(--radius);
 }
 
 .slider-setting input[type="range"]::-moz-range-track {
 	height: 4px;
 	background: var(--key-bg);
-	border: 1px solid var(--key-border);
+	border: 1px solid var(--muted);
 	border-radius: var(--radius);
 }
 
@@ -545,11 +552,11 @@ body:not(.ready) .toggle input[role="switch"]::before {
 }
 
 .slider-setting input[type="range"]:enabled:hover::-webkit-slider-runnable-track {
-	border-color: var(--muted);
+	border-color: var(--text);
 }
 
 .slider-setting input[type="range"]:enabled:hover::-moz-range-track {
-	border-color: var(--muted);
+	border-color: var(--text);
 }
 
 /* Focus shows as a ring round the knob instead of a box round the whole width of the slider */
@@ -703,7 +710,7 @@ body:not(.ready) .toggle input[role="switch"]::before {
 
 	/* A greeting, not one of the small grey section labels */
 	color: var(--text-strong);
-	font-size: 14px;
+	font-size: 15px;
 	letter-spacing: 0;
 	text-transform: none;
 }
@@ -790,3 +797,41 @@ a:hover {
 	color: var(--text-strong);
 }
 
+/* High contrast mode, for the parts that count on our colours: buttons without a border, the bars, the keycap being
+   recorded, the button waiting for a second click and the open tab */
+@media (forced-colors: active) {
+	.btn-steam,
+	.icon-button {
+		border: 1px solid transparent;
+	}
+
+	.topbar,
+	.bottombar,
+	.status {
+		background: Canvas;
+		color: CanvasText;
+	}
+
+	.key.recording,
+	.key.recording:enabled:hover,
+	.btn-steam.confirm,
+	.btn-steam.confirm:enabled:hover {
+		background: Highlight;
+		color: HighlightText;
+	}
+
+	.key.warned {
+		border-style: double;
+		border-width: 3px;
+	}
+
+	.slider-row label,
+	.slider-value {
+		color: CanvasText;
+	}
+
+	.tabs [role="tab"][aria-selected="true"] {
+		color: Highlight;
+		border-bottom-color: Highlight;
+	}
+}
