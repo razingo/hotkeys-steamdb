@@ -11,9 +11,6 @@ node_modules/
 test-results/
 playwright-report/
 
-# Store listing material (kept locally, not published)
-store/
-
 # Editor and OS files
 .vscode/
 .idea/
