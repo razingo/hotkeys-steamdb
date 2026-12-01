@@ -11,8 +11,35 @@ const { ROOT, BUILT, ExtensionFiles, LoadScripts } = require( './helpers' );
 const manifest = JSON.parse( fs.readFileSync( path.join( ROOT, 'manifest.json' ), 'utf8' ) );
 const Read = ( file ) => fs.readFileSync( path.join( ROOT, file ), 'utf8' );
 
-/** The top-level names a script shares: its `var`s, including ones taken from an object like `var { A, B } = ...` */
-const SharedNames = ( file ) => [ ...Read( file ).matchAll( /^var (?:(\w+)|\{ ([\w, ]+) \})/gm ) ].flatMap( ( match ) => match[ 1 ] ? [ match[ 1 ] ] : match[ 2 ].split( ', ' ) );
+// What each script needs loaded first to run in Node. The ones that need a page (content.js, options.js and so on)
+// aren't here: they share nothing, and SharedNames reads them as text instead.
+const LOADS_AFTER = {
+	'shared.js': [],
+	'rulebook.js': [ 'shared.js' ],
+	'store.js': [ 'shared.js' ],
+	'hover-target.js': [],
+	'page-bridge.js': [],
+	'key-press.js': [ 'shared.js', 'rulebook.js', 'page-bridge.js' ],
+	'key-recorder.js': [ 'shared.js', 'rulebook.js' ],
+	'settings-page.js': [ 'shared.js', 'rulebook.js', 'key-recorder.js' ],
+	'diagnostics.js': [ 'shared.js', 'rulebook.js', 'store.js' ],
+};
+
+/**
+ * The names a script shares with the others: what it adds to the global space when it's loaded, in the order it
+ * defines them. Found by running the real script, so nothing it leaks by accident can hide. A script that needs a page
+ * can't run in Node, so its `var`s are read from its text.
+ */
+const SharedNames = ( file ) =>
+{
+	if( file in LOADS_AFTER )
+	{
+		const before = new Set( Object.keys( LoadScripts( LOADS_AFTER[ file ], { dir: ROOT } ) ) );
+		return Object.keys( LoadScripts( [ ...LOADS_AFTER[ file ], file ], { dir: ROOT } ) ).filter( ( name ) => !before.has( name ) );
+	}
+
+	return [ ...Read( file ).matchAll( /^var (?:(\w+)|\{ ([\w, ]+) \})/gm ) ].flatMap( ( match ) => match[ 1 ] ? [ match[ 1 ] ] : match[ 2 ].split( ', ' ) );
+};
 
 /** Runs these scripts together in Node and gives back what they share, so the checks use the real lists */
 const Shared = ( ...files ) => LoadScripts( files, { dir: ROOT } );
@@ -380,31 +407,31 @@ test( 'hover-target.js is told the site and never reads the address bar for it',
 	expect( Read( 'hover-target.js' ) ).not.toMatch( /location\.hostname/ );
 } );
 
-test( 'hover-target.js shares only FindHoverTarget', () =>
+// The helper scripts keep their top-level names to a few each (everything else is inside the script, because in
+// Firefox all content scripts share one global space). shared.js and rulebook.js are the exception, they're the
+// common vocabulary, so only their lists are written out here too.
+test( 'each script shares exactly these names, and nothing leaks', () =>
 {
-	const shared = SharedNames( 'hover-target.js' );
+	const SHARES = {
+		'hover-target.js': [ 'FindHoverTarget' ],
+		'page-bridge.js': [ 'PageBridge' ],
+		'key-press.js': [ 'KeyGate', 'DecidePress', 'PressSession' ],
+		'key-recorder.js': [ 'RecordKey', 'RECORDER_START' ],
+		'settings-page.js': [ 'SETTINGS_PAGE_START', 'SettingsPage', 'RowView', 'SecondsText', 'ApplyChange', 'PageView', 'SettingsView' ],
+		'store.js': [ 'KeyLog', 'SettingsStore' ],
+		'diagnostics.js': [ 'KEY_RESULTS', 'BrowserName', 'BugReportDetails', 'BugReportText' ],
+	};
 
-	expect( shared ).toEqual( [ 'FindHoverTarget' ] );
-} );
+	for( const [ file, names ] of Object.entries( SHARES ) )
+	{
+		expect( SharedNames( file ), file ).toEqual( names );
+	}
 
-test( 'key-press.js shares only KeyGate, DecidePress and PressSession', () =>
-{
-	const shared = SharedNames( 'key-press.js' );
-
-	expect( shared ).toEqual( [ 'KeyGate', 'DecidePress', 'PressSession' ] );
-} );
-
-test( 'key-recorder.js shares only RecordKey and RECORDER_START, and settings-page.js only what the page and the tests use', () =>
-{
-	expect( SharedNames( 'key-recorder.js' ) ).toEqual( [ 'RecordKey', 'RECORDER_START' ] );
-	expect( SharedNames( 'settings-page.js' ) ).toEqual( [ 'SETTINGS_PAGE_START', 'SettingsPage', 'RowView', 'SecondsText', 'ApplyChange', 'PageView', 'SettingsView' ] );
-} );
-
-test( 'page-bridge.js shares only PageBridge', () =>
-{
-	const shared = SharedNames( 'page-bridge.js' );
-
-	expect( shared ).toEqual( [ 'PageBridge' ] );
+	// Scripts that run in a page add nothing at all
+	for( const file of [ 'content.js', 'steam-page-click.js', 'tabs.js', 'options.js' ] )
+	{
+		expect( SharedNames( file ), file ).toEqual( [] );
+	}
 } );
 
 // The bug report details explain each result in words. Every module that makes results lists them, so the lists
