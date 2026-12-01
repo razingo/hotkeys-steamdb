@@ -89,6 +89,8 @@ See the [changelog](CHANGELOG.md).
 
 Click the extension's toolbar icon, or open its **Options** from the extensions page.
 
+<img src="docs/settings-popup.png" alt="The settings popup: the Store, Wishlist, Follow, Ignore and Ignore: played elsewhere shortcuts on Q, W, E, R and T, each with a button to turn it off, and the options below" width="280">
+
 - **Change a shortcut:** click it and press the new key or combination. <kbd>Esc</kbd> cancels, and <kbd>Tab</kbd> moves on without changing it.
 - **Turn a shortcut off:** press <kbd>Backspace</kbd> or <kbd>Delete</kbd> while it's waiting for a key, or click **×**.
 - **Browser shortcuts:** ones the browser or your system keeps for itself, such as <kbd>Ctrl</kbd> + <kbd>T</kbd> or <kbd>Ctrl</kbd> + <kbd>W</kbd> (<kbd>Cmd</kbd> on a Mac), can't be used. Common ones such as <kbd>Ctrl</kbd> + <kbd>F</kbd> or <kbd>Space</kbd> can, but you'll see a warning: on SteamDB popups and the Steam store they do this extension's action instead of the browser's. The list knows the differences between Windows, Linux and Mac, and between Chrome and Firefox.
@@ -149,7 +151,7 @@ Around it (not part of the extension):
 | File | Purpose |
 |------|---------|
 | `README.md`, `CHANGELOG.md` | This page, and what changed in each version |
-| `docs/` | Screenshots for this README |
+| `docs/` | Screenshots for this README. `settings-popup.png` is taken by `npm run readme-image` (`tests/readme-image.spec.js`) |
 | `build.ps1` | Builds the ZIP for the browser stores in `dist/`, unpacked in `dist/extension` too, and removes older builds there. The files come from what `manifest.json` and `options.html` load, plus the license |
 | `bump.ps1` | Raises the version in `manifest.json`, the bug report form and `CHANGELOG.md` |
 | `tests/`, `playwright.config.js`, `package.json`, `package-lock.json` | Automated tests and the exact versions of the test tools |
@@ -189,6 +191,8 @@ The tests build the extension first, with `build.ps1`, so they always check what
 powershell -ExecutionPolicy Bypass -File build.ps1
 npm run lint
 ```
+
+The picture of the settings popup above is taken by a test, so after changing how the page looks, `npm run readme-image` takes it again (`docs/settings-popup.png`). A normal `npm test` leaves it alone.
 
 To make a release: raise the version (`patch` for fixes, `minor` for something new), fill in the new CHANGELOG section, and merge that through a pull request. Then push a tag for the merged commit on `main`:
 

@@ -65,6 +65,23 @@ test.describe( 'steamdb.info popup with the SteamDB extension', () =>
 		await expect( wishlist ).toHaveCSS( 'outline-style', 'none' );
 	} );
 
+	test( 'the flash sits a little outside the button, and the button\'s own outline comes back after it', async( { page } ) =>
+	{
+		const wishlist = page.locator( '.hover-buttons button', { hasText: 'Wishlist' } );
+		await wishlist.evaluate( ( el ) => { el.style.outline = '1px dotted rgb(1, 2, 3)'; el.style.outlineOffset = '-3px'; } );
+
+		await page.keyboard.press( 'KeyW' );
+		await expect( wishlist ).toHaveCSS( 'outline-color', FLASH.done );
+		await expect( wishlist ).toHaveCSS( 'outline-offset', '2px' );
+
+		// A second flash before the first ends still puts back the button's own, not the first flash's
+		await page.clock.runFor( 100 );
+		await page.keyboard.press( 'KeyW' );
+		await page.clock.runFor( FLASH_MS );
+		await expect( wishlist ).toHaveCSS( 'outline-style', 'dotted' );
+		await expect( wishlist ).toHaveCSS( 'outline-offset', '-3px' );
+	} );
+
 	test( 'keys are ignored while typing in a text field', async( { page } ) =>
 	{
 		await page.locator( '#search' ).focus();
