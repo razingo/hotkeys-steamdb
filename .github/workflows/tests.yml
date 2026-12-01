@@ -32,15 +32,12 @@ jobs:
       - name: Install Chromium and Firefox
         run: npx playwright install --with-deps chromium firefox
 
-      - name: Build the ZIP
-        shell: pwsh
-        run: ./build.ps1
-
-      - name: Check the extension with Firefox's validator
-        run: npm run lint
-
-      - name: Run tests in Chromium and Firefox
+      # The tests build the ZIP first (tests/global-setup.js runs build.ps1) and use that build
+      - name: Build and run tests in Chromium and Firefox
         run: npm test
+
+      - name: Check the build with Firefox's validator
+        run: npm run lint
 
       - name: Keep test traces on failure
         if: failure()

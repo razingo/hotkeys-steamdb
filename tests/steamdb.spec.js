@@ -10,6 +10,9 @@ const Clicks = ( page ) => page.evaluate( () => window.clicks );
 const SentMessages = ( page ) => page.evaluate( () => window.__sentMessages );
 const KeysSeenByPage = ( page ) => page.evaluate( () => window.keysSeenByPage );
 
+// What was recorded for the About tab's bug report details: action and result of each shortcut press
+const Results = ( page ) => page.evaluate( () => ( window.__storage.local.recentKeys ?? [] ).map( ( record ) => `${record.action} ${record.result}` ) );
+
 test.describe( 'steamdb.info popup with the SteamDB extension', () =>
 {
 	test.beforeEach( async( { page } ) =>
@@ -46,6 +49,7 @@ test.describe( 'steamdb.info popup with the SteamDB extension', () =>
 		await page.keyboard.press( 'KeyE' );
 
 		expect( await Clicks( page ) ).toMatchObject( { wishlist: 1, follow: 0 } );
+		await expect.poll( () => Results( page ) ).toEqual( [ 'wishlist done', 'follow cooldown' ] );
 
 		await page.clock.runFor( 1100 );
 		await page.keyboard.press( 'KeyE' );
@@ -77,11 +81,32 @@ test.describe( 'steamdb.info popup with the SteamDB extension', () =>
 	test( 'keys are ignored while typing in a text field', async( { page } ) =>
 	{
 		await page.locator( '#search' ).focus();
-		await page.keyboard.type( 'qwer' );
+		await page.keyboard.type( 'qwerg' );
 
-		expect( await page.locator( '#search' ).inputValue() ).toBe( 'qwer' );
+		expect( await page.locator( '#search' ).inputValue() ).toBe( 'qwerg' );
+
+		// Noted for the shortcuts, so a report shows "typing" as the reason. G isn't a shortcut, so it isn't noted.
+		await expect.poll( () => Results( page ) ).toEqual( [ 'store typing', 'wishlist typing', 'follow typing', 'ignore typing' ] );
 		expect( await Clicks( page ) ).toMatchObject( { wishlist: 0, follow: 0, ignore: 0 } );
 		expect( await SentMessages( page ) ).toEqual( [] );
+	} );
+
+	// SteamDB's filters are checkboxes, and clicking one leaves focus on it. That used to block every shortcut.
+	test( 'a focused checkbox or button doesn\'t block shortcuts, only text boxes do', async( { page } ) =>
+	{
+		await page.evaluate( () =>
+		{
+			document.querySelector( 'main' ).insertAdjacentHTML( 'beforeend', '<label><input type="checkbox" id="filter"> Free to play</label><button id="apply">Apply</button>' );
+		} );
+
+		await page.locator( '#filter' ).focus();
+		await page.keyboard.press( 'KeyW' );
+		expect( ( await Clicks( page ) ).wishlist ).toBe( 1 );
+
+		await page.locator( '#apply' ).focus();
+		await page.clock.runFor( 1100 );
+		await page.keyboard.press( 'KeyE' );
+		expect( ( await Clicks( page ) ).follow ).toBe( 1 );
 	} );
 
 	test( 'keys are ignored in any editable area, also plaintext-only ones and the elements inside them', async( { page } ) =>

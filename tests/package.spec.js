@@ -13,13 +13,40 @@ const Read = ( file ) => fs.readFileSync( path.join( ROOT, file ), 'utf8' );
 
 test.skip( ( { browserName } ) => browserName !== 'chromium', 'No browser needed, runs once' );
 
-/** Everything the extension loads: what the manifest names, and the scripts and stylesheet the settings page loads */
-const Referenced = () =>
-{
-	const optionsPage = Read( manifest.options_ui.page );
+// What the ZIP should hold, written out by hand on purpose: build.ps1 works the list out from manifest.json and
+// options.html, and this checks it got exactly this. A new file means adding it here too, which is the point.
+const SHIPPED = [
+	'LICENSE',
+	'background.js',
+	'content.js',
+	'hover-target.js',
+	'icons/icon-128.png',
+	'icons/icon-16.png',
+	'icons/icon-32.png',
+	'icons/icon-48.png',
+	'manifest.json',
+	'options.css',
+	'options.html',
+	'options.js',
+	'settings-page.js',
+	'shared.js',
+	'steam-page-click.js',
+	'tabs.js',
+];
 
-	return [
-		'manifest.json',
+test( 'the build has exactly the files the extension needs, the same as in the repository', () =>
+{
+	expect( ExtensionFiles().sort() ).toEqual( SHIPPED );
+
+	for( const file of SHIPPED )
+	{
+		expect( fs.readFileSync( path.join( BUILT, file ) ).equals( fs.readFileSync( path.join( ROOT, file ) ) ), `${file} is the same as in the repository` ).toBe( true );
+	}
+} );
+
+test( 'every file the manifest names is in the build', () =>
+{
+	const named = [
 		...Object.values( manifest.icons ),
 		...Object.values( manifest.action.default_icon ),
 		manifest.action.default_popup,
@@ -27,32 +54,11 @@ const Referenced = () =>
 		manifest.background.service_worker,
 		...manifest.background.scripts,
 		...manifest.content_scripts.flatMap( ( script ) => script.js ),
-		...[ ...optionsPage.matchAll( /(?:src|href)="([\w./-]+\.(?:js|css))"/g ) ].map( ( match ) => match[ 1 ] ),
 	];
-};
 
-test( 'every file the extension loads exists and is in the build', () =>
-{
-	const packaged = new Set( ExtensionFiles() );
-
-	for( const file of Referenced() )
+	for( const file of named )
 	{
-		expect( fs.existsSync( path.join( ROOT, file ) ), `${file} exists` ).toBe( true );
-		expect( packaged.has( file ), `${file} is in the ZIP built by build.ps1` ).toBe( true );
-	}
-} );
-
-// build.ps1 works the list out from the manifest and the settings page, so this checks it got it right:
-// nothing missing, nothing extra (like a stray image in icons/), and every file the same as in the repository
-test( 'the build has exactly what the extension loads, plus the license', () =>
-{
-	const expected = [ ...new Set( [ ...Referenced(), 'LICENSE' ] ) ].sort();
-
-	expect( ExtensionFiles().sort() ).toEqual( expected );
-
-	for( const file of expected )
-	{
-		expect( fs.readFileSync( path.join( BUILT, file ) ).equals( fs.readFileSync( path.join( ROOT, file ) ) ), `${file} is the same as in the repository` ).toBe( true );
+		expect( SHIPPED, `${file} is in the ZIP` ).toContain( file );
 	}
 } );
 
@@ -101,15 +107,11 @@ test( 'every script and stylesheet options.html loads is packaged, with shared.j
 		expect( packaged.has( file ), `${file} is in the ZIP built by build.ps1` ).toBe( true );
 	}
 
-	// tabs.js and options.js both use names from shared.js, and options.js uses RecordKey from key-recorder.js,
-	// which itself needs shared.js
+	// tabs.js, settings-page.js and options.js use names from shared.js, and options.js uses SettingsPage and
+	// RowView from settings-page.js
 	const scripts = loaded.filter( ( file ) => file.endsWith( '.js' ) );
 	expect( scripts[ 0 ] ).toBe( 'shared.js' );
-	expect( scripts.indexOf( 'key-recorder.js' ) ).toBeGreaterThan( 0 );
-	expect( scripts.indexOf( 'key-recorder.js' ) ).toBeLessThan( scripts.indexOf( 'options.js' ) );
-
-	// options.js also uses SettingsPage from settings-page.js
-	expect( scripts.indexOf( 'settings-page.js' ) ).toBeGreaterThan( -1 );
+	expect( scripts.indexOf( 'settings-page.js' ) ).toBeGreaterThan( 0 );
 	expect( scripts.indexOf( 'settings-page.js' ) ).toBeLessThan( scripts.indexOf( 'options.js' ) );
 } );
 
@@ -125,12 +127,9 @@ test( 'every option in OPTIONS has exactly one checkbox on the settings page, an
 } );
 
 // Only the settings page records keys and has a sync switch, so Steam and SteamDB pages don't load those files
-test( 'key-recorder.js and settings-page.js aren\'t content scripts', () =>
+test( 'settings-page.js isn\'t a content script', () =>
 {
-	const contentScripts = manifest.content_scripts.flatMap( ( entry ) => entry.js );
-
-	expect( contentScripts ).not.toContain( 'key-recorder.js' );
-	expect( contentScripts ).not.toContain( 'settings-page.js' );
+	expect( manifest.content_scripts.flatMap( ( entry ) => entry.js ) ).not.toContain( 'settings-page.js' );
 } );
 
 test( 'every element options.js and tabs.js look up exists in options.html', () =>

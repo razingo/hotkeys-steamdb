@@ -2,6 +2,26 @@
 
 What changed in each version. The newest is at the top.
 
+## 1.8.0
+
+### New
+
+- **Copy details for a bug report**, on the settings page's About tab. It copies your version, browser and OS, which shortcuts are active, and why your last few shortcut presses did or didn't work, ready to paste into a bug report. The last 10 presses are kept in this browser only, with no links or games, and **Clear the key presses** deletes them. The bug report form now asks for these details and your OS.
+
+### Fixed
+
+- A ticked checkbox or a clicked button no longer blocks the shortcuts. On SteamDB, using a filter checkbox left focus on it, and W, E and R did nothing until you clicked somewhere else. Only text boxes count as typing now.
+- On the settings page, a screen reader now reads out why a key was refused, and a warning about a key you just saved. Each key is also described by its own message when you move to it.
+
+### For developers
+
+- `KeyGate` in `shared.js` decides whether a key press counts, with the cheap checks first. `content.js` works the rulebook's verdicts out once per settings change instead of on every key press.
+- Every shortcut press gives a short reason (`KeyLog` in `shared.js`, one `console.debug` line), and `BugReportDetails` in `settings-page.js` builds the copied text.
+- `key-recorder.js` is merged into `settings-page.js`: `SettingsPage` takes every event on the settings page and returns one list of effects, and `RowView` gives each row's text and spoken label.
+- Every test loads the built extension from `dist/extension`, `build.ps1` ships anything `options.html` loads itself, and CI builds once.
+- `hover-target.js` has one finder per layout, sharing one set of helpers, in the same order as before.
+- Test samples saved from the real Steam store (the front page and search results, trimmed and with nothing personal left) in `tests/fixtures/`, checked by `tests/real-pages.spec.js`.
+
 ## 1.7.6
 
 ### Fixed

@@ -410,6 +410,27 @@ kbd {
 	font-size: 12px;
 }
 
+/* The About tab's bug report details */
+.report-buttons {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	margin-top: 10px;
+}
+
+.details {
+	box-sizing: border-box;
+	width: 100%;
+	margin-top: 10px;
+	padding: 8px;
+	background: var(--bg);
+	border: 1px solid var(--accent-dim);
+	border-radius: 2px;
+	color: var(--text);
+	font: 12px/1.4 ui-monospace, Consolas, monospace;
+	resize: vertical;
+}
+
 /* Footer with Steam's green purchase-style button */
 
 a {

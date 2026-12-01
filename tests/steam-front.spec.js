@@ -6,6 +6,7 @@ const { OpenWithContentScript, SteamFrontPage, SteamStorePage } = require( './he
 
 const Clicks = ( page ) => page.evaluate( () => window.clicks );
 const KeysSeenByPage = ( page ) => page.evaluate( () => window.keysSeenByPage );
+const Results = ( page ) => page.evaluate( () => ( window.__storage.local.recentKeys ?? [] ).map( ( record ) => `${record.action} ${record.result}` ) );
 const SentMessages = ( page ) => page.evaluate( () => window.__sentMessages );
 
 const OpenStoreMessage = ( url ) => ( { type: 'open-store', url, background: true } );
@@ -154,6 +155,7 @@ test.describe( 'capsules', () =>
 		await expect( link ).toHaveCSS( 'outline-color', 'rgb(224, 161, 0)', { timeout: 2000 } );
 		await expect( page.locator( '[data-app="444"] .menu-button' ) ).toHaveCSS( 'outline-style', 'none' );
 		expect( ( await Clicks( page ) ).capsuleWishlist ).toEqual( [] );
+		await expect.poll( () => Results( page ) ).toEqual( [ 'wishlist done', 'wishlist page-unavailable' ] );
 	} );
 
 	test( 'the page can\'t make the extension flash something it didn\'t send anything to', async( { page } ) =>
