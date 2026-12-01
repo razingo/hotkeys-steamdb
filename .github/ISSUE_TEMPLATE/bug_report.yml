@@ -10,7 +10,7 @@ body:
         - **On steamdb.info:** the game popup is open. Wishlist, Follow and Ignore also need the [SteamDB extension](https://github.com/SteamDatabase/BrowserExtension) and your Steam account linked to SteamDB (**Sign in** on steamdb.info).
         - **On the Steam store:** you're signed in to Steam, the mouse is over a game (or you're on a game's page), and "Also on the Steam store" is on in the settings. Not every part of the store has every action, see [Shortcuts](https://github.com/razingo/hotkeys-steamdb#shortcuts).
         - **Right after updating the extension:** refresh the page first.
-        - **Details from the extension help a lot:** in the extension's settings, open the **About** tab and click **Copy details for a bug report**, then paste them below. They show which shortcuts are active and why your last few presses did or didn't work.
+        - **Details from the extension help a lot:** in the extension's settings, open the **About** tab and click **Copy details for a bug report**, then paste them below. They show which shortcuts are active, why your last few presses did or didn't work, and your browser, system and extension version.
         - "Extension error … is not valid JSON" comes from the SteamDB extension, not this one. See [Troubleshooting](https://github.com/razingo/hotkeys-steamdb#troubleshooting).
 
   - type: dropdown
@@ -54,6 +54,13 @@ body:
     validations:
       required: true
 
+  - type: textarea
+    id: details
+    attributes:
+      label: Details from the extension
+      description: In the extension's settings, open the About tab and click "Copy details for a bug report", then paste them here. They already include your browser, operating system and extension version, so you can skip those questions below.
+      render: text
+
   - type: input
     id: page
     attributes:
@@ -86,6 +93,7 @@ body:
     id: browser
     attributes:
       label: Browser
+      description: Skip this if you pasted the details above.
       options:
         - Chrome
         - Firefox
@@ -93,42 +101,31 @@ body:
         - Brave
         - Opera
         - Other Chromium-based browser
-    validations:
-      required: true
 
   - type: dropdown
     id: os
     attributes:
       label: Operating system
+      description: Skip this if you pasted the details above.
       options:
         - Windows
         - macOS
         - Linux
         - Other
-    validations:
-      required: true
 
   - type: input
     id: browser-version
     attributes:
       label: Browser version
+      description: Skip this if you pasted the details above.
       placeholder: "140.0"
 
   - type: input
     id: extension-version
     attributes:
       label: Extension version
-      description: Shown on the About tab of the extension's settings.
+      description: Shown on the About tab of the extension's settings. Skip this if you pasted the details above.
       placeholder: 1.11.2
-    validations:
-      required: true
-
-  - type: textarea
-    id: details
-    attributes:
-      label: Details from the extension
-      description: In the extension's settings, open the About tab and click "Copy details for a bug report", then paste them here.
-      render: text
 
   - type: textarea
     id: screenshots
