@@ -229,7 +229,7 @@ test.describe( 'with the key recorder', () =>
 		expect( effects.slice( 0, 3 ) ).toMatchObject( [ { status: 'Press the new shortcut for Follow, or Esc to cancel' }, { status: '' }, { change: { shortcut: { id: 'follow', value: { code: 'KeyF', ctrl: true } } } } ] );
 
 		// The row shows the warning, so it's only added for screen readers, after "Saved"
-		expect( effects[ 3 ] ).toEqual( { status: 'Saved', spokenExtra: 'Ctrl + F is also the browser\'s shortcut to find in the page. On SteamDB popups and the Steam store, it will do Follow instead.' } );
+		expect( effects[ 3 ] ).toEqual( { status: 'Saved', spokenExtra: 'Ctrl + F is also the browser\'s shortcut to find in the page. On SteamDB popups and the Steam store, it does Follow instead.' } );
 	} );
 
 	test( 'the × button turns the shortcut off and clears old refusals', async() =>

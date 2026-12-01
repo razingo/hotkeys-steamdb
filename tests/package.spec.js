@@ -269,6 +269,17 @@ test( 'the README and the bug report form list the same default keys as shared.j
 	}
 } );
 
+// The code guide lists every script in the extension, so a new file gets described there
+test( 'docs/ARCHITECTURE.md has a row for every script the extension ships', () =>
+{
+	const guide = Read( 'docs/ARCHITECTURE.md' );
+
+	for( const file of SHIPPED.filter( ( name ) => name.endsWith( '.js' ) || name.endsWith( '.html' ) ) )
+	{
+		expect( guide, `docs/ARCHITECTURE.md mentions ${file}` ).toContain( `\`${file}\`` );
+	}
+} );
+
 // The README's Settings list calls each switch by the name it has on the settings page
 test( 'the README names every switch on the settings page the way the page does', () =>
 {

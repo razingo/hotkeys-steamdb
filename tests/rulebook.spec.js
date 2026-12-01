@@ -165,7 +165,7 @@ test( 'a browser-clash warning says which action takes over', async() =>
 	expect( judged ).toEqual( {
 		verdict: 'warned',
 		reason: 'browser-clash',
-		message: 'Ctrl + F is also the browser\'s shortcut to find in the page. On SteamDB popups and the Steam store, it will do Wishlist instead.',
+		message: 'Ctrl + F is also the browser\'s shortcut to find in the page. On SteamDB popups and the Steam store, it does Wishlist instead.',
 	} );
 } );
 

@@ -22,10 +22,10 @@ var KEY_RESULTS = {
 	'composing': 'you were typing an accent or in another language, so the key was left to the page',
 	'steam-off': '"Also on the Steam store" is turned off',
 	'no-target': 'nothing under the mouse',
-	'not-here': 'the game here has no button for this. On SteamDB, Wishlist, Follow and Ignore need the SteamDB extension; Played elsewhere only works on Steam game pages',
+	'not-here': 'the game here has no button for this. On SteamDB, Wishlist, Follow and Ignore need the SteamDB extension; Ignore: played elsewhere only works on Steam game pages',
 	'cooldown': 'too soon after the one before (the cooldown, which you can change in the settings)',
 	'not-a-store-link': 'the link is not a Steam store page',
-	'no-listener': 'nothing on this page can do it this way',
+	'no-listener': 'this page has nothing that shortcut can press',
 	'waiting': 'sent, but the tab was closed or reloaded before an answer came',
 	'page-unavailable': 'Steam\'s page could not do it: the button or menu option was not there',
 	'no-answer': 'no answer in time',
@@ -76,7 +76,7 @@ var BugReportDetails = ( { version, browser, platform, syncOn, settings, recent,
 				const { verdict, reason } = verdicts[ id ];
 				return `  ${name}: ${shortcut ? FormatShortcut( shortcut, platform ) : 'off'}${verdict === 'ok' ? '' : ` (${verdict}: ${reason})`}`;
 			} ),
-			'Options:',
+			'Settings:',
 			...SETTINGS.map( ( { id, kind, onlyWith } ) =>
 			{
 				const value = kind === 'switch' ? ( settings[ id ] ? 'on' : 'off' ) : settings[ id ];

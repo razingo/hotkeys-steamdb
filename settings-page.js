@@ -460,7 +460,7 @@ var Page = ( state, event, settings ) =>
 
 		// The details are shown and selected below the buttons, so they can still be copied by hand
 		case 'details-copy-blocked':
-			return Result( {}, [ { status: 'Copying was blocked here. The details below are selected, so press Ctrl + C (Cmd + C on a Mac).', error: true } ] );
+			return Result( {}, [ { status: `Copying was blocked here. The details below are selected, so press ${PLATFORM.mac ? 'Cmd' : 'Ctrl'} + C.`, error: true } ] );
 
 		case 'details-cleared':
 			return Result( {}, [ { status: 'Cleared the key presses' } ] );

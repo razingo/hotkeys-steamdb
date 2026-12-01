@@ -247,14 +247,14 @@ var JudgeShortcut = ( shortcut, { action, others = [], platform = PLATFORM } ) =
 	// Shift + Tab moves back the other way, so it's just as needed as Tab itself
 	if( shortcut.code === 'Tab' && !shortcut.ctrl && !shortcut.alt && !shortcut.meta )
 	{
-		return Refused( 'tab', `${shortcut.shift ? 'Shift + Tab is' : 'Tab is'} needed to move around pages, pick another key.` );
+		return Refused( 'tab', `${shortcut.shift ? 'Shift + Tab is' : 'Tab is'} needed to move around pages. Pick another key.` );
 	}
 
 	// Some keys (on-screen keyboards, a few media keys) have no key code. Saved like that, the shortcut
 	// would be thrown away as broken next time the settings load, and quietly turn back into the default.
 	if( !shortcut.code )
 	{
-		return Refused( 'no-code', 'This key can\'t be used for a shortcut, pick another one.' );
+		return Refused( 'no-code', 'This key can\'t be used for a shortcut. Pick another key.' );
 	}
 
 	const browserShortcut = BrowserShortcutFor( shortcut, platform );
@@ -280,7 +280,7 @@ var JudgeShortcut = ( shortcut, { action, others = [], platform = PLATFORM } ) =
 
 	if( browserShortcut )
 	{
-		return Warned( 'browser-clash', `${name} is also the browser's shortcut to ${browserShortcut.does}. On SteamDB popups and the Steam store, it will do ${action} instead.` );
+		return Warned( 'browser-clash', `${name} is also the browser's shortcut to ${browserShortcut.does}. On SteamDB popups and the Steam store, it does ${action} instead.` );
 	}
 
 	return { verdict: 'ok', reason: '', message: '' };

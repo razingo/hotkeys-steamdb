@@ -122,6 +122,7 @@
 
 			key.textContent = row.text;
 			key.setAttribute( 'aria-label', row.label );
+			key.title = row.label;
 			key.classList.toggle( 'recording', row.recording );
 			key.classList.toggle( 'off', row.off );
 			key.disabled = locked;

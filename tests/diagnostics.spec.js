@@ -18,7 +18,7 @@ const Open = async( storage = {} ) =>
 
 const WINDOWS_CHROME = { mac: false, windows: true, linux: false, firefox: false };
 
-test( 'the details say the version, browser, OS, every shortcut with its verdict, the options and the last presses', async() =>
+test( 'the details say the version, browser, OS, every shortcut with its verdict, the settings and the last presses', async() =>
 {
 	await Open();
 
@@ -49,7 +49,7 @@ test( 'the details say the version, browser, OS, every shortcut with its verdict
 		'  Follow: Ctrl + T (refused: reserved)',
 		'  Ignore: R',
 		'  Ignore: played elsewhere: off',
-		'Options:',
+		'Settings:',
 		'  storeInBackground: on',
 		'  steamStorePages: off',
 		'  customCooldown: off',

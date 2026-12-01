@@ -153,7 +153,7 @@ test( 'warns about a common browser shortcut, but keeps it', async( { page } ) =
 	await KeyButton( page, 'Follow' ).click();
 	await page.keyboard.press( 'ControlOrMeta+KeyF' );
 
-	await expect( page.locator( '.row' ).getByText( /is also the browser's shortcut to find in the page\. On SteamDB popups and the Steam store, it will do Follow instead\./ ) ).toBeVisible();
+	await expect( page.locator( '.row' ).getByText( /is also the browser's shortcut to find in the page\. On SteamDB popups and the Steam store, it does Follow instead\./ ) ).toBeVisible();
 	expect( ( await StoredSync( page ) ).shortcuts.follow.code ).toBe( 'KeyF' );
 
 	// The warning goes away with a different key
@@ -295,7 +295,7 @@ test( 'a stored shortcut the browser keeps for itself says it won\'t work', asyn
 
 	await expect( Row( page, 'Follow' ).locator( '.row-error' ) ).toHaveText( /is the browser's shortcut to open a new tab, and browsers don't let extensions use it/ );
 
-	// Not the "it will do Follow instead" warning, which isn't true for a key the page never gets
+	// Not the "it does Follow instead" warning, which isn't true for a key the page never gets
 	await expect( page.locator( '.row-warning:visible' ) ).toHaveCount( 0 );
 } );
 
