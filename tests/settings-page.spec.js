@@ -275,3 +275,42 @@ test( 'the About tab\'s buttons say what happened, and a blocked copy is an erro
 	expect( ( await Feed( page, [ { type: 'details-copy-blocked' } ] ) ).effects[ 0 ] ).toMatchObject( { error: true } );
 	expect( ( await Feed( page, [ { type: 'details-cleared' } ] ) ).effects ).toEqual( [ { status: 'Cleared the key presses' } ] );
 } );
+
+test.describe( 'the switches and the cooldown slider', () =>
+{
+	test( 'the slider shows only while "Change the cooldown" is on, with its number in words', async( { page } ) =>
+	{
+		const views = await page.evaluate( () => [
+			SettingsView( SETTINGS_PAGE_START, NormalizeSettings( {} ) ),
+			SettingsView( SETTINGS_PAGE_START, NormalizeSettings( { customCooldown: true, steamCooldownMs: 1500 } ) ),
+		] );
+
+		expect( views[ 0 ] ).toEqual( {
+			switches: {
+				storeInBackground: { checked: true, disabled: false },
+				steamStorePages: { checked: true, disabled: false },
+				customCooldown: { checked: false, disabled: false },
+			},
+			cooldown: { hidden: true, disabled: false, value: 500, text: '0.5 seconds' },
+		} );
+		expect( views[ 1 ].cooldown ).toEqual( { hidden: false, disabled: false, value: 1500, text: '1.5 seconds' } );
+	} );
+
+	test( 'everything is locked while the settings couldn\'t be read', async( { page } ) =>
+	{
+		const view = await page.evaluate( () =>
+		{
+			const { state } = SettingsPage( SETTINGS_PAGE_START, { type: 'stored', syncOn: false, readError: 'Storage read failed' } );
+			return SettingsView( state, NormalizeSettings( { customCooldown: true } ) );
+		} );
+
+		expect( Object.values( view.switches ).every( ( { disabled } ) => disabled ) ).toBe( true );
+		expect( view.cooldown.disabled ).toBe( true );
+	} );
+
+	test( 'times are written one way everywhere: 0.5 seconds, 1 second, and 1-second before a noun', async( { page } ) =>
+	{
+		expect( await page.evaluate( () => [ SecondsText( 500 ), SecondsText( 1000 ), SecondsText( 250 ), SecondsText( 1000, true ), SecondsText( 500, true ) ] ) )
+			.toEqual( [ '0.5 seconds', '1 second', '0.25 seconds', '1-second', '0.5-second' ] );
+	} );
+} );

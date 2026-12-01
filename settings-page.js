@@ -1,7 +1,7 @@
 'use strict';
 
-// Needs: SHORTCUT_ACTIONS, PLATFORM, ShortcutFromEvent, ModifierNames, FormatShortcut, JudgeSettings and JudgeNewKey
-// from shared.js
+// Needs: SHORTCUT_ACTIONS, SETTINGS, PLATFORM, ShortcutFromEvent, ModifierNames,
+// FormatShortcut, JudgeSettings and JudgeNewKey from shared.js
 //
 // Everything the settings page decides, as plain functions, so tests can feed them events and check what comes
 // out without a page or timing. Loaded only by options.html, after shared.js and before options.js.
@@ -9,8 +9,10 @@
 // - RecordKey: what happens while a shortcut row waits for a new key (the key recorder)
 // - SettingsPage: every event on the page, the recorder's included, with the sync switch, Reset and the status line
 // - RowView: what each shortcut row shows and what a screen reader hears for it
+// - SettingsView: what the switches and the cooldown slider show
+// - SecondsText: a length of time the way the page and the README write it
 //
-// options.js only turns page events into these, carries out the effects, and puts RowView on the page.
+// options.js only turns page events into these, carries out the effects, and puts the views on the page.
 
 /**
  * @typedef {{ctrl: boolean, alt: boolean, shift: boolean, meta: boolean}} Modifiers
@@ -390,4 +392,27 @@ var RowView = ( state, settings, platform = PLATFORM ) =>
 			warning: judged?.verdict === 'warned' ? judged.message : '',
 		} ];
 	} ) );
+};
+
+/**
+ * A length in ms the way the page and the README write it: 500 is "0.5 seconds", 1000 is "1 second". Before a
+ * noun it's "1-second", as in "a 1-second cooldown".
+ * @param {number} ms @param {boolean} [beforeNoun]
+ */
+var SecondsText = ( ms, beforeNoun = false ) => beforeNoun ? `${ms / 1000}-second` : `${ms / 1000} ${ms === 1000 ? 'second' : 'seconds'}`;
+
+/**
+ * What the switches and the cooldown slider show, from the page's state and the settings on screen. Like RowView,
+ * options.js only puts this on the page. Everything is locked while the settings couldn't be read.
+ * @param {SettingsPageState} state @param {Settings} settings
+ * @returns {{switches: Record<string, {checked: boolean, disabled: boolean}>, cooldown: {hidden: boolean, disabled: boolean, value: number, text: string}}}
+ */
+var SettingsView = ( state, settings ) =>
+{
+	const disabled = !!state.unreadable;
+
+	return {
+		switches: Object.fromEntries( SETTINGS.filter( ( { kind } ) => kind === 'switch' ).map( ( { id } ) => [ id, { checked: settings[ id ], disabled } ] ) ),
+		cooldown: { hidden: !settings.customCooldown, disabled, value: settings.steamCooldownMs, text: SecondsText( settings.steamCooldownMs ) },
+	};
 };

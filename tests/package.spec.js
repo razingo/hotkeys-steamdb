@@ -272,6 +272,29 @@ test( 'the README and the bug report form list the same default keys as shared.j
 	}
 } );
 
+// The README and the settings page give the cooldowns in seconds. These are the numbers the code uses, written the
+// way the settings page writes them (SecondsText), so changing a number in shared.js means changing the docs too.
+test( 'the README gives the same cooldown and wait lengths as the code', () =>
+{
+	const { STEAM_COOLDOWN, STORE_COOLDOWN_MS, SecondsText, DecidePress } = Shared( 'shared.js', 'key-press.js', 'settings-page.js' );
+	const readme = Read( 'README.md' );
+
+	for( const phrase of [
+		`share a ${SecondsText( STEAM_COOLDOWN.default, true )} cooldown`,
+		`from ${STEAM_COOLDOWN.min / 1000} to ${SecondsText( STEAM_COOLDOWN.max )}`,
+		`wait ${SecondsText( STEAM_COOLDOWN.default )} before they work again`,
+		`goes back to ${SecondsText( STEAM_COOLDOWN.default )}`,
+		`own ${SecondsText( STORE_COOLDOWN_MS, true )} cooldown`,
+		`waits up to ${SecondsText( DecidePress.POPUP_WAIT_MS )} for the popup`,
+	] )
+	{
+		expect( readme, `the README says "${phrase}"` ).toContain( phrase );
+	}
+
+	// And nothing in words that would go stale without anyone noticing
+	expect( readme ).not.toMatch( /half a second|half-second|one-second/ );
+} );
+
 test( 'the changelog and the bug report form have the manifest\'s version', () =>
 {
 	expect( Read( 'CHANGELOG.md' ).match( /^## (\d+\.\d+\.\d+)/m )[ 1 ] ).toBe( manifest.version );

@@ -54,16 +54,16 @@
 						<input type="checkbox" role="switch" id="custom-cooldown" data-setting="customCooldown" aria-describedby="custom-cooldown-note" aria-controls="cooldown-setting">
 						<span>
 							<span class="toggle-title">Change the cooldown</span>
-							<span id="custom-cooldown-note" class="toggle-note muted small">After Wishlist, Follow or either Ignore, those keys take a short break, so Steam doesn't start turning requests down. Off, the break is half a second.</span>
+							<span id="custom-cooldown-note" class="toggle-note muted small">After Wishlist, Follow or either Ignore, those keys wait a moment before they work again, so Steam doesn't start turning requests down. While this is off, it's <span id="cooldown-default">0.5 seconds</span>.</span>
 						</span>
 					</label>
 					<div id="cooldown-setting" class="cooldown" hidden>
 						<div class="cooldown-row">
-							<label for="cooldown" class="cooldown-label">Break between Wishlist, Follow and Ignore</label>
-							<output id="cooldown-value" class="cooldown-value" for="cooldown"></output>
+							<label for="cooldown">Cooldown for Wishlist, Follow and Ignore</label>
+							<output id="cooldown-value" class="cooldown-value" for="cooldown" aria-hidden="true"></output>
 						</div>
 						<input type="range" id="cooldown" data-setting="steamCooldownMs" aria-describedby="cooldown-note">
-						<p id="cooldown-note" class="muted small">Store has its own one-second break, so a double press doesn't open two tabs. Go too short and Steam may refuse requests for a while.</p>
+						<p id="cooldown-note" class="muted small">Store has its own <span id="store-cooldown">1-second</span> cooldown, so a double press doesn't open two tabs. Set it too short and Steam may refuse requests for a while.</p>
 					</div>
 					<label class="toggle">
 						<input type="checkbox" role="switch" id="sync-settings" aria-describedby="sync-settings-note">

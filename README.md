@@ -37,8 +37,8 @@ It also works on the Steam store: on game pages, <kbd>W</kbd>, <kbd>E</kbd>, <kb
 - Shortcuts never fire while you're typing in a search box or other text field. A ticked checkbox or a clicked button doesn't count as typing, so the shortcuts keep working after you use a filter.
 - All shortcuts can be changed, including combinations such as <kbd>Alt</kbd> + <kbd>Shift</kbd> + <kbd>Q</kbd>, or turned off.
 - Keys go by their physical position, so they work with any keyboard layout.
-- Wishlist, Follow and both Ignore shortcuts share a half-second cooldown, because each one sends a request to Steam and pressing keys quickly can get you temporarily blocked. Turn on **Change the cooldown** in the settings to pick your own, from 0.25 to 2 seconds. Store has its own 1-second cooldown, so a double press doesn't open two tabs, and it never waits for the others. A press during a cooldown is ignored and the button flashes amber. Each tab has its own cooldowns.
-- On steamdb.info, the popup is redrawn for a moment after Wishlist, Follow or Ignore. A key pressed then waits up to a second for the popup to come back instead of doing nothing.
+- Wishlist, Follow and both Ignore shortcuts share a 0.5-second cooldown, because each one sends a request to Steam and pressing keys quickly can get you temporarily blocked. Turn on **Change the cooldown** in the settings to pick your own, from 0.25 to 2 seconds. Store has its own 1-second cooldown, so a double press doesn't open two tabs, and it never waits for the others. A press during a cooldown is ignored and the button flashes amber. Each tab has its own cooldowns.
+- On steamdb.info, the popup is redrawn for a moment after Wishlist, Follow or Ignore. A key pressed then waits up to 1 second for the popup to come back instead of doing nothing.
 
 ### On the Steam store
 
@@ -98,7 +98,7 @@ Click the extension's toolbar icon, or open its **Options** from the extensions 
 - **Notes on shortcuts that won't work here:** shortcuts that came in through sync are checked too. If one can't work on this computer, its row says why and what to do: a key the browser keeps for itself, two actions on the same key (the one higher in the list wins), or a <kbd>Cmd</kbd> shortcut from a Mac, which usually does nothing on Windows or Linux. A shortcut shown in red does nothing until you change it. Nothing is changed for you, so it still works when you're back on the Mac.
 - **Store page:** choose whether it opens in a background tab or switches to it.
 - **Also on the Steam store:** turn the shortcuts on Steam's own pages on or off.
-- **Change the cooldown:** off, Wishlist, Follow and both Ignores wait half a second between presses. Turn it on and a slider appears to pick your own, from 0.25 to 2 seconds. Turning it off goes back to half a second and keeps your pick for next time.
+- **Change the cooldown:** off, Wishlist, Follow and both Ignores wait 0.5 seconds before they work again. Turn it on and a slider appears to pick your own, from 0.25 to 2 seconds. It's saved a moment after you stop moving it. Turning it off goes back to 0.5 seconds and keeps your pick for next time.
 - **Sync settings between your browsers:** on by default, using your browser's sync when that's turned on. Turn it off to keep this browser's shortcuts to itself; the setting is per browser. When you turn it back on and the synced settings differ from this browser's, it asks which ones to keep.
 - **Reset to defaults** restores Q / W / E / R / T and the options above, except sync. It asks for a second click first.
 - The **About** tab and the buttons at the bottom link to this repository and to Buy Me a Coffee. The About tab also has **Copy details for a bug report**, see Troubleshooting.

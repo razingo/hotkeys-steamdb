@@ -142,7 +142,7 @@ var KEY_RESULTS = {
 	'steam-off': '"Also on the Steam store" is turned off',
 	'no-target': 'nothing under the mouse',
 	'not-here': 'the game here has no button for this. On SteamDB, Wishlist, Follow and Ignore need the SteamDB extension; Played elsewhere only works on Steam game pages',
-	'cooldown': 'too soon after the one before, still in its cooldown',
+	'cooldown': 'too soon after the one before (the cooldown, which you can change in the settings)',
 	'not-a-store-link': 'the link is not a Steam store page',
 	'no-listener': 'nothing on this page can do it this way',
 	'waiting': 'sent, but the tab was closed or reloaded before an answer came',
