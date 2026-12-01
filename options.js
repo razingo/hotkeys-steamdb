@@ -1,8 +1,9 @@
 'use strict';
 
-// The settings page and toolbar popup. Uses SettingsStore, CloneDefaults and the shortcut list from shared.js,
-// and SettingsPage and RowView from settings-page.js, which decide everything. This file only turns page events
-// into SettingsPage events, carries out the effects it asks for, and puts RowView on the page.
+// The settings page and toolbar popup. Uses SettingsStore, KeyLog, CloneDefaults and the shortcut list from
+// shared.js, SettingsPage and RowView from settings-page.js, which decide everything on the page, and BugReportText
+// from diagnostics.js for the About tab. This file only turns page events into SettingsPage events, carries out the
+// effects it asks for, puts RowView on the page, and does the clipboard.
 
 ( () =>
 {
@@ -26,9 +27,6 @@
 
 	/** The settings as the store last reported them, to put back on screen when a change couldn't be saved */
 	let stored = null;
-
-	/** Whether sync is on, as the store last said, for the bug report details */
-	let syncOn = true;
 
 	/** Everything else the page keeps track of (settings-page.js) */
 	let page = SETTINGS_PAGE_START;
@@ -281,7 +279,6 @@
 	{
 		settings = latest;
 		stored = latest;
-		syncOn = on;
 		Dispatch( { type: 'stored', syncOn: on } );
 	} );
 
@@ -290,14 +287,7 @@
 
 	document.getElementById( 'copy-details' ).addEventListener( 'click', async() =>
 	{
-		const text = BugReportDetails( {
-			version: ExtApi.runtime.getManifest().version,
-			userAgent: navigator.userAgent,
-			platform: PLATFORM,
-			syncOn,
-			settings: stored ?? CloneDefaults(),
-			recent: await KeyLog.read(),
-		} );
+		const text = await BugReportText();
 
 		details.value = text;
 		details.hidden = false;

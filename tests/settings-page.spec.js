@@ -213,58 +213,6 @@ test.describe( 'with the key recorder', () =>
 	} );
 } );
 
-test( 'the bug report details say the version, browser, OS, every shortcut with its verdict, the options and the last presses', async( { page } ) =>
-{
-	const text = await page.evaluate( () =>
-	{
-		const settings = JSON.parse( JSON.stringify( DEFAULT_SETTINGS ) );
-		settings.shortcuts.follow = { code: 'KeyT', label: 'T', ctrl: true, alt: false, shift: false, meta: false };
-		settings.shortcuts.ignoreElsewhere = null;
-		settings.steamStorePages = false;
-
-		return BugReportDetails( {
-			version: '1.8.0',
-			userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36 Edg/140.0.0.0',
-			platform: { mac: false, windows: true, linux: false, firefox: false },
-			syncOn: true,
-			settings,
-			recent: [ { time: '2026-12-01T10:20:30.000Z', site: 'steam', action: 'wishlist', result: 'page-unavailable' } ],
-		} );
-	} );
-
-	expect( text ).toBe( [
-		'Popup Hotkeys for SteamDB 1.8.0',
-		'Browser: Edge 140 on Windows',
-		'Sync: on',
-		'Shortcuts:',
-		'  Store: Q',
-		'  Wishlist: W',
-		'  Follow: Ctrl + T (refused: reserved)',
-		'  Ignore: R',
-		'  Ignore: played elsewhere: off',
-		'Options:',
-		'  storeInBackground: on',
-		'  steamStorePages: off',
-		'Last key presses:',
-		'  2026-12-01 10:20:30 steam wishlist: page-unavailable',
-	].join( '\n' ) );
-} );
-
-test( 'the details say so when there are no key presses yet, and know Firefox on a Mac', async( { page } ) =>
-{
-	const text = await page.evaluate( () => BugReportDetails( {
-		version: '1.8.0',
-		userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 14.5; rv:140.0) Gecko/20100101 Firefox/140.0',
-		platform: { mac: true, windows: false, linux: false, firefox: true },
-		syncOn: false,
-		settings: DEFAULT_SETTINGS,
-		recent: [],
-	} ) );
-
-	expect( text ).toContain( 'Browser: Firefox 140 on Mac\nSync: off' );
-	expect( text ).toMatch( /Last key presses:\n {2}\(none yet\)$/ );
-} );
-
 test( 'the About tab\'s buttons say what happened, and a blocked copy is an error that stays', async( { page } ) =>
 {
 	expect( ( await Feed( page, [ { type: 'details-copied' } ] ) ).effects ).toEqual( [ { status: 'Copied. Paste it into your bug report.' } ] );

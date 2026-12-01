@@ -235,6 +235,7 @@ var SameSettings = ( a, b ) =>
  * nothing else keeps its own copy as the truth.
  *
  * - load(): the current settings, or the defaults if they can't be read, so the shortcuts still work
+ * - read(): the settings and whether sync is on, straight from storage; throws if they can't be read (for diagnostics)
  * - update( change ): reads what's stored now, lets change edit it, and writes it back only if something changed.
  *   Never writes after a failed read, so a read error can't replace your settings with the defaults.
  * - watch( callback ): calls back now and after every change with the newest settings and whether sync is on
@@ -390,7 +391,7 @@ var SettingsStore = ( () =>
 		return same ? 'same' : 'adopted';
 	};
 
-	return { load, update, watch, setSync };
+	return { load, read: Read, update, watch, setSync };
 } )();
 
 /**
