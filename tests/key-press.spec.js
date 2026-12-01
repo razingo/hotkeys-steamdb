@@ -75,10 +75,15 @@ test( 'with Steam turned off, Steam pages aren\'t searched, and typing there isn
 	expect( Decide( { action: 'wishlist' }, { site: 'steamdb', steamOn: false } ) ).toMatchObject( { result: 'done', run: { click: button } } );
 } );
 
-test( 'nothing under the mouse, or nothing there for this action: recorded, and the key is left to the page', () =>
+test( 'nothing under the mouse: recorded, no flash, and the key is left to the page', () =>
 {
 	expect( Decide( { action: 'wishlist' }, { target: { find: () => null } } ) ).toEqual( { action: 'wishlist', result: 'no-target', prevent: false } );
-	expect( Decide( { action: 'follow' } ) ).toEqual( { action: 'follow', result: 'no-target', prevent: false } );
+} );
+
+// Say SteamDB without the SteamDB extension: its popup only has Store
+test( 'a game without a button for this action: not-here, the game flashes amber, and the key is still left to the page', () =>
+{
+	expect( Decide( { action: 'follow' } ) ).toEqual( { action: 'follow', result: 'not-here', prevent: false, flash: { element: button, ok: false } } );
 } );
 
 // It flashes once background.js answers (page-bridge.js), so blue always means a tab opened

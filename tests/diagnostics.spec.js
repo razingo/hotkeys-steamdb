@@ -85,7 +85,7 @@ test( 'the facts come straight from storage', async( { page } ) =>
 
 	expect( text ).toMatch( /^Popup Hotkeys for SteamDB test\nBrowser: .+\nSync: off\nShortcuts:\n/ );
 	expect( text ).toContain( '\n  Follow: off\n' );
-	expect( text ).toMatch( /\n {2}2026-12-01 10:20:30 steamdb wishlist: no-target \(nothing under the mouse has a button for this\)$/ );
+	expect( text ).toMatch( /\n {2}2026-12-01 10:20:30 steamdb wishlist: no-target \(nothing under the mouse\)$/ );
 } );
 
 // The case a bug report matters most: the settings can't be read. Today's page would show the defaults instead.

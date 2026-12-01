@@ -2,7 +2,7 @@
 'use strict';
 
 const { test, expect } = require( '@playwright/test' );
-const { OpenWithContentScript, Key, SettingsWith, KeyResults, PAST_COOLDOWN_MS, SettingsReads, SettingsDelivered } = require( './helpers' );
+const { OpenWithContentScript, Key, SettingsWith, KeyResults, FLASH, PAST_COOLDOWN_MS, SettingsReads, SettingsDelivered } = require( './helpers' );
 const { SteamDbPage } = require( './pages/steamdb' );
 
 const URL = 'https://steamdb.info/charts/';
@@ -146,11 +146,17 @@ test.describe( 'steamdb.info popup without the SteamDB extension', () =>
 
 	test( 'W, E and R are left alone for the page', async( { page } ) =>
 	{
+		// The pretend clock stands still, so the flash stays on while it's checked
+		await page.clock.pauseAt( await page.evaluate( () => Date.now() + 200 ) );
 		await page.keyboard.press( 'KeyW' );
 		await page.keyboard.press( 'KeyE' );
 		await page.keyboard.press( 'KeyR' );
 
 		expect( await KeysSeenByPage( page ) ).toEqual( [ 'KeyW', 'KeyE', 'KeyR' ] );
+
+		// The Store button flashes amber, and the bug report details say why
+		await expect( page.locator( '.hover-buttons a', { hasText: 'Store' } ) ).toHaveCSS( 'outline-color', FLASH.nothingDone );
+		await expect.poll( () => KeyResults( page ) ).toEqual( [ 'wishlist not-here', 'follow not-here', 'ignore not-here' ] );
 	} );
 } );
 
