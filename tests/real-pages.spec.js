@@ -17,7 +17,7 @@ const Fixture = ( name ) => fs.readFileSync( path.join( __dirname, 'fixtures', n
 const Target = ( page ) => page.evaluate( () =>
 {
 	const target = FindHoverTarget();
-	return target && { site: target.site, ...Object.fromEntries( Object.entries( target.actions ).map( ( [ action, todo ] ) => [ action, todo.how === 'open' ? `open ${todo.href}` : todo.how ] ) ) };
+	return target && { ...Object.fromEntries( Object.entries( target.actions ).map( ( [ action, todo ] ) => [ action, todo.how === 'open' ? `open ${todo.href}` : todo.how ] ) ) };
 } );
 
 test.describe( 'the Steam front page', () =>
@@ -29,7 +29,6 @@ test.describe( 'the Steam front page', () =>
 		await page.locator( '.store_main_capsule' ).hover();
 
 		expect( await Target( page ) ).toEqual( {
-			site: 'steam',
 			store: 'open https://store.steampowered.com/app/1174180/Red_Dead_Redemption_2/',
 			wishlist: 'toggle',
 			ignore: 'toggle',
@@ -41,7 +40,6 @@ test.describe( 'the Steam front page', () =>
 		await page.locator( 'a[href*="/app/4078430/"]' ).hover();
 
 		expect( await Target( page ) ).toEqual( {
-			site: 'steam',
 			store: 'open https://store.steampowered.com/app/4078430/STAR_WARS_Galactic_Racer/',
 			wishlist: 'capsule',
 			ignore: 'capsule',
@@ -62,7 +60,6 @@ test( 'a row in Steam\'s search results: Store opens it, Wishlist and Ignore use
 	await page.locator( '[data-ds-appid="2666160"]' ).hover();
 
 	expect( await Target( page ) ).toEqual( {
-		site: 'steam',
 		store: 'open https://store.steampowered.com/app/2666160/STARVEIL_PROTOCOL_AAA/',
 		wishlist: 'toggle',
 		ignore: 'toggle',

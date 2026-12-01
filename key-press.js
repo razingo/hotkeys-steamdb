@@ -1,0 +1,125 @@
+'use strict';
+
+// What one shortcut press does, worked out without touching the page. Uses SHORTCUT_ACTIONS and IsSteamStoreLink
+// from shared.js. Loaded after hover-target.js and before content.js, which listens for the keys and carries out
+// what DecidePress says: keep the key from the page, flash, open, click or send, and record the result.
+//
+// Only DecidePress is shared. Everything else stays inside, because in Firefox all content scripts share one
+// global space.
+
+/**
+ * What content.js should do with one key press.
+ *  - result: what to record. null when it depends on how running it goes (run says what to run).
+ *  - prevent: keep the key from the page. Only when there's something here for it to do.
+ *  - cooldown: the cooldown group to start now.
+ *  - flash: the element to flash right away, green (ok) or amber. Something sent to Steam's page flashes once
+ *    the page answers instead, so green always means it happened.
+ *  - run: open a store page, click a button right here (SteamDB), or send an event to steam-page-click.js
+ * @typedef {object} PressPlan
+ * @property {string} action
+ * @property {string|null} result
+ * @property {boolean} prevent
+ * @property {string} [cooldown]
+ * @property {{element: HTMLElement, ok: boolean}} [flash]
+ * @property {{open: string, flash: HTMLElement} | {click: HTMLElement} | {send: string, element: HTMLElement, flash: HTMLElement}} [run]
+ */
+
+/**
+ * The press decision. Takes KeyGate's answer and what's needed to know about the page. findTarget is
+ * FindHoverTarget, asked only when it's needed, so with Steam turned off the page isn't searched on every key.
+ * lastUsed is when each cooldown group last started, on the same clock as now. Returns null when there's nothing
+ * to record: repeats, keys that aren't your shortcuts, and typing on Steam while it's turned off.
+ * @param {{action?: string, skip?: string}} gate
+ * @param {{site: 'steam'|'steamdb', steamOn: boolean, findTarget: () => HoverTarget|null, now: number, lastUsed: Record<string, number>}} context
+ * @returns {PressPlan|null}
+ */
+var DecidePress = ( () =>
+{
+	// Each action's cooldown group is in SHORTCUT_ACTIONS: the ones that send a request to Steam share one, so
+	// pressing keys quickly doesn't get you temporarily blocked. Store has its own, so a double press doesn't open
+	// two tabs. It's per tab: sharing it across tabs would mean asking background.js on every key press, which
+	// makes every press slower, for the rare case of switching tabs within a second.
+	const COOLDOWN_MS = 1000;
+
+	// Every event steam-page-click.js listens for, by how an action is done (and which action, where it matters).
+	// The action is in the name because extra event data from the extension needs special handling in Firefox.
+	// tests/package.spec.js checks steam-page-click.js listens for each one.
+	const PAGE_EVENTS = {
+		'page-click': 'hotkeys-steamdb:click',
+		'toggle wishlist': 'hotkeys-steamdb:toggle-wishlist',
+		'toggle ignore': 'hotkeys-steamdb:toggle-ignore',
+		'capsule wishlist': 'hotkeys-steamdb:capsule-wishlist',
+		'capsule ignore': 'hotkeys-steamdb:capsule-ignore',
+	};
+
+	return ( gate, { site, steamOn, findTarget, now, lastUsed } ) =>
+	{
+		const { action } = gate;
+
+		// Repeats and keys that aren't shortcuts. KeyGate gives the action for typing only when it was one of yours.
+		if( !action )
+		{
+			return null;
+		}
+
+		// With Steam turned off, the shortcuts aren't yours there, so typing them isn't worth a record
+		if( site === 'steam' && !steamOn )
+		{
+			return gate.skip ? null : { action, result: 'steam-off', prevent: false };
+		}
+
+		// Typing in a text box, or composing an accent: the key is the page's
+		if( gate.skip )
+		{
+			return { action, result: gate.skip, prevent: false };
+		}
+
+		// No popup open, or this action doesn't work here (e.g. Wishlist without the SteamDB extension,
+		// or Store on Steam's own page): leave the key alone
+		const todo = findTarget()?.actions[ action ];
+
+		if( !todo )
+		{
+			return { action, result: 'no-target', prevent: false };
+		}
+
+		const NothingDone = ( result ) => ( { action, result, prevent: true, flash: { element: todo.flash, ok: false } } );
+		const event = PAGE_EVENTS[ todo.how ] ?? PAGE_EVENTS[ `${todo.how} ${action}` ];
+
+		// Known not to work before anything is sent, so these don't use up the cooldown
+		if( todo.how === 'open' && !IsSteamStoreLink( todo.href ) )
+		{
+			return NothingDone( 'not-a-store-link' );
+		}
+
+		if( todo.how !== 'open' && todo.how !== 'click' && !event )
+		{
+			return NothingDone( 'no-listener' );
+		}
+
+		// Too soon after the previous one: the press is ignored, with an amber flash so it's clear why
+		const group = SHORTCUT_ACTIONS.find( ( { id } ) => id === action ).cooldown;
+
+		if( now - ( lastUsed[ group ] ?? -Infinity ) < COOLDOWN_MS )
+		{
+			return NothingDone( 'cooldown' );
+		}
+
+		const go = { action, result: null, prevent: true, cooldown: group };
+
+		switch( todo.how )
+		{
+			case 'open':
+				return { ...go, flash: { element: todo.flash, ok: true }, run: { open: todo.href, flash: todo.flash } };
+
+			// On SteamDB
+			case 'click':
+				return { ...go, flash: { element: todo.flash, ok: true }, run: { click: todo.element } };
+
+			// On Steam: a button, a game in Steam's older store sections (Steam's own functions), or one of
+			// Steam's newer capsules (sent to its "..." button, steam-page-click.js picks from its menu)
+			default:
+				return { ...go, run: { send: event, element: todo.element, flash: todo.flash } };
+		}
+	};
+} )();

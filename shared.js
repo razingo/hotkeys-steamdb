@@ -793,11 +793,12 @@ var IsTyping = ( focus ) => !!focus.editable ||
 /**
  * The key gate: should this key press count, and as which action? The cheap checks come first, so typing in a
  * search box costs almost nothing. Returns { action } or { skip: reason }, the reason being one short word:
- * repeat, composing, typing or no-shortcut. (content.js adds steam-off once it knows the site.)
+ * repeat, composing, typing or no-shortcut. For composing and typing it also gives the action when the key was
+ * one of your shortcuts, so the press can be recorded. (key-press.js decides the rest, such as steam-off.)
  * @param {{code: string, ctrlKey: boolean, altKey: boolean, shiftKey: boolean, metaKey: boolean, repeat?: boolean, isComposing?: boolean}} key
  *        a KeyboardEvent works
  * @param {{focus: {tag: string, type?: string, editable?: boolean}, shortcuts: Record<string, Shortcut|null>, verdicts: Record<string, {verdict: string}>}} context
- * @returns {{action: string} | {skip: string}}
+ * @returns {{action: string} | {skip: string, action?: string}}
  */
 var KeyGate = ( key, { focus, shortcuts, verdicts } ) =>
 {
@@ -806,18 +807,25 @@ var KeyGate = ( key, { focus, shortcuts, verdicts } ) =>
 		return { skip: 'repeat' };
 	}
 
+	const Shortcut = () => ActionForKey( /** @type {KeyboardEvent} */ ( key ), shortcuts, verdicts );
+	const Skip = ( skip ) =>
+	{
+		const action = Shortcut();
+		return action ? { skip, action } : { skip };
+	};
+
 	// Typing an accent or using an input method for another language
 	if( key.isComposing )
 	{
-		return { skip: 'composing' };
+		return Skip( 'composing' );
 	}
 
 	if( IsTyping( focus ) )
 	{
-		return { skip: 'typing' };
+		return Skip( 'typing' );
 	}
 
-	const action = ActionForKey( /** @type {KeyboardEvent} */ ( key ), shortcuts, verdicts );
+	const action = Shortcut();
 	return action ? { action } : { skip: 'no-shortcut' };
 };
 

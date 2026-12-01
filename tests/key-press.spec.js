@@ -1,0 +1,152 @@
+// @ts-check
+'use strict';
+
+// DecidePress from key-press.js: what a shortcut press does, from KeyGate's answer and what's under the mouse.
+// It doesn't touch the page, so it runs here in Node with plain objects standing in for the page's elements.
+// The page tests (steamdb.spec.js, steam-*.spec.js) check that content.js carries the plans out.
+
+const fs = require( 'node:fs' );
+const path = require( 'node:path' );
+const vm = require( 'node:vm' );
+const { test, expect } = require( '@playwright/test' );
+const { BUILT } = require( './helpers' );
+
+test.skip( ( { browserName } ) => browserName !== 'chromium', 'No browser needed, runs once' );
+
+const sandbox = { navigator: { platform: '', userAgent: '' }, console, URL };
+vm.createContext( sandbox );
+
+for( const file of [ 'shared.js', 'key-press.js' ] )
+{
+	vm.runInContext( fs.readFileSync( path.join( BUILT, file ), 'utf8' ), sandbox );
+}
+
+const { DecidePress } = sandbox;
+
+// Stand-ins for the elements the hover target points at
+const button = { name: 'button' };
+const game = { name: 'game' };
+const menu = { name: 'menu button' };
+
+const STORE_LINK = 'https://store.steampowered.com/app/730/';
+
+/** A hover target with these actions, and how many times it was looked for */
+const Target = ( actions ) =>
+{
+	const target = { searched: 0, find: () => ( target.searched++, { actions } ) };
+	return target;
+};
+
+const SteamDbPopup = () => Target( {
+	store: { how: 'open', href: STORE_LINK, flash: button },
+	wishlist: { how: 'click', element: button, flash: button },
+} );
+
+const Decide = ( gate, { site = 'steamdb', steamOn = true, target = SteamDbPopup(), now = 10000, lastUsed = {} } = {} ) =>
+	DecidePress( gate, { site, steamOn, findTarget: target.find, now, lastUsed } );
+
+test( 'repeats and keys that aren\'t shortcuts aren\'t recorded or touched', () =>
+{
+	expect( Decide( { skip: 'repeat' } ) ).toBeNull();
+	expect( Decide( { skip: 'no-shortcut' } ) ).toBeNull();
+
+	// Typing a letter that isn't one of your shortcuts
+	expect( Decide( { skip: 'typing' } ) ).toBeNull();
+} );
+
+test( 'a shortcut typed into a text box, or while composing, is recorded and left to the page', () =>
+{
+	const target = SteamDbPopup();
+
+	expect( Decide( { skip: 'typing', action: 'wishlist' }, { target } ) ).toEqual( { action: 'wishlist', result: 'typing', prevent: false } );
+	expect( Decide( { skip: 'composing', action: 'store' }, { target } ) ).toEqual( { action: 'store', result: 'composing', prevent: false } );
+	expect( target.searched ).toBe( 0 );
+} );
+
+test( 'with Steam turned off, Steam pages aren\'t searched, and typing there isn\'t recorded', () =>
+{
+	const target = SteamDbPopup();
+
+	expect( Decide( { action: 'wishlist' }, { site: 'steam', steamOn: false, target } ) ).toEqual( { action: 'wishlist', result: 'steam-off', prevent: false } );
+	expect( Decide( { skip: 'typing', action: 'wishlist' }, { site: 'steam', steamOn: false, target } ) ).toBeNull();
+	expect( target.searched ).toBe( 0 );
+
+	// SteamDB doesn't care
+	expect( Decide( { action: 'wishlist' }, { site: 'steamdb', steamOn: false } ) ).toMatchObject( { result: null, run: { click: button } } );
+} );
+
+test( 'nothing under the mouse, or nothing there for this action: recorded, and the key is left to the page', () =>
+{
+	expect( Decide( { action: 'wishlist' }, { target: { find: () => null } } ) ).toEqual( { action: 'wishlist', result: 'no-target', prevent: false } );
+	expect( Decide( { action: 'follow' } ) ).toEqual( { action: 'follow', result: 'no-target', prevent: false } );
+} );
+
+test( 'Store opens the link and flashes green right away, starting its own cooldown', () =>
+{
+	expect( Decide( { action: 'store' } ) ).toEqual( {
+		action: 'store',
+		result: null,
+		prevent: true,
+		cooldown: 'store',
+		flash: { element: button, ok: true },
+		run: { open: STORE_LINK, flash: button },
+	} );
+} );
+
+test( 'on SteamDB a button is clicked right here, and flashes green right away', () =>
+{
+	expect( Decide( { action: 'wishlist' } ) ).toEqual( {
+		action: 'wishlist',
+		result: null,
+		prevent: true,
+		cooldown: 'steam-request',
+		flash: { element: button, ok: true },
+		run: { click: button },
+	} );
+} );
+
+test( 'on Steam each way of doing it is sent as its own event, and flashes only once the page answers', () =>
+{
+	const target = Target( {
+		wishlist: { how: 'page-click', element: button, flash: button },
+		ignore: { how: 'toggle', element: game, flash: game },
+		ignoreElsewhere: { how: 'capsule', element: menu, flash: game },
+	} );
+	const Sent = ( action ) => Decide( { action }, { site: 'steam', target } );
+
+	expect( Sent( 'wishlist' ) ).toEqual( { action: 'wishlist', result: null, prevent: true, cooldown: 'steam-request', run: { send: 'hotkeys-steamdb:click', element: button, flash: button } } );
+	expect( Sent( 'ignore' ) ).toMatchObject( { run: { send: 'hotkeys-steamdb:toggle-ignore', element: game, flash: game } } );
+	expect( Sent( 'ignore' ) ).not.toHaveProperty( 'flash' );
+
+	// A capsule's menu has no "Played elsewhere", so nothing in the page would answer
+	expect( Sent( 'ignoreElsewhere' ) ).toEqual( { action: 'ignoreElsewhere', result: 'no-listener', prevent: true, flash: { element: game, ok: false } } );
+} );
+
+test( 'Wishlist, Follow and both Ignores share a one second cooldown, Store has its own', () =>
+{
+	const target = Target( {
+		store: { how: 'open', href: STORE_LINK, flash: button },
+		wishlist: { how: 'click', element: button, flash: button },
+		follow: { how: 'click', element: button, flash: button },
+	} );
+	const lastUsed = { 'steam-request': 9500 };
+
+	for( const action of [ 'wishlist', 'follow' ] )
+	{
+		// Amber, and the key is still kept from the page, but the cooldown doesn't start over
+		expect( Decide( { action }, { target, lastUsed } ) ).toEqual( { action, result: 'cooldown', prevent: true, flash: { element: button, ok: false } } );
+	}
+
+	expect( Decide( { action: 'store' }, { target, lastUsed } ) ).toMatchObject( { result: null, cooldown: 'store' } );
+	expect( Decide( { action: 'wishlist' }, { target, lastUsed, now: 10500 } ) ).toMatchObject( { result: null, cooldown: 'steam-request' } );
+} );
+
+test( 'a press that can\'t work before anything is sent flashes amber and leaves the cooldown alone', () =>
+{
+	const target = Target( { store: { how: 'open', href: 'https://example.com/', flash: button } } );
+
+	expect( Decide( { action: 'store' }, { target } ) ).toEqual( { action: 'store', result: 'not-a-store-link', prevent: true, flash: { element: button, ok: false } } );
+
+	// Even in the middle of a cooldown, the reason given is the real one
+	expect( Decide( { action: 'store' }, { target, lastUsed: { store: 9900 } } ) ).toMatchObject( { result: 'not-a-store-link' } );
+} );

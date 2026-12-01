@@ -37,7 +37,7 @@
 	[
 		{
 			"matches": [ "https://steamdb.info/*", "https://store.steampowered.com/*" ],
-			"js": [ "shared.js", "hover-target.js", "content.js" ],
+			"js": [ "shared.js", "hover-target.js", "key-press.js", "content.js" ],
 			"run_at": "document_idle"
 		},
 		{

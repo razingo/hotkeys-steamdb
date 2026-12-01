@@ -25,8 +25,7 @@
  *  - toggle: Steam's own wishlist and ignore functions, for games in Steam's older store sections
  *  - capsule: the option in the ... menu of one of Steam's newer capsules (element is that ... button)
  * @typedef {{how: 'open', href: string, flash: HTMLElement} | {how: 'click'|'page-click'|'toggle'|'capsule', element: HTMLElement, flash: HTMLElement}} HoverAction
- * @typedef {{site: 'steam'|'steamdb', actions: Record<string, HoverAction>}} HoverTarget
- *   site: where this is, so content.js can apply the "Also on the Steam store" setting without working it out itself
+ * @typedef {{actions: Record<string, HoverAction>}} HoverTarget
  */
 
 /** @type {() => HoverTarget|null} */
@@ -365,13 +364,13 @@ var FindHoverTarget = ( () =>
 					continue;
 				}
 
-				return { site: 'steam', actions: target.actions };
+				return { actions: target.actions };
 			}
 
 			return null;
 		}
 
 		const target = SteamDbPopup();
-		return target && { site: 'steamdb', ...target };
+		return target && { actions: target.actions };
 	};
 } )();

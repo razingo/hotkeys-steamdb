@@ -51,16 +51,6 @@ const Target = ( page ) => page.evaluate( () =>
 	} ] ) );
 } );
 
-// Which site the target is on, so content.js can apply the "Also on the Steam store" setting
-test( 'the target says which site it\'s on', async( { page } ) =>
-{
-	await OpenWithContentScript( page, { url: STEAMDB, html: SteamDbPage() } );
-	expect( await page.evaluate( () => FindHoverTarget().site ) ).toBe( 'steamdb' );
-
-	await OpenWithContentScript( page, { url: GAME_PAGE, html: SteamStorePage() } );
-	expect( await page.evaluate( () => FindHoverTarget().site ) ).toBe( 'steam' );
-} );
-
 test.describe( 'SteamDB popup', () =>
 {
 	test( 'with the SteamDB extension: Store opens the game, the others click their buttons', async( { page } ) =>

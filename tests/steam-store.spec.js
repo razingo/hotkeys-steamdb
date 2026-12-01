@@ -125,4 +125,5 @@ test( 'can be turned off in the settings', async( { page } ) =>
 
 	expect( ( await Clicks( page ) ).wishlist ).toBe( 0 );
 	expect( await KeysSeenByPage( page ) ).toEqual( [ 'KeyW' ] );
+	expect( await KeyResults( page ) ).toEqual( [ 'wishlist steam-off' ] );
 } );

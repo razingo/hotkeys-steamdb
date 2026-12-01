@@ -41,20 +41,7 @@ test.describe( 'steamdb.info popup with the SteamDB extension', () =>
 		expect( await KeysSeenByPage( page ) ).toEqual( [] );
 	} );
 
-	test( 'Wishlist, Follow and Ignore share a cooldown', async( { page } ) =>
-	{
-		await page.keyboard.press( 'KeyW' );
-		await page.keyboard.press( 'KeyE' );
-
-		expect( await Clicks( page ) ).toMatchObject( { wishlist: 1, follow: 0 } );
-		await expect.poll( () => KeyResults( page ) ).toEqual( [ 'wishlist done', 'follow cooldown' ] );
-
-		await page.clock.runFor( 1100 );
-		await page.keyboard.press( 'KeyE' );
-
-		expect( ( await Clicks( page ) ).follow ).toBe( 1 );
-	} );
-
+	// Which actions share a cooldown is checked in key-press.spec.js. This checks a press in the cooldown really does nothing.
 	test( 'Store has its own cooldown, so a double press opens one tab', async( { page } ) =>
 	{
 		await page.keyboard.press( 'KeyW' );
