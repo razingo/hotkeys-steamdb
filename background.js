@@ -65,9 +65,10 @@ ExtApi.runtime.onMessage.addListener( ( message, sender, sendResponse ) =>
 
 	const base = { url: new URL( message.url ).href, active: message.background === false };
 
-	// Right next to the tab it came from; if that doesn't work (the tab just closed, say), wherever the browser likes
+	// Right next to the tab it came from. If the browser won't put it there (the tab just closed, or it's in a pop-up
+	// window), anywhere in that same window, not in whichever window the browser thinks is current.
 	ExtApi.tabs.create( { ...base, index: sender.tab.index + 1, openerTabId: sender.tab.id } )
-		.catch( () => ExtApi.tabs.create( base ) )
+		.catch( () => ExtApi.tabs.create( { ...base, windowId: sender.tab.windowId } ) )
 		.then( () => sendResponse( { success: true } ), () => sendResponse( { success: false } ) );
 
 	return true;

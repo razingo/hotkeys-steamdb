@@ -42,6 +42,32 @@ test( 'Q opens the game next to this tab, in the background', async( { page } ) 
 	await expect.poll( () => KeyResults( page ) ).toEqual( [ 'store done' ] );
 } );
 
+// The tab Q was pressed in just closed, or it's in a pop-up window: the store page still opens, in that same window
+test( 'when the browser won\'t put the tab next to this one, it opens in the same window, and Q still flashes blue', async( { page } ) =>
+{
+	await Open( page );
+	await page.evaluate( () => window.__refuseTabs = 'next-to' );
+	await page.clock.pauseAt( await page.evaluate( () => Date.now() + 200 ) );
+	await page.keyboard.press( 'KeyQ' );
+
+	await expect.poll( () => CreatedTabs( page ) ).toEqual( [ { url: GAME, active: false, windowId: 2 } ] );
+	await expect( StoreButton( page ) ).toHaveCSS( 'outline-color', FLASH.done );
+	await expect.poll( () => KeyResults( page ) ).toEqual( [ 'store done' ] );
+} );
+
+test( 'when the browser won\'t open the tab at all, nothing opens and Q flashes amber', async( { page } ) =>
+{
+	await Open( page );
+	await page.evaluate( () => window.__refuseTabs = 'all' );
+	await page.clock.pauseAt( await page.evaluate( () => Date.now() + 200 ) );
+	await page.keyboard.press( 'KeyQ' );
+
+	await expect.poll( () => KeyResults( page ) ).toEqual( [ 'store extension-said-no' ] );
+	await expect( StoreButton( page ) ).toHaveCSS( 'outline-color', FLASH.nothingDone );
+	expect( await CreatedTabs( page ) ).toEqual( [] );
+	expect( await OpenedByPage( page ) ).toEqual( [] );
+} );
+
 test( 'with "background tab" off, it switches to the new tab', async( { page } ) =>
 {
 	await Open( page, { storage: { sync: { settings: SettingsWith( { storeInBackground: false } ) } } } );
