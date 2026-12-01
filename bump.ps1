@@ -54,9 +54,10 @@ if( [version] $new -le [version] $current )
 	throw "$new isn't higher than the current version, $current. The stores would refuse it."
 }
 
+# Everything is worked out and checked first, and only then written, so a bump that stops halfway changes nothing
+
 # manifest.json: only the version line changes, the rest keeps its formatting
-Write-Text 'manifest.json' ( $manifestText -replace "`"version`": `"$( [regex]::Escape( $current ) )`"", "`"version`": `"$new`"" )
-Write-Host "manifest.json: $current -> $new"
+$manifestNew = $manifestText -replace "`"version`": `"$( [regex]::Escape( $current ) )`"", "`"version`": `"$new`""
 
 # The bug report form's example for "Extension version"
 $formFile = '.github/ISSUE_TEMPLATE/bug_report.yml'
@@ -68,17 +69,13 @@ if( $form -notmatch $formLine )
 	throw "Couldn't find 'placeholder: $current' in $formFile"
 }
 
-Write-Text $formFile ( $form -replace $formLine, "placeholder: $new`n" )
-Write-Host "${formFile}: $current -> $new"
+$formNew = $form -replace $formLine, "placeholder: $new`n"
 
 # A new section at the top of the changelog, unless there is one already
 $changelog = Read-Text 'CHANGELOG.md'
+$changelogNew = $null
 
-if( $changelog -match "(?m)^## $( [regex]::Escape( $new ) )$" )
-{
-	Write-Host "CHANGELOG.md already has a section for $new, left as it is"
-}
-else
+if( $changelog -notmatch "(?m)^## $( [regex]::Escape( $new ) )$" )
 {
 	$section = "## $new`n`n### Fixed`n`n- `n`n### For developers`n`n- `n`n"
 	$first = $changelog.IndexOf( "`n## " )
@@ -88,8 +85,23 @@ else
 		throw "Couldn't find where the versions start in CHANGELOG.md"
 	}
 
-	Write-Text 'CHANGELOG.md' $changelog.Insert( $first + 1, $section )
+	$changelogNew = $changelog.Insert( $first + 1, $section )
+}
+
+Write-Text 'manifest.json' $manifestNew
+Write-Host "manifest.json: $current -> $new"
+
+Write-Text $formFile $formNew
+Write-Host "${formFile}: $current -> $new"
+
+if( $changelogNew )
+{
+	Write-Text 'CHANGELOG.md' $changelogNew
 	Write-Host "CHANGELOG.md: added a section for $new. Fill it in before releasing."
+}
+else
+{
+	Write-Host "CHANGELOG.md already has a section for $new, left as it is"
 }
 
 # Anything else that keeps a version locally, outside git, can be updated by an optional hook next to this

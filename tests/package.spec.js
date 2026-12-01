@@ -85,10 +85,37 @@ test( 'content scripts load shared.js, hover-target.js, key-press.js and page-br
 	expect( manifest.host_permissions ).toBeUndefined();
 } );
 
-// steam-page-click.js runs in the page's own context ("world": "MAIN"), which needs Chrome 111
+// steam-page-click.js runs in the page's own context ("world": "MAIN"), which needs Chrome 111. And the background
+// lists scripts for Firefox next to Chrome's service worker: Chrome before 121 refuses to load a manifest like that.
 test( 'the manifest asks for a Chrome version that supports everything it uses', () =>
 {
-	expect( Number( manifest.minimum_chrome_version ) ).toBeGreaterThanOrEqual( 111 );
+	expect( Number( manifest.minimum_chrome_version ) ).toBeGreaterThanOrEqual( manifest.background.scripts ? 121 : 111 );
+	expect( Read( 'README.md' ) ).toContain( `(version ${manifest.minimum_chrome_version} or newer)` );
+} );
+
+// What the stores, the About tab and the README say the extension does, checked against the shortcut list
+test( 'every description names every shortcut, and the stores\' one fits their limit', () =>
+{
+	const shared = Read( 'shared.js' );
+	const keys = [ ...shared.match( /shortcuts: \{([\s\S]*?)\},/ )[ 1 ].matchAll( /PlainKey\( '(\w)' \)/g ) ].map( ( match ) => match[ 1 ] );
+	const names = new Set( [ ...shared.match( /var SHORTCUT_ACTIONS = \[([\s\S]*?)\];/ )[ 1 ].matchAll( /name: '([\w ]+)/g ) ].map( ( match ) => match[ 1 ].split( ' ' )[ 0 ] ) );
+
+	// Chrome's limit for the description
+	expect( manifest.description.length ).toBeLessThanOrEqual( 132 );
+
+	for( const key of keys )
+	{
+		expect( manifest.description, `the manifest's description names ${key}` ).toMatch( new RegExp( `\\b${key}\\b` ) );
+	}
+
+	const about = Read( 'options.html' ).match( /<h2 id="about-heading">About<\/h2>\s*<div class="panel">\s*<p>([^<]*)<\/p>/ )[ 1 ];
+	const readme = Read( 'README.md' ).split( '\n' ).find( ( line ) => line.startsWith( 'A browser extension' ) );
+
+	for( const name of names )
+	{
+		expect( about, `the About tab names ${name}` ).toContain( name );
+		expect( readme, `the README's first line names ${name}` ).toContain( name );
+	}
 } );
 
 test( 'version is a plain x.y.z number, as the stores require', () =>
