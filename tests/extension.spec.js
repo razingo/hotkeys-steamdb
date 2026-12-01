@@ -232,7 +232,7 @@ test( 'Q opens the store page when the background script has been stopped', asyn
 	await cdp.send( 'ServiceWorker.enable' );
 	await cdp.send( 'ServiceWorker.stopAllWorkers' );
 	await page.waitForTimeout( 500 );
-	test.skip( status === '', 'Chrome didn't report on the background script here, so it can't be shown stopped' );
+	test.skip( status === '', 'Chrome did not report on the background script here, so it can not be shown stopped' );
 	await expect.poll( () => status, { timeout: 5000 } ).toBe( 'stopped' );
 
 	await page.waitForTimeout( 1100 );
