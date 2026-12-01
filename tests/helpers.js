@@ -25,14 +25,15 @@ const BUILT = path.join( ROOT, 'dist', 'extension' );
  * (the tab the message came from is id 7 at position 3). window.__writes counts storage writes.
  * With contextInvalidated, sendMessage throws like it does in a tab that was open while the extension updated.
  * With replyLost, background.js gets the message but its answer never arrives. With firefox, runtime has
- * getBrowserInfo like Firefox's does. window.__refuseTabs makes tabs.create refuse, see there. tabs.query answers with window.__openTabs, and scripting.executeScript calls
- * are kept in window.__injected.
+ * getBrowserInfo like Firefox's does. window.__refuseTabs makes tabs.create refuse, see there. tabs.query answers
+ * with window.__openTabs, and scripting.executeScript calls are kept in window.__injected. contentScripts is the
+ * manifest's list, which getManifest hands over (OpenWithContentScript passes the real one).
  * Tests can also make storage misbehave while the page runs:
  * - window.__failReads = true makes every read fail, window.__failWrites = true every write and removal
  * - window.__readDelays = [ ms, ... ] holds back the next reads' answers (read now, answered later), one per read in order
  * window.__settingsReads counts reads of the settings whose answer has been handed over and acted on, so tests can
  * wait for the scripts to have their settings instead of waiting a fixed time.
- * @param {{sync?: object, local?: object, contextInvalidated?: boolean, replyLost?: boolean, firefox?: boolean}} storage
+ * @param {{sync?: object, local?: object, contextInvalidated?: boolean, replyLost?: boolean, firefox?: boolean, contentScripts?: object[]}} storage
  */
 const InstallFakeExtensionApi = ( storage ) =>
 {
@@ -219,7 +220,7 @@ const ContentScriptsFor = ( url ) =>
  * Opens a fake page at a real-looking address and runs the manifest's content scripts on it, as the extension would.
  * They all run in the page's own context here; tests/extension.spec.js covers the real separation.
  * @param {import('@playwright/test').Page} page
- * @param {{url: string, html: string, storage?: {sync?: object, local?: object, contextInvalidated?: boolean, replyLost?: boolean}}} options
+ * @param {{url: string, html: string, storage?: {sync?: object, local?: object, contextInvalidated?: boolean, replyLost?: boolean, firefox?: boolean}}} options
  */
 const OpenWithContentScript = async( page, { url, html, storage = {} } ) =>
 {
@@ -355,6 +356,9 @@ const Rgb = ( hex ) => `rgb(${[ 1, 3, 5 ].map( ( i ) => parseInt( hex.slice( i, 
 const FlashColour = ( name ) => Rgb( fs.readFileSync( path.join( ROOT, 'content.js' ), 'utf8' ).match( new RegExp( `const ${name} = '(#[0-9a-f]{6})'` ) )[ 1 ] );
 const FLASH = { done: FlashColour( 'FLASH_OK' ), nothingDone: FlashColour( 'FLASH_NOTHING_DONE' ) };
 
+// How long a flash stays on, also read from content.js
+const FLASH_MS = Number( fs.readFileSync( path.join( ROOT, 'content.js' ), 'utf8' ).match( /const FLASH_MS = (\d+);/ )[ 1 ] );
+
 // From the extension itself: the one-second cooldown, and how long content.js waits for Steam's page to answer.
 // A little past the cooldown, to skip it with the pretend clock.
 const COOLDOWN_MS = Number( fs.readFileSync( path.join( ROOT, 'key-press.js' ), 'utf8' ).match( /const COOLDOWN_MS = (\d+);/ )[ 1 ] );
@@ -364,4 +368,4 @@ const ANSWER_MS = Number( fs.readFileSync( path.join( ROOT, 'page-bridge.js' ), 
 /** What was recorded for the About tab's bug report details: "<action> <result>" for each shortcut press, oldest first */
 const KeyResults = ( page ) => page.evaluate( () => ( window.__storage.local.recentKeys ?? [] ).map( ( record ) => `${record.action} ${record.result}` ) );
 
-module.exports = { ROOT, BUILT, KeyResults, FLASH, PAST_COOLDOWN_MS, ANSWER_MS, SettingsReads, SettingsDelivered, RunPowerShell, InstallFakeExtensionApi, OpenWithContentScript, OpenOptionsPage, Key, SettingsWith, ExtensionFiles };
+module.exports = { ROOT, BUILT, KeyResults, FLASH, FLASH_MS, PAST_COOLDOWN_MS, ANSWER_MS, SettingsReads, SettingsDelivered, RunPowerShell, InstallFakeExtensionApi, OpenWithContentScript, OpenOptionsPage, Key, SettingsWith, ExtensionFiles };

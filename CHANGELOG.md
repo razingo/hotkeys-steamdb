@@ -2,6 +2,20 @@
 
 What changed in each version. The newest is at the top.
 
+## 1.11.3
+
+### Changed
+
+- Clearer wording on the settings page. Reset has a tooltip saying what it puts back (sync stays as it is), and its first-click message no longer says "reset everything". Each × says which shortcut it turns off. The Steam store note says only Wishlist, Follow and Ignore need you signed in, and T's description says it works on Steam game pages only. Messages are written the same way throughout ("Esc", "Couldn't").
+- The bug report form is shorter: the details from the extension come right after "What happened?", and the browser, system and version questions are optional, since the details include them.
+- The bug report details explain "not here" and "waiting" more clearly.
+
+### For developers
+
+- Docs and comments brought in line with the code (README, glossary, and comments in content.js, key-press.js, steam-page-click.js, settings-page.js and options.css).
+- The test that a page can't fake an answer uses per-press answer names again, so it can fail. Test names, headers and comments describe current behaviour.
+- content.js names its flash length (`FLASH_MS`), which the tests read, and records a SteamDB click's "done" from the plan. Two doubled settings page tests are merged into their wiring checks.
+
 ## 1.11.2
 
 ### Fixed

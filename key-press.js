@@ -2,9 +2,9 @@
 
 // Needs: SHORTCUT_ACTIONS and IsSteamStoreLink from shared.js
 //
-// What one shortcut press does, worked out without touching the page. Loaded after hover-target.js and before
-// content.js, which listens for the keys and carries out
-// what DecidePress says: keep the key from the page, flash, open, click or send, and record the result.
+// What one shortcut press does, worked out without touching the page. Loaded after hover-target.js, before
+// page-bridge.js and content.js. content.js listens for the keys and carries out what DecidePress says: keep the
+// key from the page, flash, open, click or send, and record the result.
 //
 // Only DecidePress is shared. Everything else stays inside, because in Firefox all content scripts share one
 // global space.

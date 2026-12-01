@@ -2,7 +2,7 @@
 'use strict';
 
 const { test, expect } = require( '@playwright/test' );
-const { OpenWithContentScript, FLASH } = require( './helpers' );
+const { OpenWithContentScript, FLASH, FLASH_MS } = require( './helpers' );
 const { SteamListPage } = require( './pages/steam-list' );
 
 const URL = 'https://store.steampowered.com/';
@@ -83,7 +83,7 @@ test( 'keys are left alone when the mouse isn\'t over a game', async( { page } )
 } );
 
 
-test( 'when there\'s nothing to do, the row flashes amber, and the highlight doesn\'t get stuck', async( { page } ) =>
+test( 'when the page has no way to do it (no Steam functions, no menu), the row flashes amber, and the highlight does not get stuck', async( { page } ) =>
 {
 	// No Steam wishlist functions and no options menu: steam-page-click.js says so, content.js flashes amber
 	const html = SteamListPage( { dynamicStore: false } ).replaceAll( '<div class="ds_options"><div></div></div>', '' );
@@ -94,7 +94,8 @@ test( 'when there\'s nothing to do, the row flashes amber, and the highlight doe
 	await page.keyboard.press( 'KeyW' );
 
 	await expect( row ).toHaveCSS( 'outline-color', FLASH.nothingDone );
-	await expect( row ).toHaveCSS( 'outline-style', 'none', { timeout: 1000 } );
+	await page.clock.runFor( FLASH_MS );
+	await expect( row ).toHaveCSS( 'outline-style', 'none' );
 	expect( ( await Clicks( page ) ).wishlist ).toEqual( [] );
 } );
 
@@ -109,7 +110,7 @@ test( 'when the options menu never shows the choice, the row flashes amber', asy
 	await row.hover();
 	await page.keyboard.press( 'KeyW' );
 
-	// It waits half a second for the option first
+	// The page waits up to PageBridge.PAGE_WAIT_MS (0.8 s) for the option first
 	await expect( row ).toHaveCSS( 'outline-color', FLASH.nothingDone, { timeout: 2000 } );
 	expect( ( await Clicks( page ) ).wishlist ).toEqual( [] );
 } );

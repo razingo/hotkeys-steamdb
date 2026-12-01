@@ -2,7 +2,7 @@
 'use strict';
 
 const { test, expect } = require( '@playwright/test' );
-const { OpenWithContentScript, Key, SettingsWith, KeyResults, FLASH, PAST_COOLDOWN_MS, SettingsReads, SettingsDelivered } = require( './helpers' );
+const { OpenWithContentScript, Key, SettingsWith, KeyResults, FLASH, PAST_COOLDOWN_MS, SettingsReads, SettingsDelivered, FLASH_MS } = require( './helpers' );
 const { SteamDbPage } = require( './pages/steamdb' );
 
 const URL = 'https://steamdb.info/charts/';
@@ -61,7 +61,8 @@ test.describe( 'steamdb.info popup with the SteamDB extension', () =>
 		await page.clock.runFor( 100 );
 		await page.keyboard.press( 'KeyW' );
 
-		await expect( wishlist ).toHaveCSS( 'outline-style', 'none', { timeout: 1000 } );
+		await page.clock.runFor( FLASH_MS );
+		await expect( wishlist ).toHaveCSS( 'outline-style', 'none' );
 	} );
 
 	test( 'keys are ignored while typing in a text field', async( { page } ) =>
@@ -111,7 +112,7 @@ test.describe( 'steamdb.info popup with the SteamDB extension', () =>
 		expect( ( await Clicks( page ) ).wishlist ).toBe( 0 );
 	} );
 
-	test( 'T (Steam store pages only) is left alone', async( { page } ) =>
+	test( 'T (Steam game pages only) is left alone', async( { page } ) =>
 	{
 		await page.keyboard.press( 'KeyT' );
 

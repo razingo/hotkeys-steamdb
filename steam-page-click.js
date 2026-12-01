@@ -10,7 +10,7 @@
 // Events from content.js: hotkeys-steamdb:click, :toggle-wishlist, :toggle-ignore, :capsule-wishlist and :capsule-ignore.
 // The action is part of the name because extra event data from the extension needs special handling in Firefox.
 // Every event gets an answer on the same element: hotkeys-steamdb:done:<press id> once it's done, or
-// hotkeys-steamdb:unavailable:<press id> when it can't be done, in time (content.js says how long it waits).
+// hotkeys-steamdb:unavailable:<press id> when it can't be done within the time content.js gives it (data-hotkeys-wait).
 // content.js flashes blue or amber from that, and no answer at all means nobody's listening.
 // This script never flashes anything itself.
 //

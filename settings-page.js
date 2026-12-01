@@ -233,7 +233,7 @@ var SettingsPage = ( state, event, settings = null ) =>
 		if( recorder.waiting && recorder.waiting !== state.recorder.waiting )
 		{
 			const { name } = SHORTCUT_ACTIONS.find( ( { id } ) => id === recorder.waiting );
-			effects.push( { status: `Press the new shortcut for ${name}, or Escape to cancel.` } );
+			effects.push( { status: `Press the new shortcut for ${name}, or Esc to cancel` } );
 		}
 
 		if( effect )
@@ -254,7 +254,6 @@ var SettingsPage = ( state, event, settings = null ) =>
 		case 'clear':
 			return Result( { recorder: { ...state.recorder, refused: { ...state.recorder.refused, [ event.id ]: '' } } }, [ { turnOff: event.id }, { focus: `key-${event.id}` } ] );
 
-		// While asking which settings to keep, the switch shows "on" before sync really is, so leave it be
 		// A failed read stops everything that changes the settings; the next read that works lets it go again
 		case 'stored':
 			if( event.readError )
@@ -263,6 +262,7 @@ var SettingsPage = ( state, event, settings = null ) =>
 				return Result( { unreadable: event.readError, recorder: RECORDER_START, resetArmed: false, asking: false } );
 			}
 
+			// While asking which settings to keep, the switch shows "on" before sync really is, so leave it be
 			return Result( { unreadable: '', ...( state.asking ? {} : { switchOn: event.syncOn } ) } );
 
 		case 'sync-switch':
@@ -306,14 +306,14 @@ var SettingsPage = ( state, event, settings = null ) =>
 		}
 
 		case 'sync-failed':
-			return Result( { syncBusy: false, asking: false, switchOn: !event.on }, [ { status: `Could not change sync: ${event.message}`, error: true } ] );
+			return Result( { syncBusy: false, asking: false, switchOn: !event.on }, [ { status: `Couldn't change sync: ${event.message}`, error: true } ] );
 
 		// Reset asks for a second click, so one stray click can't wipe out your own shortcuts.
 		// Resetting also stops any recording and clears the rows' refusals.
 		case 'reset-click':
 			return state.resetArmed
 				? Result( { resetArmed: false, recorder: RECORDER_START }, [ { reset: true } ] )
-				: Result( { resetArmed: true }, [ { armReset: RESET_CONFIRM_MS }, { status: `Click Reset again within ${RESET_CONFIRM_MS / 1000} seconds to reset everything` } ] );
+				: Result( { resetArmed: true }, [ { armReset: RESET_CONFIRM_MS }, { status: `Click Reset again within ${RESET_CONFIRM_MS / 1000} seconds to put back the default shortcuts and options` } ] );
 
 		case 'reset-timeout':
 		case 'reset-blur':
@@ -324,7 +324,7 @@ var SettingsPage = ( state, event, settings = null ) =>
 			return Result( { note: '' }, event.written ? [ { status: state.note ? `Saved. ${state.note}` : 'Saved' } ] : [] );
 
 		case 'save-failed':
-			return Result( { note: '' }, [ { putBack: true }, { status: `Could not save: ${event.message}`, error: true } ] );
+			return Result( { note: '' }, [ { putBack: true }, { status: `Couldn't save: ${event.message}`, error: true } ] );
 
 		case 'option':
 			return Result( {}, [ { setOption: { id: event.id, on: event.on } } ] );
@@ -381,7 +381,7 @@ var RowView = ( state, settings, platform = PLATFORM ) =>
 		return [ id, {
 			// Only modifiers held so far, like "Ctrl + …", or the prompt
 			text: recording ? ( recorder.preview ? `${ModifierNames( recorder.preview, platform ).join( ' + ' )} + …` : 'Press a key…' ) : ( shown || 'Off' ),
-			label: recording ? `${name}: press the new shortcut, or Escape to cancel` : `${name} shortcut: ${shown || 'off'}. Click to change`,
+			label: recording ? `${name}: press the new shortcut, or Esc to cancel` : `${name} shortcut: ${shown || 'off'}. Click to change`,
 			recording,
 			off: !recording && !shortcut,
 			canClear: !!shortcut && !recording,

@@ -436,7 +436,6 @@ kbd {
 	cursor: default;
 }
 
-/* The settings couldn't be read: above the tabs' content, on every tab, until a read works */
 /* Shown once, after installing (options.html?welcome) */
 .welcome {
 	position: relative;
@@ -475,6 +474,7 @@ kbd {
 	color: var(--text-strong);
 }
 
+/* The settings couldn't be read: above the tabs' content, on every tab, until a read works */
 .unreadable {
 	margin: 0 0 12px;
 	padding: 8px 10px;

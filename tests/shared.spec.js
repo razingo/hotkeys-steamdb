@@ -1,8 +1,8 @@
 // @ts-check
 'use strict';
 
-// The shortcut rulebook and the browser-shortcut list in shared.js.
-// Most tests pass the OS and browser in, so all six get checked on any machine.
+// shared.js: the shortcut rulebook and the browser-shortcut list, DetectPlatform, KeyGate and KeyLog's record rules.
+// Most rulebook tests pass the OS and browser in, so all six get checked on any machine.
 
 const path = require( 'node:path' );
 const { test, expect } = require( '@playwright/test' );
@@ -402,16 +402,16 @@ test.describe( 'KeyLog records', () =>
 			return KeyLog.SettleIn( records, 'z', 'no-answer' ) === records;
 		} ) ).toBe( true );
 	} );
-} );
 
-// W, T and R on a game page are three different questions; Q five times is one
-test( 'a run of not-here presses is one record per key', async( { page } ) =>
-{
-	const Rec = ( id, action ) => ( { id, time: '2026-12-01T10:00:00.000Z', site: 'steam', action, result: 'not-here' } );
-	const recent = await page.evaluate( ( records ) => records.reduce( KeyLog.AddTo, [] ), [
-		...[ 1, 2, 3, 4, 5 ].map( ( i ) => Rec( `q${i}`, 'store' ) ),
-		Rec( 'w', 'wishlist' ), Rec( 't', 'ignoreElsewhere' ), Rec( 'r', 'ignore' ),
-	] );
+	// W, E and R on a SteamDB popup without the SteamDB extension are three different questions; R five times is one
+	test( 'a run of not-here presses is one record per key', async( { page } ) =>
+	{
+		const Rec = ( id, action ) => ( { id, time: '2026-12-01T10:00:00.000Z', site: 'steamdb', action, result: 'not-here' } );
+		const recent = await page.evaluate( ( records ) => records.reduce( KeyLog.AddTo, [] ), [
+			...[ 1, 2, 3, 4, 5 ].map( ( i ) => Rec( `r${i}`, 'ignore' ) ),
+			Rec( 'w', 'wishlist' ), Rec( 'e', 'follow' ), Rec( 'r', 'ignore' ),
+		] );
 
-	expect( recent.map( ( r ) => r.id ) ).toEqual( [ 'q1', 'w', 't', 'r' ] );
+		expect( recent.map( ( r ) => r.id ) ).toEqual( [ 'r1', 'w', 'e', 'r' ] );
+	} );
 } );

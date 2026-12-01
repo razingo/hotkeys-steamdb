@@ -127,7 +127,7 @@ test.describe( 'the sync switch', () =>
 	{
 		const { state, effects } = await Feed( page, [ On, { type: 'sync-failed', on: true, message: 'Storage read failed' } ] );
 
-		expect( effects.at( -1 ) ).toEqual( { status: 'Could not change sync: Storage read failed', error: true } );
+		expect( effects.at( -1 ) ).toEqual( { status: "Couldn't change sync: Storage read failed", error: true } );
 		expect( state ).toMatchObject( { switchOn: false, syncBusy: false } );
 	} );
 } );
@@ -138,7 +138,7 @@ test.describe( 'Reset', () =>
 	{
 		const once = await Feed( page, [ { type: 'reset-click' } ] );
 		// The first click also says what it's waiting for, so a screen reader user knows
-		expect( once.effects ).toEqual( [ { armReset: 4000 }, { status: 'Click Reset again within 4 seconds to reset everything' } ] );
+		expect( once.effects ).toEqual( [ { armReset: 4000 }, { status: 'Click Reset again within 4 seconds to put back the default shortcuts and options' } ] );
 		expect( once.state.resetArmed ).toBe( true );
 
 		const twice = await Feed( page, [ { type: 'reset-click' }, { type: 'reset-click' } ] );
@@ -170,7 +170,7 @@ test.describe( 'saving', () =>
 	{
 		expect( ( await Feed( page, [ { type: 'save-failed', message: 'Storage read failed' } ] ) ).effects ).toEqual( [
 			{ putBack: true },
-			{ status: 'Could not save: Storage read failed', error: true },
+			{ status: "Couldn't save: Storage read failed", error: true },
 		] );
 	} );
 } );
@@ -200,7 +200,7 @@ test.describe( 'with the key recorder', () =>
 	{
 		const { effects, view } = await FeedAll( page, [ { type: 'click', id: 'wishlist', byKeyboard: false }, Key( 'KeyQ' ) ] );
 
-		expect( effects ).toEqual( [ { status: 'Press the new shortcut for Wishlist, or Escape to cancel.' }, { status: 'Q is already used by Store. Pick another key.' } ] );
+		expect( effects ).toEqual( [ { status: 'Press the new shortcut for Wishlist, or Esc to cancel' }, { status: 'Q is already used by Store. Pick another key.' } ] );
 		expect( view.wishlist.error ).toBe( 'Q is already used by Store. Pick another key.' );
 	} );
 
@@ -208,7 +208,7 @@ test.describe( 'with the key recorder', () =>
 	{
 		const { effects } = await FeedAll( page, [ { type: 'click', id: 'ignore', byKeyboard: false }, Key( 'Escape', 'Escape' ) ] );
 
-		expect( effects ).toEqual( [ { status: 'Press the new shortcut for Ignore, or Escape to cancel.' }, { status: '' } ] );
+		expect( effects ).toEqual( [ { status: 'Press the new shortcut for Ignore, or Esc to cancel' }, { status: '' } ] );
 	} );
 
 	test( 'an option is saved through the page too', async( { page } ) =>
@@ -226,7 +226,7 @@ test.describe( 'with the key recorder', () =>
 			{ type: 'saved', written: true },
 		] );
 
-		expect( effects.slice( 0, 3 ) ).toMatchObject( [ { status: 'Press the new shortcut for Follow, or Escape to cancel.' }, { status: '' }, { save: 'follow', shortcut: { code: 'KeyF', ctrl: true } } ] );
+		expect( effects.slice( 0, 3 ) ).toMatchObject( [ { status: 'Press the new shortcut for Follow, or Esc to cancel' }, { status: '' }, { save: 'follow', shortcut: { code: 'KeyF', ctrl: true } } ] );
 		expect( effects[ 3 ] ).toEqual( { status: 'Saved. Ctrl + F is also the browser\'s shortcut to find in the page. On SteamDB popups and the Steam store, it will do Follow instead.' } );
 	} );
 
@@ -261,7 +261,7 @@ test.describe( 'with the key recorder', () =>
 		] );
 
 		expect( view.store ).toEqual( { text: 'Q', label: 'Store shortcut: Q. Click to change', recording: false, off: false, canClear: true, error: '', warning: '' } );
-		expect( view.follow ).toMatchObject( { text: 'Ctrl + …', label: 'Follow: press the new shortcut, or Escape to cancel', recording: true, canClear: false } );
+		expect( view.follow ).toMatchObject( { text: 'Ctrl + …', label: 'Follow: press the new shortcut, or Esc to cancel', recording: true, canClear: false } );
 	} );
 } );
 
