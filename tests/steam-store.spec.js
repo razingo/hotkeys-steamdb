@@ -10,7 +10,7 @@ const URL = 'https://store.steampowered.com/app/730/CounterStrike_2/';
 const Clicks = ( page ) => page.evaluate( () => window.clicks );
 const KeysSeenByPage = ( page ) => page.evaluate( () => window.keysSeenByPage );
 
-// Wishlist, Follow and Ignore share a cooldown (half a second by default)
+// Wishlist, Follow and Ignore share a cooldown, so each press skips past it first
 const PressEach = async( page, keys ) =>
 {
 	for( const [ index, key ] of keys.entries() )

@@ -145,8 +145,20 @@ test( 'version is a plain x.y.z number, as the stores require', () =>
 	expect( manifest.version ).toMatch( /^\d+\.\d+\.\d+$/ );
 } );
 
-// The links between files that nothing else would catch if one side changed
+// Nothing tracked should point at someone's own computer: a leftover script once carried a Windows user folder
+test( 'no file in the repository has a path from someone\'s own computer in it', () =>
+{
+	const { execFileSync } = require( 'node:child_process' );
+	const files = execFileSync( 'git', [ 'ls-files' ], { cwd: ROOT, encoding: 'utf8' } ).split( '\n' ).filter( Boolean );
+	const text = files.filter( ( file ) => /\.(js|json|md|html|css|ps1|yml|txt)$/.test( file ) );
 
+	expect( text.length ).toBeGreaterThan( 10 );
+
+	for( const file of text )
+	{
+		expect( Read( file ), file ).not.toMatch( /\b[A-Z]:[\/]+Users[\/]|\/home\/[a-z]|\/Users\/[A-Za-z]/ );
+	}
+} );
 
 test( 'every script and stylesheet options.html loads is packaged, with shared.js first', () =>
 {
@@ -159,8 +171,8 @@ test( 'every script and stylesheet options.html loads is packaged, with shared.j
 		expect( packaged.has( file ), `${file} is in the ZIP built by build.ps1` ).toBe( true );
 	}
 
-	// tabs.js, settings-page.js and options.js use names from shared.js, and options.js uses SettingsPage and
-	// RowView from settings-page.js
+	// settings-page.js, diagnostics.js and options.js use names from shared.js, and options.js uses SettingsPage and
+	// the views from settings-page.js
 	const scripts = loaded.filter( ( file ) => file.endsWith( '.js' ) );
 	expect( scripts[ 0 ] ).toBe( 'shared.js' );
 	expect( scripts.indexOf( 'settings-page.js' ) ).toBeGreaterThan( 0 );

@@ -154,7 +154,7 @@ test( 'on Steam each way of doing it is sent as its own event, and flashes only 
 	expect( Sent( 'ignoreElsewhere' ) ).toEqual( { action: 'ignoreElsewhere', result: 'no-listener', prevent: true, flash: { element: game, ok: false } } );
 } );
 
-test( 'Wishlist, Follow and both Ignores share a half second cooldown, Store has its own', () =>
+test( 'Wishlist, Follow and both Ignores share a cooldown, Store has its own', () =>
 {
 	const target = Target( {
 		store: { how: 'open', href: STORE_LINK, flash: button },
@@ -173,7 +173,7 @@ test( 'Wishlist, Follow and both Ignores share a half second cooldown, Store has
 	expect( Decide( { action: 'wishlist' }, { target, lastUsed, now: 10100 } ) ).toMatchObject( { result: 'done', cooldown: 'steam-request' } );
 } );
 
-test( 'the Steam cooldown is your own only while "Change the cooldown" is on; Store keeps its one second', () =>
+test( 'the Steam cooldown is your own only while "Change the cooldown" is on; Store keeps its own', () =>
 {
 	const yours = NormalizeSettings( { customCooldown: true, steamCooldownMs: 1500 } );
 	const off = NormalizeSettings( { customCooldown: false, steamCooldownMs: 1500 } );

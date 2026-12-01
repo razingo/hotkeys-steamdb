@@ -230,7 +230,7 @@ var KeyLog = ( () =>
 
 /**
  * Whether a link may be opened by the Store shortcut: only pages on the Steam store, over https.
- * content.js checks it before asking for a tab (and before its own fallback), and background.js checks it again.
+ * DecidePress (key-press.js) checks it before Store asks for a tab, and background.js checks it again.
  * @param {string} url
  */
 var IsSteamStoreLink = ( url ) =>
