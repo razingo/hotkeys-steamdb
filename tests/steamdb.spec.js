@@ -2,7 +2,7 @@
 'use strict';
 
 const { test, expect } = require( '@playwright/test' );
-const { OpenWithContentScript, Key, SettingsWith, KeyResults, FLASH, PAST_COOLDOWN_MS, SettingsReads, SettingsDelivered, FLASH_MS } = require( './helpers' );
+const { OpenWithContentScript, Key, SettingsWith, KeyResults, FLASH, PAST_COOLDOWN_MS, POPUP_WAIT_MS, SettingsReads, SettingsDelivered, FLASH_MS } = require( './helpers' );
 const { SteamDbPage } = require( './pages/steamdb' );
 
 const URL = 'https://steamdb.info/charts/';
@@ -119,7 +119,7 @@ test.describe( 'steamdb.info popup with the SteamDB extension', () =>
 
 		// Still waiting most of the way through the second, so nothing is recorded yet. Not right up to it: the
 		// pretend clock also moves on by itself.
-		await page.clock.runFor( 800 );
+		await page.clock.runFor( POPUP_WAIT_MS - 200 );
 		expect( await KeyResults( page ) ).toEqual( [ 'wishlist done' ] );
 
 		await page.clock.runFor( 300 );
@@ -137,7 +137,7 @@ test.describe( 'steamdb.info popup with the SteamDB extension', () =>
 	{
 		await page.keyboard.press( 'KeyW' );
 		await Redraw( page );
-		await page.clock.runFor( 1100 );
+		await page.clock.runFor( POPUP_WAIT_MS + 100 );
 		await page.keyboard.press( 'KeyQ' );
 
 		await expect.poll( () => KeyResults( page ) ).toEqual( [ 'wishlist done', 'store no-target' ] );

@@ -115,10 +115,10 @@ test( 'the manifest asks for a Chrome version that supports everything it uses',
 // What the stores, the About tab and the README say the extension does, checked against the shortcut list
 test( 'every description names every shortcut, and the stores\' one fits their limit', () =>
 {
-	const shared = Read( 'shared.js' );
-	const keys = [ ...shared.match( /shortcuts: \{([\s\S]*?)\},/ )[ 1 ].matchAll( /PlainKey\( '(\w)' \)/g ) ].map( ( match ) => match[ 1 ] );
+	const { SHORTCUT_ACTIONS, DEFAULT_SETTINGS } = Shared( 'shared.js' );
+	const keys = SHORTCUT_ACTIONS.map( ( { id } ) => DEFAULT_SETTINGS.shortcuts[ id ].label );
 	// Each action's full name; "Ignore: played elsewhere" counts as named when the text says "played elsewhere"
-	const names = [ ...shared.match( /var SHORTCUT_ACTIONS = \[([\s\S]*?)\];/ )[ 1 ].matchAll( /name: '([^']+)'/g ) ].map( ( match ) => match[ 1 ].split( ': ' ).at( -1 ) );
+	const names = SHORTCUT_ACTIONS.map( ( { name } ) => name.split( ': ' ).at( -1 ) );
 	expect( names ).toHaveLength( keys.length );
 
 	// Chrome's limit for the description
@@ -225,27 +225,24 @@ test( 'every element options.js and tabs.js look up exists in options.html', () 
 	}
 } );
 
-test( 'every shortcut action has a default key and a cooldown group', () =>
+test( 'every shortcut action has a default key and a cooldown group with a length', () =>
 {
-	const shared = Read( 'shared.js' );
-	const list = shared.match( /var SHORTCUT_ACTIONS = \[([\s\S]*?)\];/ )[ 1 ];
-	const actions = [ ...list.matchAll( /id: '(\w+)'/g ) ].map( ( match ) => match[ 1 ] );
-	const defaults = [ ...shared.match( /shortcuts: \{([\s\S]*?)\},/ )[ 1 ].matchAll( /(\w+): PlainKey/g ) ].map( ( match ) => match[ 1 ] );
+	const { SHORTCUT_ACTIONS, DEFAULT_SETTINGS, CooldownsOf } = Shared( 'shared.js' );
+	const lengths = CooldownsOf( DEFAULT_SETTINGS );
 
-	expect( defaults.sort() ).toEqual( [ ...actions ].sort() );
+	expect( Object.keys( DEFAULT_SETTINGS.shortcuts ).sort() ).toEqual( SHORTCUT_ACTIONS.map( ( { id } ) => id ).sort() );
 
-	// One entry per line, each with a known cooldown group
-	for( const line of list.split( '\n' ).filter( ( l ) => l.includes( 'id:' ) ) )
+	for( const { id, cooldown } of SHORTCUT_ACTIONS )
 	{
-		expect( line ).toMatch( /cooldown: '(store|steam-request)'/ );
+		expect( lengths[ cooldown ], `${id}'s cooldown group ${cooldown} has a length` ).toBeGreaterThan( 0 );
 	}
 } );
 
 test( 'the README and the bug report form list the same default keys as shared.js', () =>
 {
-	const shared = Read( 'shared.js' );
+	const { SHORTCUT_ACTIONS, DEFAULT_SETTINGS } = Shared( 'shared.js' );
 	const readme = Read( 'README.md' );
-	const defaults = [ ...shared.match( /shortcuts: \{([\s\S]*?)\},/ )[ 1 ].matchAll( /PlainKey\( '(\w)' \)/g ) ].map( ( match ) => match[ 1 ] );
+	const defaults = SHORTCUT_ACTIONS.map( ( { id } ) => DEFAULT_SETTINGS.shortcuts[ id ].label );
 
 	// The shortcut table, one row per key, in the same order as the settings page
 	const table = [ ...readme.matchAll( /^\| <kbd>(\w)<\/kbd> \|/gm ) ].map( ( match ) => match[ 1 ] );
