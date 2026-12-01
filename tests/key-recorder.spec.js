@@ -6,14 +6,14 @@
 
 const path = require( 'node:path' );
 const { test, expect } = require( '@playwright/test' );
-const { ROOT } = require( './helpers' );
+const { BUILT } = require( './helpers' );
 
 test.beforeEach( async( { page } ) =>
 {
 	await page.route( 'https://extension.test/', ( route ) => route.fulfill( { contentType: 'text/html', body: '<!doctype html><title>test</title>' } ) );
 	await page.goto( 'https://extension.test/' );
-	await page.addScriptTag( { path: path.join( ROOT, 'shared.js' ) } );
-	await page.addScriptTag( { path: path.join( ROOT, 'settings-page.js' ) } );
+	await page.addScriptTag( { path: path.join( BUILT, 'shared.js' ) } );
+	await page.addScriptTag( { path: path.join( BUILT, 'settings-page.js' ) } );
 } );
 
 // Short ways to write events

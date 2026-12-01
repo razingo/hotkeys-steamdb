@@ -9,6 +9,12 @@ const childProcess = require( 'node:child_process' );
 const ROOT = path.join( __dirname, '..' );
 
 /**
+ * Where build.ps1 unpacks the built extension. tests/global-setup.js builds it before the tests run, and every test
+ * loads the extension's files from here, so a file the build leaves out breaks a test straight away.
+ */
+const BUILT = path.join( ROOT, 'dist', 'extension' );
+
+/**
  * Runs in the test page before any of its scripts: a small stand-in for the browser's extension API
  * (storage.sync, storage.local, storage.onChanged, runtime messages and tabs.create).
  * Messages the content script sends go to the real background.js, loaded into the same page by OpenWithContentScript,
@@ -150,7 +156,7 @@ const InstallFakeExtensionApi = ( storage ) =>
 /** The content scripts the manifest runs on this address, in order */
 const ContentScriptsFor = ( url ) =>
 {
-	const manifest = JSON.parse( fs.readFileSync( path.join( ROOT, 'manifest.json' ), 'utf8' ) );
+	const manifest = JSON.parse( fs.readFileSync( path.join( BUILT, 'manifest.json' ), 'utf8' ) );
 	const Matches = ( pattern ) => new RegExp( `^${pattern.replace( /[.?+^$()[\]{}|\\]/g, '\\$&' ).replaceAll( '*', '.*' )}$` ).test( url );
 
 	return manifest.content_scripts
@@ -175,11 +181,11 @@ const OpenWithContentScript = async( page, { url, html, storage = {} } ) =>
 
 	for( const script of ContentScriptsFor( url ) )
 	{
-		await page.addScriptTag( { path: path.join( ROOT, script ) } );
+		await page.addScriptTag( { path: path.join( BUILT, script ) } );
 	}
 
 	// The real background script, which opens store tabs. shared.js is already on the page from the content scripts.
-	await page.addScriptTag( { path: path.join( ROOT, 'background.js' ) } );
+	await page.addScriptTag( { path: path.join( BUILT, 'background.js' ) } );
 
 	// The content script loads its settings asynchronously before it starts listening for keys
 	await page.evaluate( () => new Promise( ( resolve ) => setTimeout( resolve, 50 ) ) );
@@ -195,10 +201,10 @@ const OpenOptionsPage = async( page, storage = {} ) =>
 	await page.addInitScript( InstallFakeExtensionApi, storage );
 	await page.route( 'https://extension.test/**', ( route ) =>
 	{
-		const file = path.join( ROOT, new URL( route.request().url() ).pathname );
+		const file = path.join( BUILT, new URL( route.request().url() ).pathname );
 		const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png' };
 
-		if( !file.startsWith( ROOT ) || !fs.existsSync( file ) )
+		if( !file.startsWith( BUILT ) || !fs.existsSync( file ) )
 		{
 			return route.fulfill( { status: 404 } );
 		}
@@ -548,9 +554,6 @@ const SettingsWith = ( { shortcuts = {}, ...options } = {} ) =>
 	const defaults = JSON.parse( JSON.stringify( SHARED.DEFAULT_SETTINGS ) );
 	return { ...defaults, shortcuts: { ...defaults.shortcuts, ...shortcuts }, ...options };
 };
-
-/** Where build.ps1 unpacks the built extension. tests/global-setup.js builds it before the tests run. */
-const BUILT = path.join( ROOT, 'dist', 'extension' );
 
 /** The files in the built extension, as paths with forward slashes, exactly as in the ZIP */
 const ExtensionFiles = () =>

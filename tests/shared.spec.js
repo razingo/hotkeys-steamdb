@@ -6,7 +6,7 @@
 
 const path = require( 'node:path' );
 const { test, expect } = require( '@playwright/test' );
-const { ROOT } = require( './helpers' );
+const { BUILT } = require( './helpers' );
 
 /**
  * A full shortcut from a short one. `mod: true` means Cmd on a Mac and Ctrl elsewhere, like the browsers do.
@@ -29,7 +29,7 @@ test.beforeEach( async( { page } ) =>
 {
 	await page.route( 'https://extension.test/', ( route ) => route.fulfill( { contentType: 'text/html', body: '<!doctype html><title>test</title>' } ) );
 	await page.goto( 'https://extension.test/' );
-	await page.addScriptTag( { path: path.join( ROOT, 'shared.js' ) } );
+	await page.addScriptTag( { path: path.join( BUILT, 'shared.js' ) } );
 	await page.addScriptTag( { content: BUILD } );
 } );
 
@@ -198,7 +198,7 @@ test( 'by default the rulebook judges for the computer it runs on', async( { pag
 {
 	await page.addInitScript( () => Object.defineProperty( Navigator.prototype, 'platform', { get: () => 'MacIntel' } ) );
 	await page.goto( 'https://extension.test/' );
-	await page.addScriptTag( { path: path.join( ROOT, 'shared.js' ) } );
+	await page.addScriptTag( { path: path.join( BUILT, 'shared.js' ) } );
 
 	const result = await page.evaluate( () => ( {
 		mac: PLATFORM.mac,

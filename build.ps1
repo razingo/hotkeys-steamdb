@@ -24,9 +24,10 @@ $files += $manifest.background.service_worker
 $files += $manifest.background.scripts
 $files += $manifest.content_scripts | ForEach-Object { $_.js }
 
-# The settings page loads its own scripts and stylesheet. Links to other sites don't match, they have a colon.
+# Everything the settings page loads itself: scripts, stylesheet, and any image or font added later. Links to other
+# sites (https:, mailto:) and to places on the page (#) don't count.
 $optionsPage = Get-Content -Raw -Encoding UTF8 ( Join-Path $root $manifest.options_ui.page )
-$files += [regex]::Matches( $optionsPage, '(?:src|href)="([\w./-]+\.(?:js|css))"' ) | ForEach-Object { $_.Groups[ 1 ].Value }
+$files += [regex]::Matches( $optionsPage, '(?:src|href)="(?![a-z][a-z0-9+.-]*:|#|//)([^"?#]+)"' ) | ForEach-Object { $_.Groups[ 1 ].Value }
 
 $files += 'LICENSE'
 $files = @( $files | Select-Object -Unique )

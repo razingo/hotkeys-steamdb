@@ -6,7 +6,7 @@
 
 const path = require( 'node:path' );
 const { test, expect } = require( '@playwright/test' );
-const { ROOT, InstallFakeExtensionApi, Key, SettingsWith } = require( './helpers' );
+const { BUILT, InstallFakeExtensionApi, Key, SettingsWith } = require( './helpers' );
 
 /** @param {import('@playwright/test').Page} page @param {{sync?: object, local?: object}} storage */
 const OpenStore = async( page, storage ) =>
@@ -14,7 +14,7 @@ const OpenStore = async( page, storage ) =>
 	await page.addInitScript( InstallFakeExtensionApi, storage );
 	await page.route( 'https://extension.test/', ( route ) => route.fulfill( { contentType: 'text/html', body: '<!doctype html><title>test</title>' } ) );
 	await page.goto( 'https://extension.test/' );
-	await page.addScriptTag( { path: path.join( ROOT, 'shared.js' ) } );
+	await page.addScriptTag( { path: path.join( BUILT, 'shared.js' ) } );
 };
 
 const Stored = ( page ) => page.evaluate( () => window.__storage );
