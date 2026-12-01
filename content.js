@@ -69,12 +69,15 @@
 	// Amber: the key was heard, but nothing was done (the press's record in the bug report details says why)
 	const FLASH_NOTHING_DONE = '#e0a100';
 
-	// Remembers each button's own outline while it's flashing. Without this, a second flash within 300 ms
+	// How long a flash stays on
+	const FLASH_MS = 300;
+
+	// Remembers each button's own outline while it's flashing. Without this, a second flash within FLASH_MS
 	// would save the first flash's outline as "the original" and leave it on for good.
 	/** @type {WeakMap<HTMLElement, {outline: string, timer: number}>} */
 	const flashing = new WeakMap();
 
-	const Flash = ( el, color = FLASH_OK ) =>
+	const Flash = ( el, color ) =>
 	{
 		const current = flashing.get( el );
 		const outline = current ? current.outline : el.style.outline;
@@ -87,12 +90,11 @@
 			{
 				el.style.outline = outline;
 				flashing.delete( el );
-			}, 300 ),
+			}, FLASH_MS ),
 		} );
 	};
 
-	/** When each cooldown group last started, for key-press.js, which explains the cooldown */
-	/** @type {Record<string, number>} */
+	/** When each cooldown group last started, handed to DecidePress (key-press.js explains the cooldown) @type {Record<string, number>} */
 	const lastUsed = {};
 
 	/**
@@ -234,9 +236,14 @@
 		return sent.record;
 	};
 
-	/** Runs what DecidePress planned, and gives the result to record, as far as it's known now */
-	const Run = ( run, press ) =>
+	/**
+	 * Runs what DecidePress planned, and gives the result to record, as far as it's known now. A SteamDB click is done
+	 * as soon as it's clicked, so its result is the plan's own ("done"); opening and sending say how they went.
+	 */
+	const Run = ( plan, press ) =>
 	{
+		const { run } = plan;
+
 		if( 'open' in run )
 		{
 			return OpenStore( run.open, run.flash, press );
@@ -245,7 +252,7 @@
 		if( 'click' in run )
 		{
 			run.click.click();
-			return null;
+			return plan.result;
 		}
 
 		return SendToPage( run.send, press, run.element, run.flash );
@@ -290,7 +297,6 @@
 		}
 
 		const press = { id: NewPressId(), action: plan.action, site: SITE };
-		// A SteamDB click is done as soon as it's clicked; what's opened or sent says how it went itself
-		Record( { ...press, result: ( plan.run && Run( plan.run, press ) ) ?? plan.result } );
+		Record( { ...press, result: plan.run ? Run( plan, press ) : plan.result } );
 	}, true );
 } )();

@@ -2,7 +2,7 @@
 'use strict';
 
 const { test, expect } = require( '@playwright/test' );
-const { OpenWithContentScript, FLASH } = require( './helpers' );
+const { OpenWithContentScript, FLASH, FLASH_MS } = require( './helpers' );
 const { SteamListPage } = require( './pages/steam-list' );
 
 const URL = 'https://store.steampowered.com/';
@@ -94,7 +94,8 @@ test( 'when the page has no way to do it (no Steam functions, no menu), the row 
 	await page.keyboard.press( 'KeyW' );
 
 	await expect( row ).toHaveCSS( 'outline-color', FLASH.nothingDone );
-	await expect( row ).toHaveCSS( 'outline-style', 'none', { timeout: 1000 } );
+	await page.clock.runFor( FLASH_MS );
+	await expect( row ).toHaveCSS( 'outline-style', 'none' );
 	expect( ( await Clicks( page ) ).wishlist ).toEqual( [] );
 } );
 

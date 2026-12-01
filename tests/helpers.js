@@ -356,6 +356,9 @@ const Rgb = ( hex ) => `rgb(${[ 1, 3, 5 ].map( ( i ) => parseInt( hex.slice( i, 
 const FlashColour = ( name ) => Rgb( fs.readFileSync( path.join( ROOT, 'content.js' ), 'utf8' ).match( new RegExp( `const ${name} = '(#[0-9a-f]{6})'` ) )[ 1 ] );
 const FLASH = { done: FlashColour( 'FLASH_OK' ), nothingDone: FlashColour( 'FLASH_NOTHING_DONE' ) };
 
+// How long a flash stays on, also read from content.js
+const FLASH_MS = Number( fs.readFileSync( path.join( ROOT, 'content.js' ), 'utf8' ).match( /const FLASH_MS = (\d+);/ )[ 1 ] );
+
 // From the extension itself: the one-second cooldown, and how long content.js waits for Steam's page to answer.
 // A little past the cooldown, to skip it with the pretend clock.
 const COOLDOWN_MS = Number( fs.readFileSync( path.join( ROOT, 'key-press.js' ), 'utf8' ).match( /const COOLDOWN_MS = (\d+);/ )[ 1 ] );
@@ -365,4 +368,4 @@ const ANSWER_MS = Number( fs.readFileSync( path.join( ROOT, 'page-bridge.js' ), 
 /** What was recorded for the About tab's bug report details: "<action> <result>" for each shortcut press, oldest first */
 const KeyResults = ( page ) => page.evaluate( () => ( window.__storage.local.recentKeys ?? [] ).map( ( record ) => `${record.action} ${record.result}` ) );
 
-module.exports = { ROOT, BUILT, KeyResults, FLASH, PAST_COOLDOWN_MS, ANSWER_MS, SettingsReads, SettingsDelivered, RunPowerShell, InstallFakeExtensionApi, OpenWithContentScript, OpenOptionsPage, Key, SettingsWith, ExtensionFiles };
+module.exports = { ROOT, BUILT, KeyResults, FLASH, FLASH_MS, PAST_COOLDOWN_MS, ANSWER_MS, SettingsReads, SettingsDelivered, RunPowerShell, InstallFakeExtensionApi, OpenWithContentScript, OpenOptionsPage, Key, SettingsWith, ExtensionFiles };

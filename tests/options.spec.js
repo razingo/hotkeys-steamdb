@@ -320,34 +320,15 @@ test( 'two actions on one key: only the one that loses gets a note, naming the o
 	await expect( page.locator( '.row-error:visible' ) ).toHaveCount( 0 );
 } );
 
-test( 'Escape cancels, and Backspace or Delete turns a shortcut off', async( { page } ) =>
+// Escape, Delete and the rest of the recorder's keys are checked in key-recorder.spec.js; this checks the page saves
+test( 'Backspace while recording turns a shortcut off, and that is saved', async( { page } ) =>
 {
 	await OpenOptionsPage( page );
-
-	await KeyButton( page, 'Follow' ).click();
-	await page.keyboard.press( 'Escape' );
-	await expect( KeyButton( page, 'Follow' ) ).toHaveText( 'E' );
 
 	await KeyButton( page, 'Follow' ).click();
 	await page.keyboard.press( 'Backspace' );
 	await expect( KeyButton( page, 'Follow' ) ).toHaveText( 'Off' );
 	expect( ( await StoredSync( page ) ).shortcuts.follow ).toBeNull();
-
-	// Delete does the same, as the settings page says
-	await KeyButton( page, 'Ignore' ).click();
-	await page.keyboard.press( 'Delete' );
-	await expect( KeyButton( page, 'Ignore' ) ).toHaveText( 'Off' );
-	await expect.poll( async() => ( await StoredSync( page ) ).shortcuts.ignore ).toBeNull();
-} );
-
-test( 'the × button turns a shortcut off', async( { page } ) =>
-{
-	await OpenOptionsPage( page );
-
-	await page.getByRole( 'button', { name: 'Turn off the Ignore shortcut' } ).click();
-
-	await expect( KeyButton( page, 'Ignore' ) ).toHaveText( 'Off' );
-	expect( ( await StoredSync( page ) ).shortcuts.ignore ).toBeNull();
 } );
 
 test( 'options are saved', async( { page } ) =>
@@ -567,15 +548,18 @@ test( 'messages show on every tab, messages fade and errors stay until the next 
 	await expect( status ).toHaveText( '' );
 } );
 
-test( 'turning a shortcut off with the × keeps keyboard focus on that row', async( { page } ) =>
+test( 'the × turns a shortcut off, says which in its tooltip, and keeps keyboard focus on that row', async( { page } ) =>
 {
 	await OpenOptionsPage( page );
+	const clear = page.getByRole( 'button', { name: 'Turn off the Follow shortcut' } );
 
-	await page.locator( '.row' ).filter( { has: page.locator( '.row-name', { hasText: /^Follow$/ } ) } ).locator( '.clear' ).focus();
+	await expect( clear ).toHaveAttribute( 'title', 'Turn off the Follow shortcut' );
+	await clear.focus();
 	await page.keyboard.press( 'Enter' );
 
 	await expect( KeyButton( page, 'Follow' ) ).toHaveText( 'Off' );
 	await expect( KeyButton( page, 'Follow' ) ).toBeFocused();
+	await expect.poll( async() => ( await StoredSync( page ) ).shortcuts.follow ).toBeNull();
 } );
 
 // A tab list moves with the arrow keys, Home and End, as screen reader users expect
