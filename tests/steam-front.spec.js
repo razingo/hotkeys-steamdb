@@ -184,6 +184,25 @@ test.describe( 'capsules', () =>
 		await expect.poll( () => KeyResults( page ) ).toEqual( [ 'wishlist page-unavailable' ] );
 	} );
 
+	// Say the page was too busy to answer in time, but the game did get added in the end
+	test( 'an answer that comes after giving up corrects the record to done', async( { page } ) =>
+	{
+		await page.evaluate( () => window.addEventListener( 'hotkeys-steamdb:capsule-wishlist', ( e ) => e.stopPropagation(), true ) );
+		await page.hover( 'a[href*="/app/444/"]' );
+		await page.keyboard.press( 'KeyW' );
+
+		await page.clock.runFor( 1000 );
+		await expect.poll( () => KeyResults( page ) ).toEqual( [ 'wishlist no-answer' ] );
+
+		// The answer names the press it's for
+		await page.evaluate( () =>
+		{
+			const [ { id } ] = window.__storage.local.recentKeys;
+			document.querySelector( '[data-app="444"] .menu-button' ).dispatchEvent( new CustomEvent( `hotkeys-steamdb:done:${id}`, { bubbles: true } ) );
+		} );
+		await expect.poll( () => KeyResults( page ) ).toEqual( [ 'wishlist done' ] );
+	} );
+
 	test( 'the page can\'t make the extension flash something it didn\'t send anything to', async( { page } ) =>
 	{
 		await page.evaluate( () => document.getElementById( 'plain-game' ).dispatchEvent( new CustomEvent( 'hotkeys-steamdb:unavailable', { bubbles: true } ) ) );

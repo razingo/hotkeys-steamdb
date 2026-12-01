@@ -1,7 +1,7 @@
 'use strict';
 
 // Uses SettingsStore, JudgeSettings, KeyGate, KeyLog, LOG_PREFIX and ExtApi from shared.js, FindHoverTarget from
-// hover-target.js and DecidePress from key-press.js
+// hover-target.js, DecidePress from key-press.js and PageBridge from page-bridge.js
 //
 // Runs on steamdb.info (buttons in the game popup) and on the Steam store: game pages, the front page,
 // store lists, recommendations and sale pages. hover-target.js finds what's under the mouse and how each
@@ -86,82 +86,94 @@
 	/** @type {Record<string, number>} */
 	const lastUsed = {};
 
-	// What was sent to steam-page-click.js, by the element it went to, until it answers. The flash goes on the game
-	// (for a capsule that's the game, not its "..." button): green for done, amber for anything else.
-	/** @type {WeakMap<HTMLElement, {flash: HTMLElement, id: string, action: string, answer: string|null, timer: number}>} */
-	const sentTo = new WeakMap();
-
-	// steam-page-click.js answers every event. A capsule's menu can take half a second to show its option, so after
-	// a second without an answer nobody's listening (an old tab after an update, say) and nothing happened.
-	const PAGE_ANSWER_MS = 1000;
-
-	const FlashFor = ( result ) => result === 'done' ? FLASH_OK : FLASH_NOTHING_DONE;
-
 	/**
-	 * Sends an action to steam-page-click.js, which does it from the page's own context and answers. Buttons and list
-	 * rows answer before the event has even finished sending. A capsule's menu answers later, so its press is recorded
-	 * as "waiting" and settled when the answer comes, or as "no-answer" after a second.
-	 * @returns {string} the result for the record: done, page-unavailable or waiting
+	 * Sends an action to steam-page-click.js, which does it from the page's own context and answers. page-bridge.js
+	 * decides what each answer, or the lack of one, means: what to record and what to flash. The flash goes on the
+	 * game (for a capsule that's the game, not its "..." button): blue for done, amber for anything else.
+	 *
+	 * The press's id and how long the page may take go along as attributes on the element, which both sides can
+	 * read in every browser (extra event data from an extension needs special handling in Firefox). The page reads
+	 * them straight away, so they're removed as soon as the event is sent. Its answer names the press, so a late
+	 * answer can only settle the press it's for.
+	 * @returns {string} the result for the record as far as it's known now: done, page-unavailable or waiting
 	 */
 	const SendToPage = ( name, press, element, flash ) =>
 	{
-		// An earlier press on the same element still waiting has had its second
-		const earlier = sentTo.get( element );
+		let phase = 'sending';
+		let early;
+		let timer = 0;
 
-		if( earlier?.timer )
+		const Apply = ( step ) =>
 		{
-			clearTimeout( earlier.timer );
-			Settle( earlier.id, earlier.action, 'no-answer' );
+			phase = step.phase;
+
+			if( 'flash' in step )
+			{
+				Flash( flash, step.flash ? FLASH_OK : FLASH_NOTHING_DONE );
+			}
+
+			if( step.settle )
+			{
+				Settle( press.id, press.action, step.settle );
+			}
+
+			if( phase === 'answered' )
+			{
+				Stop();
+			}
+
+			return step;
+		};
+
+		const OnAnswer = ( answer ) => () =>
+		{
+			if( phase === 'sending' )
+			{
+				early ??= answer;
+				return;
+			}
+
+			clearTimeout( timer );
+			Apply( PageBridge.Step( phase, { answer } ) );
+		};
+
+		const answers = { done: OnAnswer( 'done' ), unavailable: OnAnswer( 'unavailable' ) };
+
+		// Late answers are still listened for a while after giving up, to correct the record
+		const Stop = () =>
+		{
+			clearTimeout( timer );
+
+			for( const [ answer, listener ] of Object.entries( answers ) )
+			{
+				document.removeEventListener( `hotkeys-steamdb:${answer}:${press.id}`, listener );
+			}
+		};
+
+		for( const [ answer, listener ] of Object.entries( answers ) )
+		{
+			document.addEventListener( `hotkeys-steamdb:${answer}:${press.id}`, listener );
 		}
 
-		const sent = { flash, id: press.id, action: press.action, answer: null, timer: 0 };
-		sentTo.set( element, sent );
+		element.dataset.hotkeysPress = press.id;
+		element.dataset.hotkeysWait = String( PageBridge.PAGE_WAIT_MS );
 		element.dispatchEvent( new CustomEvent( name, { bubbles: true } ) );
+		delete element.dataset.hotkeysPress;
+		delete element.dataset.hotkeysWait;
 
-		if( sent.answer )
+		const sent = Apply( PageBridge.Step( phase, early ? { sent: true, answer: early } : { sent: true } ) );
+
+		if( phase === 'waiting' )
 		{
-			sentTo.delete( element );
-			Flash( flash, FlashFor( sent.answer ) );
-			return sent.answer;
+			timer = setTimeout( () =>
+			{
+				Apply( PageBridge.Step( phase, { deadline: true } ) );
+				timer = setTimeout( Stop, 10 * PageBridge.ANSWER_MS );
+			}, PageBridge.ANSWER_MS );
 		}
 
-		sent.timer = setTimeout( () =>
-		{
-			sentTo.delete( element );
-			Flash( flash, FLASH_NOTHING_DONE );
-			Settle( sent.id, sent.action, 'no-answer' );
-		}, PAGE_ANSWER_MS );
-
-		return 'waiting';
+		return sent.record;
 	};
-
-	/** steam-page-click.js answering an event this script sent. Anything else is ignored, so the page can't make things flash. */
-	const OnPageAnswer = ( answer ) => ( e ) =>
-	{
-		const sent = e.target instanceof HTMLElement && sentTo.get( e.target );
-
-		if( !sent || sent.answer )
-		{
-			return;
-		}
-
-		sent.answer = answer;
-
-		// Still sending: SendToPage takes it from here
-		if( !sent.timer )
-		{
-			return;
-		}
-
-		clearTimeout( sent.timer );
-		sentTo.delete( e.target );
-		Flash( sent.flash, FlashFor( answer ) );
-		Settle( sent.id, sent.action, answer );
-	};
-
-	// Only ever answers something this script sent, so on SteamDB, where nothing is sent, they never fire
-	document.addEventListener( 'hotkeys-steamdb:done', OnPageAnswer( 'done' ) );
-	document.addEventListener( 'hotkeys-steamdb:unavailable', OnPageAnswer( 'page-unavailable' ) );
 
 	/**
 	 * Opens a Steam store page in a new tab, through background.js, which can put it next to this tab and in the
@@ -177,10 +189,15 @@
 	 */
 	const OpenStore = ( href, flash, press ) =>
 	{
-		const NothingOpened = ( reason ) =>
+		const Answered = ( response, failed ) =>
 		{
-			Flash( flash, FLASH_NOTHING_DONE );
-			Settle( press.id, press.action, reason );
+			const result = PageBridge.StoreResult( response, failed );
+
+			if( result )
+			{
+				Flash( flash, FLASH_NOTHING_DONE );
+				Settle( press.id, press.action, result );
+			}
 		};
 
 		let answer;
@@ -195,13 +212,7 @@
 			return 'opened-directly';
 		}
 
-		Promise.resolve( answer ).then( ( response ) =>
-		{
-			if( !response?.success )
-			{
-				NothingOpened( 'extension-said-no' );
-			}
-		}, () => NothingOpened( 'no-answer' ) );
+		Promise.resolve( answer ).then( ( response ) => Answered( response, false ), () => Answered( undefined, true ) );
 
 		return 'done';
 	};

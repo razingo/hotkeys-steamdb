@@ -30,6 +30,7 @@ const SHIPPED = [
 	'options.css',
 	'options.html',
 	'options.js',
+	'page-bridge.js',
 	'settings-page.js',
 	'shared.js',
 	'steam-page-click.js',
@@ -64,12 +65,12 @@ test( 'every file the manifest names is in the build', () =>
 	}
 } );
 
-test( 'content scripts load shared.js, hover-target.js and key-press.js first and only run on SteamDB and the Steam store', () =>
+test( 'content scripts load shared.js, hover-target.js, key-press.js and page-bridge.js first and only run on SteamDB and the Steam store', () =>
 {
 	const [ script, steamPageClick ] = manifest.content_scripts;
 
-	// content.js uses names from all three, and key-press.js uses shared.js
-	expect( script.js ).toEqual( [ 'shared.js', 'hover-target.js', 'key-press.js', 'content.js' ] );
+	// content.js uses names from all four, and key-press.js uses shared.js
+	expect( script.js ).toEqual( [ 'shared.js', 'hover-target.js', 'key-press.js', 'page-bridge.js', 'content.js' ] );
 	expect( script.matches ).toEqual( [ 'https://steamdb.info/*', 'https://store.steampowered.com/*' ] );
 
 	// Clicks Steam's javascript: links from the page's own context
@@ -134,10 +135,12 @@ test( 'every event key-press.js plans to send to the page has a listener there, 
 	expect( sent.size ).toBeGreaterThan( 0 );
 	expect( [ ...heard ].sort() ).toEqual( [ ...sent ].sort() );
 
-	const answers = Names( page, /new CustomEvent\( '(hotkeys-steamdb:[\w-]+)'/g );
-	const listened = Names( content, /addEventListener\( '(hotkeys-steamdb:[\w-]+)'/g );
-	expect( [ ...answers ].sort() ).toEqual( [ 'hotkeys-steamdb:done', 'hotkeys-steamdb:unavailable' ] );
-	expect( [ ...listened ].sort() ).toEqual( [ ...answers ].sort() );
+	// Answers carry the press's id: hotkeys-steamdb:done:<id>. content.js listens for each answer page-bridge.js knows.
+	const answers = Names( page, /new CustomEvent\( `hotkeys-steamdb:(\w+):\$\{press\.id\}`/g );
+	const known = Names( Read( 'page-bridge.js' ).match( /const RESULTS = \{([^}]*)\}/ )[ 1 ], /(\w+):/g );
+	expect( [ ...answers ].sort() ).toEqual( [ 'done', 'unavailable' ] );
+	expect( [ ...known ].sort() ).toEqual( [ ...answers ].sort() );
+	expect( content ).toContain( 'hotkeys-steamdb:${answer}:${press.id}' );
 } );
 
 // A new option is one line in OPTIONS plus one checkbox marked with its id, which options.js wires up by itself
@@ -253,9 +256,9 @@ test( 'the README sections the issue forms link to exist', () =>
 
 // Firefox runs each content script file separately: a top-level const or let in shared.js
 // can't be seen from content.js, which then stops working (this happened before 1.5.0)
-test( 'shared.js, hover-target.js and key-press.js declare their top-level names with var, so Firefox content scripts can see them', () =>
+test( 'shared.js, hover-target.js, key-press.js and page-bridge.js declare their top-level names with var, so Firefox content scripts can see them', () =>
 {
-	for( const file of [ 'shared.js', 'hover-target.js', 'key-press.js' ] )
+	for( const file of [ 'shared.js', 'hover-target.js', 'key-press.js', 'page-bridge.js' ] )
 	{
 		const source = fs.readFileSync( path.join( ROOT, file ), 'utf8' );
 		const topLevel = source.split( '\n' ).filter( ( line ) => /^(const|let|class)\s/.test( line ) );
@@ -277,4 +280,11 @@ test( 'key-press.js shares only DecidePress', () =>
 	const shared = [ ...Read( 'key-press.js' ).matchAll( /^var (\w+)/gm ) ].map( ( match ) => match[ 1 ] );
 
 	expect( shared ).toEqual( [ 'DecidePress' ] );
+} );
+
+test( 'page-bridge.js shares only PageBridge', () =>
+{
+	const shared = [ ...Read( 'page-bridge.js' ).matchAll( /^var (\w+)/gm ) ].map( ( match ) => match[ 1 ] );
+
+	expect( shared ).toEqual( [ 'PageBridge' ] );
 } );
