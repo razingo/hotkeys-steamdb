@@ -117,6 +117,27 @@ test.describe( 'Steam game page', () =>
 		} );
 	} );
 
+	// A list row for the page's own game (say in "More like this") is left to the page's buttons, which also have
+	// Follow and "Played elsewhere". Not yet checked against a saved real game page.
+	test( 'the page\'s own game in a list on its page uses the page\'s buttons, other games their own row', async( { page } ) =>
+	{
+		const rows = [ 730, 999 ].map( ( appid ) => `<div class="tab_item" data-ds-appid="${appid}" style="height: 40px"><a href="https://store.steampowered.com/app/${appid}/Game/">Game ${appid}</a><div class="ds_options"><div></div></div></div>` ).join( '' );
+		await OpenWithContentScript( page, { url: GAME_PAGE, html: SteamStorePage().replace( '</script>', `</script>${rows}` ) } );
+
+		await page.hover( '[data-ds-appid="730"]' );
+		expect( await Target( page ) ).toMatchObject( {
+			wishlist: { how: 'page-click', element: 'Add to your wishlist' },
+			follow: { how: 'page-click', element: 'Follow' },
+			ignoreElsewhere: { how: 'page-click' },
+		} );
+
+		await page.hover( '[data-ds-appid="999"]' );
+		expect( await Target( page ) ).toMatchObject( {
+			wishlist: { how: 'toggle', element: 'game 999' },
+			store: { how: 'open', href: 'https://store.steampowered.com/app/999/Game/' },
+		} );
+	} );
+
 	test( 'signed out there\'s nothing to do, so there\'s no target', async( { page } ) =>
 	{
 		await OpenWithContentScript( page, { url: GAME_PAGE, html: SteamStorePage( { signedIn: false } ) } );
