@@ -21,7 +21,7 @@ for( const file of [ 'shared.js', 'key-press.js' ] )
 	vm.runInContext( fs.readFileSync( path.join( BUILT, file ), 'utf8' ), sandbox );
 }
 
-const { DecidePress } = sandbox;
+const { DecidePress, CooldownsOf, NormalizeSettings } = sandbox;
 
 // Stand-ins for the elements the hover target points at
 const button = { name: 'button' };
@@ -43,8 +43,8 @@ const SteamDbPopup = () => Target( {
 	wishlist: { how: 'click', element: button, flash: button },
 }, button );
 
-const Decide = ( gate, { site = 'steamdb', steamOn = true, target = SteamDbPopup(), now = 10000, lastUsed = {} } = {} ) =>
-	DecidePress( gate, { site, steamOn, findTarget: target.find, now, lastUsed } );
+const Decide = ( gate, { site = 'steamdb', steamOn = true, target = SteamDbPopup(), now = 10000, lastUsed = {}, cooldowns = CooldownsOf( NormalizeSettings( {} ) ) } = {} ) =>
+	DecidePress( gate, { site, steamOn, findTarget: target.find, now, lastUsed, cooldowns } );
 
 test( 'repeats and keys that aren\'t shortcuts aren\'t recorded or touched', () =>
 {
@@ -136,14 +136,14 @@ test( 'on Steam each way of doing it is sent as its own event, and flashes only 
 	expect( Sent( 'ignoreElsewhere' ) ).toEqual( { action: 'ignoreElsewhere', result: 'no-listener', prevent: true, flash: { element: game, ok: false } } );
 } );
 
-test( 'Wishlist, Follow and both Ignores share a one second cooldown, Store has its own', () =>
+test( 'Wishlist, Follow and both Ignores share a half second cooldown, Store has its own', () =>
 {
 	const target = Target( {
 		store: { how: 'open', href: STORE_LINK, flash: button },
 		wishlist: { how: 'click', element: button, flash: button },
 		follow: { how: 'click', element: button, flash: button },
 	} );
-	const lastUsed = { 'steam-request': 9500 };
+	const lastUsed = { 'steam-request': 9600 };
 
 	for( const action of [ 'wishlist', 'follow' ] )
 	{
@@ -152,7 +152,33 @@ test( 'Wishlist, Follow and both Ignores share a one second cooldown, Store has 
 	}
 
 	expect( Decide( { action: 'store' }, { target, lastUsed } ) ).toMatchObject( { result: null, cooldown: 'store' } );
-	expect( Decide( { action: 'wishlist' }, { target, lastUsed, now: 10500 } ) ).toMatchObject( { result: 'done', cooldown: 'steam-request' } );
+	expect( Decide( { action: 'wishlist' }, { target, lastUsed, now: 10100 } ) ).toMatchObject( { result: 'done', cooldown: 'steam-request' } );
+} );
+
+test( 'the Steam cooldown is your own only while "Change the cooldown" is on; Store keeps its one second', () =>
+{
+	const yours = NormalizeSettings( { customCooldown: true, steamCooldownMs: 1500 } );
+	const off = NormalizeSettings( { customCooldown: false, steamCooldownMs: 1500 } );
+
+	expect( { ...CooldownsOf( yours ) } ).toEqual( { 'store': 1000, 'steam-request': 1500 } );
+	expect( { ...CooldownsOf( off ) } ).toEqual( { 'store': 1000, 'steam-request': 500 } );
+
+	const lastUsed = { 'steam-request': 9000 };
+	expect( Decide( { action: 'wishlist' }, { lastUsed, cooldowns: CooldownsOf( yours ) } ) ).toMatchObject( { result: 'cooldown' } );
+	expect( Decide( { action: 'wishlist' }, { lastUsed, cooldowns: CooldownsOf( off ) } ) ).toMatchObject( { result: 'done' } );
+} );
+
+test( 'a stored cooldown that is not a number, is out of range or off a step is made into one the slider can show', () =>
+{
+	const Stored = ( steamCooldownMs ) => NormalizeSettings( { steamCooldownMs } ).steamCooldownMs;
+
+	expect( Stored( 750 ) ).toBe( 750 );
+	expect( Stored( 10 ) ).toBe( 250 );
+	expect( Stored( 99999 ) ).toBe( 2000 );
+	expect( Stored( 777 ) ).toBe( 800 );
+	expect( Stored( '300' ) ).toBe( 500 );
+	expect( Stored( NaN ) ).toBe( 500 );
+	expect( Stored( undefined ) ).toBe( 500 );
 } );
 
 test( 'a press that can\'t work before anything is sent flashes amber and leaves the cooldown alone', () =>

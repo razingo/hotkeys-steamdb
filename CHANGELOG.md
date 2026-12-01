@@ -2,6 +2,24 @@
 
 What changed in each version. The newest is at the top.
 
+## 1.11.6
+
+### Added
+
+- **Change the cooldown** in the settings: a switch that shows a slider for the break between Wishlist, Follow and Ignore presses, from 0.25 to 2 seconds. Store keeps its own 1-second cooldown.
+
+### Changed
+
+- The cooldown shared by Wishlist, Follow and both Ignores is half a second now, down from one.
+
+### Fixed
+
+- On steamdb.info, Store (or any key) pressed right after Wishlist, Follow or Ignore did nothing, because SteamDB redraws its popup for a moment then. The key now waits up to a second for the popup to come back.
+
+### For developers
+
+- The cooldown lengths moved from `key-press.js` to `shared.js` (`STORE_COOLDOWN_MS`, `STEAM_COOLDOWN` and `CooldownsOf`), and `DecidePress` takes them as `cooldowns`. The settings have two new fields, `customCooldown` and `steamCooldownMs`, and the bug report details show the cooldown.
+
 ## 1.11.5
 
 ### Changed

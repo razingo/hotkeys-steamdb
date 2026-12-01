@@ -54,6 +54,7 @@ var BugReportDetails = ( { version, browser, platform, syncOn, settings, recent,
 			} ),
 			'Options:',
 			...OPTIONS.map( ( { id } ) => `  ${id}: ${settings[ id ] ? 'on' : 'off'}` ),
+			`  steamCooldownMs: ${settings.steamCooldownMs}${settings.customCooldown ? '' : ' (not used, customCooldown is off)'}`,
 		);
 	}
 	else

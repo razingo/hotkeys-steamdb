@@ -37,7 +37,8 @@ It also works on the Steam store: on game pages, <kbd>W</kbd>, <kbd>E</kbd>, <kb
 - Shortcuts never fire while you're typing in a search box or other text field. A ticked checkbox or a clicked button doesn't count as typing, so the shortcuts keep working after you use a filter.
 - All shortcuts can be changed, including combinations such as <kbd>Alt</kbd> + <kbd>Shift</kbd> + <kbd>Q</kbd>, or turned off.
 - Keys go by their physical position, so they work with any keyboard layout.
-- Each shortcut has a 1-second cooldown. Wishlist, Follow and both Ignore shortcuts share it, because each one sends a request to Steam and pressing keys quickly can get you temporarily blocked. A press during the cooldown is ignored and the button flashes amber. Each tab has its own cooldown.
+- Wishlist, Follow and both Ignore shortcuts share a half-second cooldown, because each one sends a request to Steam and pressing keys quickly can get you temporarily blocked. Turn on **Change the cooldown** in the settings to pick your own, from 0.25 to 2 seconds. Store has its own 1-second cooldown, so a double press doesn't open two tabs, and it never waits for the others. A press during a cooldown is ignored and the button flashes amber. Each tab has its own cooldowns.
+- On steamdb.info, the popup is redrawn for a moment after Wishlist, Follow or Ignore. A key pressed then waits up to a second for the popup to come back instead of doing nothing.
 
 ### On the Steam store
 
@@ -97,6 +98,7 @@ Click the extension's toolbar icon, or open its **Options** from the extensions 
 - **Notes on shortcuts that won't work here:** shortcuts that came in through sync are checked too. If one can't work on this computer, its row says why and what to do: a key the browser keeps for itself, two actions on the same key (the one higher in the list wins), or a <kbd>Cmd</kbd> shortcut from a Mac, which usually does nothing on Windows or Linux. A shortcut shown in red does nothing until you change it. Nothing is changed for you, so it still works when you're back on the Mac.
 - **Store page:** choose whether it opens in a background tab or switches to it.
 - **Also on the Steam store:** turn the shortcuts on Steam's own pages on or off.
+- **Change the cooldown:** off, Wishlist, Follow and both Ignores wait half a second between presses. Turn it on and a slider appears to pick your own, from 0.25 to 2 seconds. Turning it off goes back to half a second and keeps your pick for next time.
 - **Sync settings between your browsers:** on by default, using your browser's sync when that's turned on. Turn it off to keep this browser's shortcuts to itself; the setting is per browser. When you turn it back on and the synced settings differ from this browser's, it asks which ones to keep.
 - **Reset to defaults** restores Q / W / E / R / T and the options above, except sync. It asks for a second click first.
 - The **About** tab and the buttons at the bottom link to this repository and to Buy Me a Coffee. The About tab also has **Copy details for a bug report**, see Troubleshooting.
@@ -133,11 +135,11 @@ The extension (everything that goes into the ZIP):
 | File | Purpose |
 |------|---------|
 | `manifest.json` | Extension manifest (Manifest V3, Chrome and Firefox) |
-| `shared.js` | Shortcut list, default keys and options, the rules for which keys can be used, the settings store (loading, saving, sync) and key matching, and what each key press result means. Used by `content.js`, `key-press.js`, `options.js`, `settings-page.js`, `diagnostics.js` and `background.js` |
+| `shared.js` | Shortcut list, default keys and options, how long the cooldowns are, the rules for which keys can be used, the settings store (loading, saving, sync) and key matching, and what each key press result means. Used by `content.js`, `key-press.js`, `options.js`, `settings-page.js`, `diagnostics.js` and `background.js` |
 | `hover-target.js` | Finds the game under the mouse on steamdb.info and the Steam store, and how each shortcut works there |
 | `key-press.js` | Decides what a shortcut press does: whether Steam is turned on, what's under the mouse, the cooldown, the flash and what's recorded. Never touches the page, so it's tested with plain objects |
 | `page-bridge.js` | Decides what an answer from Steam's page or from `background.js` means for a press: what to record and what to flash, and how long to wait. Never touches the page, so it's tested with plain objects |
-| `content.js` | Runs on steamdb.info and the Steam store: listens for the shortcuts and carries out what `key-press.js` decides |
+| `content.js` | Runs on steamdb.info and the Steam store: listens for the shortcuts and carries out what `key-press.js` decides. On steamdb.info it waits a moment for the popup when SteamDB is redrawing it |
 | `steam-page-click.js` | Runs in the Steam store page's own context and does the clicking for `content.js` |
 | `background.js` | Opens the store page in a new tab, for Steam store links only, and after a fresh install adds the content scripts to tabs that were already open (Chrome only; Firefox does it itself) and opens the settings page with a short welcome. Uses `shared.js` |
 | `options.html`, `options.css`, `options.js`, `tabs.js` | Settings page and toolbar popup. `tabs.js` only switches tabs (click, arrow keys, Home and End). Messages show on a line stuck to the bottom of the window, so they're in view in the popup too |
@@ -206,7 +208,7 @@ $version = ( Get-Content manifest.json | ConvertFrom-Json ).version; git tag "v$
 
 The tag starts `.github/workflows/release.yml`. It checks the tag matches `manifest.json` and the newest CHANGELOG heading, runs the tests, builds the ZIP and publishes the GitHub release with that ZIP and the CHANGELOG section as notes. What people download from Releases is exactly what was tested.
 
-The tests run the extension's scripts in Chromium and Firefox on mock SteamDB and Steam store pages (one file per layout in `tests/pages/`), test the settings page, and load the packaged extension into Chromium. Those real-browser tests (`tests/extension.spec.js`) cover what a stand-in can't: Chrome's permissions for the install step, each key running once, the records in Chrome's own storage, and Q waking a stopped background script. They run on GitHub. The mock pages use Playwright's pretend clock, so tests skip ahead past the one-second cooldown instead of waiting for it, and they wait until the scripts have their settings rather than a fixed time. The flash colours and timings the tests use are read from the extension's own files. `tests/fixtures/` holds a few parts of real Steam pages, saved while signed in and trimmed to what the extension looks at, with nothing personal left; `tests/real-pages.spec.js` checks the finders against them. GitHub runs them, plus Firefox's add-on validator (`web-ext lint`), on every pull request and every push to `main`.
+The tests run the extension's scripts in Chromium and Firefox on mock SteamDB and Steam store pages (one file per layout in `tests/pages/`), test the settings page, and load the packaged extension into Chromium. Those real-browser tests (`tests/extension.spec.js`) cover what a stand-in can't: Chrome's permissions for the install step, each key running once, the records in Chrome's own storage, and Q waking a stopped background script. They run on GitHub. The mock pages use Playwright's pretend clock, so tests skip ahead past the cooldowns instead of waiting for them, and they wait until the scripts have their settings rather than a fixed time. The flash colours and timings the tests use are read from the extension's own files. `tests/fixtures/` holds a few parts of real Steam pages, saved while signed in and trimmed to what the extension looks at, with nothing personal left; `tests/real-pages.spec.js` checks the finders against them. GitHub runs them, plus Firefox's add-on validator (`web-ext lint`), on every pull request and every push to `main`.
 
 ## Troubleshooting
 

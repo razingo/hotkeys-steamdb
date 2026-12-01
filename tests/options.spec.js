@@ -345,6 +345,52 @@ test( 'options are saved', async( { page } ) =>
 	await expect.poll( () => StoredSync( page ) ).toMatchObject( { storeInBackground: false, steamStorePages: false } );
 } );
 
+test( '"Change the cooldown" shows a slider; the number follows it, it\'s saved once let go, and off goes back to half a second', async( { page } ) =>
+{
+	await OpenOptionsPage( page );
+
+	const toggle = page.getByRole( 'switch', { name: /Change the cooldown/ } );
+	const slider = page.getByRole( 'slider', { name: 'Break between Wishlist, Follow and Ignore' } );
+
+	await expect( toggle ).not.toBeChecked();
+	await expect( slider ).toBeHidden();
+
+	await toggle.check();
+	await expect( slider ).toBeVisible();
+	await expect( slider ).toHaveValue( '500' );
+	await expect( page.locator( '#cooldown-value' ) ).toHaveText( '0.5 seconds' );
+	await expect( slider ).toHaveAttribute( 'min', '250' );
+	await expect( slider ).toHaveAttribute( 'max', '2000' );
+
+	// Arrow keys move it a step at a time, and each step is saved
+	await slider.focus();
+	await page.keyboard.press( 'ArrowRight' );
+	await expect( page.locator( '#cooldown-value' ) ).toHaveText( '0.55 seconds' );
+	await expect( slider ).toHaveAttribute( 'aria-valuetext', '0.55 seconds' );
+	await expect.poll( () => StoredSync( page ) ).toMatchObject( { customCooldown: true, steamCooldownMs: 550 } );
+
+	await slider.fill( '1000' );
+	await expect( page.locator( '#cooldown-value' ) ).toHaveText( '1 second' );
+	await expect.poll( () => StoredSync( page ) ).toMatchObject( { steamCooldownMs: 1000 } );
+
+	// Off hides it again; your pick is kept for when it's back on
+	await toggle.uncheck();
+	await expect( slider ).toBeHidden();
+	await expect.poll( () => StoredSync( page ) ).toMatchObject( { customCooldown: false, steamCooldownMs: 1000 } );
+} );
+
+test( 'a stored cooldown shows on the slider, and the bug report details say whether it\'s used', async( { page } ) =>
+{
+	await OpenOptionsPage( page, { sync: { settings: SettingsWith( { customCooldown: true, steamCooldownMs: 1500 } ) } } );
+
+	await expect( page.getByRole( 'slider' ) ).toHaveValue( '1500' );
+	await expect( page.locator( '#cooldown-value' ) ).toHaveText( '1.5 seconds' );
+
+	await page.getByRole( 'tab', { name: 'About' } ).click();
+	await page.getByRole( 'button', { name: 'Copy details for a bug report' } ).click();
+	await expect( page.getByRole( 'textbox', { name: 'Details for a bug report' } ) ).toHaveValue( /\n {2}customCooldown: on\n {2}steamCooldownMs: 1500\n/ );
+} );
+
 test( 'turning sync off keeps the settings, in this browser only', async( { page } ) =>
 {
 	const settings = SettingsWith( { shortcuts: { wishlist: Key( 'Z' ) } } );
