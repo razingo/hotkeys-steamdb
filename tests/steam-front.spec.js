@@ -177,7 +177,7 @@ test.describe( 'capsules', () =>
 		await link.hover();
 		await page.keyboard.press( 'KeyW' );
 
-		// It waits half a second for the option first
+		// The page waits up to PageBridge.PAGE_WAIT_MS (0.8 s) for the option first
 		await expect( link ).toHaveCSS( 'outline-color', FLASH.nothingDone, { timeout: 2000 } );
 		await expect( page.locator( '[data-app="444"] .menu-button' ) ).toHaveCSS( 'outline-style', 'none' );
 		expect( ( await Clicks( page ) ).capsuleWishlist ).toEqual( [] );
@@ -203,11 +203,33 @@ test.describe( 'capsules', () =>
 		await expect.poll( () => KeyResults( page ) ).toEqual( [ 'wishlist done' ] );
 	} );
 
-	test( 'the page can\'t make the extension flash something it didn\'t send anything to', async( { page } ) =>
+	// Answers name the press they're for, and a press only listens until it has its answer. So the page can't change
+	// a press that's already done, or make the extension flash for one that never was.
+	test( 'the page can\'t fake an answer: not for a press that\'s done, nor for one that never was', async( { page } ) =>
 	{
-		await page.evaluate( () => document.getElementById( 'plain-game' ).dispatchEvent( new CustomEvent( 'hotkeys-steamdb:unavailable', { bubbles: true } ) ) );
+		// The pretend clock stands still, so the blue flash stays on while it's checked
+		await page.clock.pauseAt( await page.evaluate( () => Date.now() + 200 ) );
+		const game = page.locator( '.home_content [data-ds-appid="333"]' ).first();
 
+		await page.hover( '.box-screenshot' );
+		await page.keyboard.press( 'KeyW' );
+		await expect.poll( () => KeyResults( page ) ).toEqual( [ 'wishlist done' ] );
+		await expect( game ).toHaveCSS( 'outline-color', FLASH.done );
+
+		await page.evaluate( () =>
+		{
+			const [ { id } ] = window.__storage.local.recentKeys;
+			const Answer = ( name, el ) => el.dispatchEvent( new CustomEvent( name, { bubbles: true } ) );
+
+			Answer( `hotkeys-steamdb:unavailable:${id}`, document.querySelector( '.home_content [data-ds-appid="333"]' ) );
+			Answer( 'hotkeys-steamdb:unavailable:made-up', document.getElementById( 'plain-game' ) );
+			Answer( 'hotkeys-steamdb:done:made-up', document.getElementById( 'plain-game' ) );
+		} );
+
+		// The answers are handled while they're sent, so there's nothing to wait for
+		await expect( game ).toHaveCSS( 'outline-color', FLASH.done );
 		await expect( page.locator( '#plain-game' ) ).toHaveCSS( 'outline-style', 'none' );
+		expect( await KeyResults( page ) ).toEqual( [ 'wishlist done' ] );
 	} );
 
 	test( 'empty space between capsules: keys are left alone, and the box isn\'t touched', async( { page } ) =>

@@ -10,7 +10,7 @@ const fs = require( 'node:fs' );
 const os = require( 'node:os' );
 const path = require( 'node:path' );
 const { test, expect, chromium } = require( '@playwright/test' );
-const { BUILT } = require( './helpers' );
+const { BUILT, PAST_COOLDOWN_MS } = require( './helpers' );
 const { SteamDbPage } = require( './pages/steamdb' );
 const { SteamStorePage } = require( './pages/steam-game' );
 const { SteamListPage } = require( './pages/steam-list' );
@@ -96,7 +96,7 @@ test( 'on a Steam store page, the packaged extension presses Wishlist (a javascr
 	await page.goto( 'https://store.steampowered.com/app/730/CounterStrike_2/' );
 	await PressUntilClicked( page, 'KeyW', 'wishlist' );
 
-	await page.waitForTimeout( 1100 );
+	await page.waitForTimeout( PAST_COOLDOWN_MS );
 	await page.keyboard.press( 'KeyE' );
 
 	expect( await page.evaluate( () => window.clicks ) ).toMatchObject( { wishlist: 1, follow: 1 } );
@@ -189,20 +189,20 @@ test( 'the install step adds the content scripts to open tabs, and every key sti
 	expect( added ).toBe( 2 );
 
 	// Past the cooldown, one press is one click: a second copy that ran too would click twice
-	await steamdb.waitForTimeout( 1100 );
+	await steamdb.waitForTimeout( PAST_COOLDOWN_MS );
 	const before = await steamdb.evaluate( () => window.clicks.wishlist );
 	await steamdb.keyboard.press( 'KeyW' );
 	await expect.poll( () => steamdb.evaluate( () => window.clicks.wishlist ) ).toBe( before + 1 );
 
 	// steam-page-click.js too: one press, one click
-	await steam.waitForTimeout( 1100 );
+	await steam.waitForTimeout( PAST_COOLDOWN_MS );
 	const beforeSteam = await steam.evaluate( () => window.clicks.wishlist + window.clicks.unwishlist );
 	await steam.keyboard.press( 'KeyW' );
 	await expect.poll( () => steam.evaluate( () => window.clicks.wishlist + window.clicks.unwishlist ) ).toBe( beforeSteam + 1 );
 
 	// And Q opens one tab, not two
 	const pages = context.pages().length;
-	await steamdb.waitForTimeout( 1100 );
+	await steamdb.waitForTimeout( PAST_COOLDOWN_MS );
 	await steamdb.keyboard.press( 'KeyQ' );
 	await expect.poll( () => context.pages().length ).toBe( pages + 1 );
 	await steamdb.waitForTimeout( 500 );
@@ -235,7 +235,7 @@ test( 'Q opens the store page when the background script has been stopped', asyn
 	test.skip( status === '', 'Chrome did not report on the background script here, so it can not be shown stopped' );
 	await expect.poll( () => status, { timeout: 5000 } ).toBe( 'stopped' );
 
-	await page.waitForTimeout( 1100 );
+	await page.waitForTimeout( PAST_COOLDOWN_MS );
 	const storeTab = context.waitForEvent( 'page' );
 	const start = Date.now();
 	await page.keyboard.press( 'KeyQ' );

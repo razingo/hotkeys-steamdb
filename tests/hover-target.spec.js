@@ -1,7 +1,8 @@
 // @ts-check
 'use strict';
 
-// FindHoverTarget from hover-target.js, called directly on the same sample pages the key-press tests use.
+// FindHoverTarget from hover-target.js, called directly on the same mock pages the page tests use (steamdb.spec.js,
+// steam-*.spec.js).
 // On SteamDB buttons are clicked right there (click); on Steam through the page's own context (page-click).
 // No keys and no cooldown: each test just asks "what's under the mouse, and how would each shortcut work here?"
 

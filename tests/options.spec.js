@@ -625,7 +625,7 @@ test( 'in a popup sized window, messages show at the bottom edge while the page 
 	await expect( page.locator( '#status' ) ).toBeInViewport();
 } );
 
-test( 'opened after installing, the page welcomes you and says to reload open tabs, once', async( { page } ) =>
+test( 'opened after installing, the page welcomes you and says to reload a tab only if a key does nothing, once', async( { page } ) =>
 {
 	await OpenOptionsPage( page, {}, '?welcome' );
 	const welcome = page.getByRole( 'region', { name: 'Thanks for installing' } );

@@ -69,7 +69,7 @@ test( 'the page gives up before content.js does, so its answer always comes in t
 {
 	expect( PageBridge.PAGE_WAIT_MS ).toBeLessThan( PageBridge.ANSWER_MS );
 
-	// A capsule's menu takes up to half a second to show its option
+	// A capsule's menu can take up to half a second to show its option, so the page's 0.8 s leaves room
 	expect( PageBridge.PAGE_WAIT_MS ).toBeGreaterThanOrEqual( 500 );
 } );
 

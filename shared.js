@@ -125,7 +125,8 @@ var KeyLog = ( () =>
 
 	// Results that say the same thing every time, so a run of them on one site is one record: the first, saying
 	// when the run started. Typing a search can't push out the press you wanted to report. For not-here the key
-	// matters (W, T and R on a game page are three different questions), so its runs are per key too.
+	// matters (W, E and R on a SteamDB popup without the SteamDB extension are three different questions), so its runs
+	// are per key too.
 	const RUNS = new Set( [ 'typing', 'steam-off', 'not-here' ] );
 	const RUNS_PER_KEY = new Set( [ 'not-here' ] );
 
