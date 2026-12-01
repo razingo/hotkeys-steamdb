@@ -406,8 +406,15 @@ kbd {
 }
 
 .status {
+	min-height: 1.4em;
+	margin: 12px 0 0;
 	color: var(--muted);
 	font-size: 12px;
+}
+
+/* An error stays until your next click or key press */
+.status.error {
+	color: var(--danger);
 }
 
 /* The About tab's bug report details */

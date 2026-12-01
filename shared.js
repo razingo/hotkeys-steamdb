@@ -63,26 +63,48 @@ var ExtApi = globalThis.browser ?? globalThis.chrome;
 var LOG_PREFIX = '[Popup Hotkeys for SteamDB]';
 
 /**
- * The last few key presses the extension acted on or skipped after recognising a shortcut, and why, for bug reports.
- * Kept in this browser's local extension storage, never synced, and never with links or game ids: only when, which
- * site, which action and the result ("done" or a short reason). The settings page's About tab copies them out.
- * @typedef {{time: string, site: 'steam'|'steamdb', action: string, result: string}} KeyRecord
+ * The last few shortcut presses and what became of each, for bug reports. Kept in this browser's local extension
+ * storage, never synced, and never with links or game ids: only when, which site, which action and the result
+ * ("done" or a short reason). The settings page's About tab copies them out.
+ *
+ * One press is one record. When something fails after the press was sent (no answer from the extension, or Steam's
+ * page couldn't do it), that same record is settled with the reason instead of a second one being added. A run of
+ * shortcut keys pressed while typing in a text box becomes one "typing" record, so typing a search can't push the
+ * press you want to report out of the list.
+ * @typedef {{id: string, time: string, site: 'steam'|'steamdb', action: string, result: string}} KeyRecord
  */
 var KeyLog = ( () =>
 {
 	const KEY = 'recentKeys';
 	const MAX = 10;
 
-	// One write at a time, so two records in quick succession (a press and its follow-up) can't overwrite each other
+	/**
+	 * The list after adding a record: a typing record right after another on the same site replaces it
+	 * @param {KeyRecord[]} recent @param {KeyRecord} record @returns {KeyRecord[]}
+	 */
+	const AddTo = ( recent, record ) =>
+	{
+		const last = recent.at( -1 );
+		const sameRun = record.result === 'typing' && last?.result === 'typing' && last.site === record.site;
+
+		return [ ...( sameRun ? recent.slice( 0, -1 ) : recent ), record ].slice( -MAX );
+	};
+
+	/**
+	 * The list after settling one record with what finally happened. Gone already (pushed out): nothing changes.
+	 * @param {KeyRecord[]} recent @param {string} id @param {string} result @returns {KeyRecord[]}
+	 */
+	const SettleIn = ( recent, id, result ) => recent.map( ( record ) => record.id === id ? { ...record, result } : record );
+
+	// One change at a time, so a press and its late failure can't overwrite each other
 	let queue = Promise.resolve();
 
-	/** @param {KeyRecord} record */
-	const add = ( record ) =>
+	const Change = ( change ) =>
 	{
 		queue = queue.then( async() =>
 		{
 			const { [ KEY ]: recent = [] } = await ExtApi.storage.local.get( KEY );
-			await ExtApi.storage.local.set( { [ KEY ]: [ ...recent, record ].slice( -MAX ) } );
+			await ExtApi.storage.local.set( { [ KEY ]: change( recent ) } );
 		} ).catch( () =>
 		{
 			// In a tab left open while the extension updated, storage can't be reached. Not worth more than this.
@@ -91,12 +113,18 @@ var KeyLog = ( () =>
 		return queue;
 	};
 
+	/** @param {KeyRecord} record */
+	const add = ( record ) => Change( ( recent ) => AddTo( recent, record ) );
+
+	/** @param {string} id @param {string} result */
+	const settle = ( id, result ) => Change( ( recent ) => SettleIn( recent, id, result ) );
+
 	/** @returns {Promise<KeyRecord[]>} oldest first */
 	const read = async() => ( await ExtApi.storage.local.get( KEY ) )[ KEY ] ?? [];
 
 	const clear = () => ExtApi.storage.local.remove( KEY );
 
-	return { add, read, clear };
+	return { add, settle, read, clear, AddTo, SettleIn };
 } )();
 
 /**
@@ -207,6 +235,7 @@ var SameSettings = ( a, b ) =>
  * nothing else keeps its own copy as the truth.
  *
  * - load(): the current settings, or the defaults if they can't be read, so the shortcuts still work
+ * - read(): the settings and whether sync is on, straight from storage; throws if they can't be read (for diagnostics)
  * - update( change ): reads what's stored now, lets change edit it, and writes it back only if something changed.
  *   Never writes after a failed read, so a read error can't replace your settings with the defaults.
  * - watch( callback ): calls back now and after every change with the newest settings and whether sync is on
@@ -362,7 +391,7 @@ var SettingsStore = ( () =>
 		return same ? 'same' : 'adopted';
 	};
 
-	return { load, update, watch, setSync };
+	return { load, read: Read, update, watch, setSync };
 } )();
 
 /**

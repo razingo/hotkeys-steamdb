@@ -1,0 +1,86 @@
+name: Release
+
+# Pushing a tag like v1.8.1 to a commit on main makes the GitHub release: the tests run, the ZIP is built, and that
+# exact ZIP is attached, with the version's CHANGELOG section as the notes. So what people download is what was tested.
+# Raise the version with bump.ps1 and merge first; the tag has to match manifest.json and the newest CHANGELOG heading.
+
+on:
+  push:
+    tags: [ 'v*' ]
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    # Only this job may write, and only to create the release
+    permissions:
+      contents: write
+
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          # The whole history, to check the tag is on main
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Check the tag, the version and the changelog agree
+        run: |
+          version=$(node -p "require('./manifest.json').version")
+          heading=$(grep -m1 '^## ' CHANGELOG.md | cut -c4-)
+
+          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::The tag is $GITHUB_REF_NAME, but manifest.json says $version. Tag v$version instead."
+            exit 1
+          fi
+
+          if [ "$heading" != "$version" ]; then
+            echo "::error::The newest CHANGELOG.md heading is $heading, not $version. Did bump.ps1 run?"
+            exit 1
+          fi
+
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::$GITHUB_REF_NAME isn't on main. Releases are made from merged work only."
+            exit 1
+          fi
+
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      - name: Install test tools
+        run: npm ci
+
+      - name: Install Chromium and Firefox
+        run: npx playwright install --with-deps chromium firefox
+
+      # The tests build the ZIP first (tests/global-setup.js runs build.ps1), and that build is what gets released
+      - name: Build and run tests in Chromium and Firefox
+        run: npm test
+
+      - name: Check the build with Firefox's validator
+        run: npm run lint
+
+      - name: Take the release notes from the changelog
+        run: |
+          # The newest section, without its heading
+          awk '/^## /{ n++; next } n == 1' CHANGELOG.md > notes.md
+          printf '\nEverything that changed is in the [changelog](https://github.com/%s/blob/main/CHANGELOG.md). Install from the ZIP below: unzip it into a new, empty folder and load that folder (Chrome: Load unpacked) or the ZIP itself (Firefox: Load Temporary Add-on).\n' "$GITHUB_REPOSITORY" >> notes.md
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" "dist/popup-hotkeys-for-steamdb-$VERSION.zip" --title "$VERSION" --notes-file notes.md --verify-tag
+
+      - name: Keep test traces on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: test-results/
+          retention-days: 7

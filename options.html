@@ -59,7 +59,6 @@
 
 			<div class="actions">
 				<button type="button" id="reset" class="btn-steam">Reset to defaults</button>
-				<span id="status" class="status" role="status" aria-live="polite"></span>
 			</div>
 		</div>
 
@@ -100,6 +99,9 @@
 				</div>
 			</section>
 		</div>
+
+		<!-- Outside the tabs, so messages show and are read out whichever tab is open -->
+		<p id="status" class="status" role="status" aria-live="polite"></p>
 	</main>
 
 	<footer class="bottombar">
@@ -138,6 +140,7 @@
 
 	<script src="shared.js"></script>
 	<script src="settings-page.js"></script>
+	<script src="diagnostics.js"></script>
 	<script src="tabs.js"></script>
 	<script src="options.js"></script>
 </body>

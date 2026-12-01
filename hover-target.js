@@ -2,14 +2,16 @@
 
 // Finds what's under the mouse and what each shortcut can do with it. Used by content.js.
 //
-// One finder per layout, all with the same shape: given what's under the mouse, return the actions that work
-// there, or null if this layout doesn't apply. On SteamDB there's one, the game popup. On Steam there are four,
+// One finder per layout, all with the same shape: given what's under the mouse, return which game it's about and
+// the actions that work there, or null if this layout doesn't apply. On SteamDB there's one, the game popup. On Steam there are four,
 // tried in this order, because whatever is under the mouse comes before the game page's own buttons:
 //  1. a game in Steam's older store sections: list rows and recommendation boxes (they carry data-ds-appid)
 //  2. a box with its own Wishlist / Ignore buttons, such as an older front page recommendation
 //  3. any other game link: Steam's newer capsules (their "..." menu) or sale page tiles (their wishlist button)
 //  4. a game page's own buttons
 // They share a few helpers: walking up from an element, picking the innermost match, and the label patterns.
+// One rule covers all of them: on a game's own page, anything about that same game (in a list or a box on the
+// page) is left to the page's own buttons, which also have Follow and "Played elsewhere".
 //
 // Only FindHoverTarget is shared. Everything else stays inside, because in Firefox all content scripts
 // share one global space and these helpers would end up in it.
@@ -215,7 +217,7 @@ var FindHoverTarget = ( () =>
 			actions.store = { how: 'open', href: link.href, flash: link };
 		}
 
-		return { actions };
+		return { appid, actions };
 	};
 
 	// 2. A box under the mouse with its own Wishlist / Ignore buttons and no data-ds-appid, such as an older front
@@ -255,7 +257,8 @@ var FindHoverTarget = ( () =>
 			return STOP;
 		}
 
-		return PressButtons( { store: gameLink, wishlist: wishlist[ 0 ], follow: Labelled( 'follow' )[ 0 ], ignore: Labelled( 'ignore' )[ 0 ] } );
+		const target = PressButtons( { store: gameLink, wishlist: wishlist[ 0 ], follow: Labelled( 'follow' )[ 0 ], ignore: Labelled( 'ignore' )[ 0 ] } );
+		return target && { appid: AppIdOf( gameLink ), ...target };
 	} );
 
 	// Steam's newer capsules (Discounts & Events, the Personal Calendar, ...) are links marked "Focusable".
@@ -289,15 +292,14 @@ var FindHoverTarget = ( () =>
 		return Innermost( matching )[ 0 ];
 	} );
 
-	// 3. Any other game under the mouse: Store opens its page. On a game page, hovering a link to the same game
-	// doesn't count, so the page's own buttons still work. A capsule's "..." menu or a sale tile's own wishlist
+	// 3. Any other game under the mouse: Store opens its page. A capsule's "..." menu or a sale tile's own wishlist
 	// button handles Wishlist (and Ignore, for capsules).
 	const OtherGameLink = ( hovered ) =>
 	{
 		const link = hovered?.closest( 'a[href]' );
 		const appid = AppIdOf( link );
 
-		if( !appid || appid === PageAppId() )
+		if( !appid )
 		{
 			return null;
 		}
@@ -308,6 +310,7 @@ var FindHoverTarget = ( () =>
 		if( menuButton )
 		{
 			return {
+				appid,
 				actions: {
 					store: { how: 'open', href: link.href, flash: link },
 					wishlist: { how: 'capsule', element: menuButton, flash: link },
@@ -316,7 +319,8 @@ var FindHoverTarget = ( () =>
 			};
 		}
 
-		return PressButtons( { store: link, wishlist: TileWishlistButton( link ) ?? undefined } );
+		const target = PressButtons( { store: link, wishlist: TileWishlistButton( link ) ?? undefined } );
+		return target && { appid, ...target };
 	};
 
 	// 4. Wishlist, Follow and Ignore on a Steam game page (store.steampowered.com/app/...), in the box under the
@@ -338,7 +342,8 @@ var FindHoverTarget = ( () =>
 		const ignoreElsewhere = ignore ? document.getElementById( 'queue_ignore_menu_option_owned_elsewhere' ) ??
 			[ ...document.querySelectorAll( '[role="menuitem"]' ) ].find( ( el ) => LABELS.playedElsewhere.test( LabelOf( el ) ) ) : undefined;
 
-		return PressButtons( { wishlist, follow, ignore, ignoreElsewhere } );
+		const target = PressButtons( { wishlist, follow, ignore, ignoreElsewhere } );
+		return target && { appid: PageAppId(), ...target };
 	};
 
 	const STEAM_LAYOUTS = [ OlderStoreSection, BoxWithButtons, OtherGameLink, GamePage ];
@@ -348,15 +353,19 @@ var FindHoverTarget = ( () =>
 		if( IS_STEAM_STORE )
 		{
 			const hovered = [ ...document.querySelectorAll( ':hover' ) ].pop();
+			const pageAppId = PageAppId();
 
 			for( const Layout of STEAM_LAYOUTS )
 			{
 				const target = Layout( hovered );
 
-				if( target )
+				// The page's own game, shown again in a list or box on its page: the page's buttons handle it
+				if( !target || ( Layout !== GamePage && pageAppId && target.appid === pageAppId ) )
 				{
-					return { site: 'steam', ...target };
+					continue;
 				}
+
+				return { site: 'steam', actions: target.actions };
 			}
 
 			return null;

@@ -19,6 +19,7 @@ const SHIPPED = [
 	'LICENSE',
 	'background.js',
 	'content.js',
+	'diagnostics.js',
 	'hover-target.js',
 	'icons/icon-128.png',
 	'icons/icon-16.png',
@@ -113,6 +114,10 @@ test( 'every script and stylesheet options.html loads is packaged, with shared.j
 	expect( scripts[ 0 ] ).toBe( 'shared.js' );
 	expect( scripts.indexOf( 'settings-page.js' ) ).toBeGreaterThan( 0 );
 	expect( scripts.indexOf( 'settings-page.js' ) ).toBeLessThan( scripts.indexOf( 'options.js' ) );
+
+	// options.js asks diagnostics.js for the bug report details, and diagnostics.js uses shared.js
+	expect( scripts.indexOf( 'diagnostics.js' ) ).toBeGreaterThan( 0 );
+	expect( scripts.indexOf( 'diagnostics.js' ) ).toBeLessThan( scripts.indexOf( 'options.js' ) );
 } );
 
 // A new option is one line in OPTIONS plus one checkbox marked with its id, which options.js wires up by itself
@@ -127,9 +132,12 @@ test( 'every option in OPTIONS has exactly one checkbox on the settings page, an
 } );
 
 // Only the settings page records keys and has a sync switch, so Steam and SteamDB pages don't load those files
-test( 'settings-page.js isn\'t a content script', () =>
+test( 'settings-page.js and diagnostics.js aren\'t content scripts', () =>
 {
-	expect( manifest.content_scripts.flatMap( ( entry ) => entry.js ) ).not.toContain( 'settings-page.js' );
+	const contentScripts = manifest.content_scripts.flatMap( ( entry ) => entry.js );
+
+	expect( contentScripts ).not.toContain( 'settings-page.js' );
+	expect( contentScripts ).not.toContain( 'diagnostics.js' );
 } );
 
 test( 'every element options.js and tabs.js look up exists in options.html', () =>

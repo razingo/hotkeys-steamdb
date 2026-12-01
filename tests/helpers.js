@@ -198,6 +198,8 @@ const OpenWithContentScript = async( page, { url, html, storage = {} } ) =>
  */
 const OpenOptionsPage = async( page, storage = {} ) =>
 {
+	// The same pretend clock as the content script pages, so tests can skip ahead past Reset's or a message's timeout
+	await page.clock.install();
 	await page.addInitScript( InstallFakeExtensionApi, storage );
 	await page.route( 'https://extension.test/**', ( route ) =>
 	{
@@ -609,4 +611,7 @@ ${output}` );
 	throw new Error( 'This needs PowerShell: pwsh, or Windows PowerShell on Windows' );
 };
 
-module.exports = { ROOT, BUILT, RunPowerShell, InstallFakeExtensionApi, OpenWithContentScript, OpenOptionsPage, SteamDbPage, SteamStorePage, SteamListPage, SteamFrontPage, SteamSalePage, Key, SettingsWith, ExtensionFiles };
+/** What was recorded for the About tab's bug report details: "<action> <result>" for each shortcut press, oldest first */
+const KeyResults = ( page ) => page.evaluate( () => ( window.__storage.local.recentKeys ?? [] ).map( ( record ) => `${record.action} ${record.result}` ) );
+
+module.exports = { ROOT, BUILT, KeyResults, RunPowerShell, InstallFakeExtensionApi, OpenWithContentScript, OpenOptionsPage, SteamDbPage, SteamStorePage, SteamListPage, SteamFrontPage, SteamSalePage, Key, SettingsWith, ExtensionFiles };
