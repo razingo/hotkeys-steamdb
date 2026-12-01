@@ -5,23 +5,12 @@
 // It doesn't touch the page, so it runs here in Node with plain objects standing in for the page's elements.
 // The page tests (steamdb.spec.js, steam-*.spec.js) check that content.js carries the plans out.
 
-const fs = require( 'node:fs' );
-const path = require( 'node:path' );
-const vm = require( 'node:vm' );
 const { test, expect } = require( '@playwright/test' );
-const { BUILT } = require( './helpers' );
+const { LoadScripts } = require( './helpers' );
 
 test.skip( ( { browserName } ) => browserName !== 'chromium', 'No browser needed, runs once' );
 
-const sandbox = { navigator: { platform: '', userAgent: '' }, console, URL };
-vm.createContext( sandbox );
-
-for( const file of [ 'shared.js', 'page-bridge.js', 'key-press.js' ] )
-{
-	vm.runInContext( fs.readFileSync( path.join( BUILT, file ), 'utf8' ), sandbox );
-}
-
-const { DecidePress, CooldownsOf, NormalizeSettings } = sandbox;
+const { DecidePress, CooldownsOf, NormalizeSettings } = LoadScripts( [ 'shared.js', 'page-bridge.js', 'key-press.js' ] );
 
 // Stand-ins for the elements the hover target points at
 const button = { name: 'button' };

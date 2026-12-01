@@ -1,19 +1,19 @@
 // @ts-check
 'use strict';
 
-// SettingsPage from settings-page.js, fed lists of events on a blank page. No settings page, no real timers:
+// SettingsPage from settings-page.js, fed lists of events in Node. No settings page, no real timers:
 // each test says what happened and checks the state and the effects options.js would carry out.
 
-const path = require( 'node:path' );
 const { test, expect } = require( '@playwright/test' );
-const { BUILT } = require( './helpers' );
+const { NodePage } = require( './helpers' );
 
-test.beforeEach( async( { page } ) =>
+test.skip( ( { browserName } ) => browserName !== 'chromium', 'No browser needed, runs once' );
+
+/** The scripts, fresh for each test, run in Node with a page-like evaluate (helpers.js) */
+let page;
+test.beforeEach( () =>
 {
-	await page.route( 'https://extension.test/', ( route ) => route.fulfill( { contentType: 'text/html', body: '<!doctype html><title>test</title>' } ) );
-	await page.goto( 'https://extension.test/' );
-	await page.addScriptTag( { path: path.join( BUILT, 'shared.js' ) } );
-	await page.addScriptTag( { path: path.join( BUILT, 'settings-page.js' ) } );
+	page = NodePage( [ 'shared.js', 'settings-page.js' ] );
 } );
 
 /** Runs the events from the start (sync off, as reported by the store) and collects every effect */
@@ -41,7 +41,7 @@ test.describe( 'settings that couldn\'t be read', () =>
 	const Unreadable = { type: 'stored', syncOn: true, readError: 'Storage read failed' };
 	const Key = ( code ) => ( { type: 'keydown', code, key: code.slice( -1 ).toLowerCase(), repeat: false, ctrlKey: false, altKey: false, shiftKey: false, metaKey: false } );
 
-	test( 'nothing can be changed: no recording, no turning off, no sync, no Reset', async( { page } ) =>
+	test( 'nothing can be changed: no recording, no turning off, no sync, no Reset', async() =>
 	{
 		const { state, effects } = await Feed( page, [ Unreadable, { type: 'click', id: 'wishlist' }, { type: 'clear', id: 'wishlist' }, On, { type: 'reset-click' } ] );
 
@@ -51,21 +51,21 @@ test.describe( 'settings that couldn\'t be read', () =>
 		expect( effects ).toEqual( [] );
 	} );
 
-	test( 'the switches and the slider are locked too, but the bug report details can still be copied and cleared', async( { page } ) =>
+	test( 'the switches and the slider are locked too, but the bug report details can still be copied and cleared', async() =>
 	{
 		const { effects } = await Feed( page, [ Unreadable, { type: 'set', id: 'storeInBackground', value: false }, { type: 'set', id: 'steamCooldownMs', value: 800 }, { type: 'details-copy' }, { type: 'details-clear' } ] );
 
 		expect( effects ).toEqual( [ { copyDetails: true }, { clearDetails: true } ] );
 	} );
 
-	test( 'a failed read also stops a recording that was going on', async( { page } ) =>
+	test( 'a failed read also stops a recording that was going on', async() =>
 	{
 		const { state } = await Feed( page, [ { type: 'click', id: 'wishlist' }, Unreadable, Key( 'KeyG' ) ] );
 
 		expect( state.recorder.waiting ).toBeFalsy();
 	} );
 
-	test( 'the next read that works lets everything go again', async( { page } ) =>
+	test( 'the next read that works lets everything go again', async() =>
 	{
 		const { state, effects } = await Feed( page, [ Unreadable, { type: 'stored', syncOn: false, readError: '' }, { type: 'clear', id: 'wishlist' } ] );
 
@@ -76,7 +76,7 @@ test.describe( 'settings that couldn\'t be read', () =>
 
 test.describe( 'the sync switch', () =>
 {
-	test( 'turning it on asks the store, and says so when it worked', async( { page } ) =>
+	test( 'turning it on asks the store, and says so when it worked', async() =>
 	{
 		const { state, effects } = await Feed( page, [ On, Done( 'uploaded' ) ] );
 
@@ -84,7 +84,7 @@ test.describe( 'the sync switch', () =>
 		expect( state ).toMatchObject( { switchOn: true, syncBusy: false, asking: false } );
 	} );
 
-	test( 'different settings on both sides: it asks, with the switch on, and focus on the first answer', async( { page } ) =>
+	test( 'different settings on both sides: it asks, with the switch on, and focus on the first answer', async() =>
 	{
 		const { state, effects } = await Feed( page, [ On, Done( 'conflict' ) ] );
 
@@ -95,7 +95,7 @@ test.describe( 'the sync switch', () =>
 		expect( ( await Feed( page, [ On, Done( 'conflict' ), { type: 'stored', syncOn: false } ] ) ).state.switchOn ).toBe( true );
 	} );
 
-	test( 'answering the question turns sync on that way, and puts focus back on the switch', async( { page } ) =>
+	test( 'answering the question turns sync on that way, and puts focus back on the switch', async() =>
 	{
 		const { state, effects } = await Feed( page, [ On, Done( 'conflict' ), { type: 'sync-answer', keep: 'synced' }, Done( 'adopted', { keep: 'synced' } ) ] );
 
@@ -107,7 +107,7 @@ test.describe( 'the sync switch', () =>
 		expect( state ).toMatchObject( { switchOn: true, asking: false } );
 	} );
 
-	test( 'switching it off again while asking just stops asking, nothing is changed', async( { page } ) =>
+	test( 'switching it off again while asking just stops asking, nothing is changed', async() =>
 	{
 		const { state, effects } = await Feed( page, [ On, Done( 'conflict' ), Off ] );
 
@@ -115,7 +115,7 @@ test.describe( 'the sync switch', () =>
 		expect( state ).toMatchObject( { switchOn: false, asking: false } );
 	} );
 
-	test( 'flicking it while a change is running is ignored, so only one runs at a time', async( { page } ) =>
+	test( 'flicking it while a change is running is ignored, so only one runs at a time', async() =>
 	{
 		const { state, effects } = await Feed( page, [ On, Off ] );
 
@@ -123,7 +123,7 @@ test.describe( 'the sync switch', () =>
 		expect( state ).toMatchObject( { switchOn: true, syncBusy: true } );
 	} );
 
-	test( 'when it fails, the switch goes back and the reason is shown', async( { page } ) =>
+	test( 'when it fails, the switch goes back and the reason is shown', async() =>
 	{
 		const { state, effects } = await Feed( page, [ On, { type: 'sync-failed', on: true, message: 'Storage read failed' } ] );
 
@@ -134,7 +134,7 @@ test.describe( 'the sync switch', () =>
 
 test.describe( 'Reset', () =>
 {
-	test( 'the first click only asks, the second resets', async( { page } ) =>
+	test( 'the first click only asks, the second resets', async() =>
 	{
 		const once = await Feed( page, [ { type: 'reset-click' } ] );
 		// The first click also says what it's waiting for, so a screen reader user knows
@@ -146,7 +146,7 @@ test.describe( 'Reset', () =>
 		expect( twice.state.resetArmed ).toBe( false );
 	} );
 
-	test( 'waiting too long or clicking elsewhere starts over', async( { page } ) =>
+	test( 'waiting too long or clicking elsewhere starts over', async() =>
 	{
 		for( const end of [ 'reset-timeout', 'reset-blur' ] )
 		{
@@ -160,13 +160,13 @@ test.describe( 'Reset', () =>
 
 test.describe( 'saving', () =>
 {
-	test( '"Saved" only when something was saved', async( { page } ) =>
+	test( '"Saved" only when something was saved', async() =>
 	{
 		expect( ( await Feed( page, [ { type: 'saved', written: true } ] ) ).effects ).toEqual( [ { status: 'Saved' } ] );
 		expect( ( await Feed( page, [ { type: 'saved', written: false } ] ) ).effects ).toEqual( [] );
 	} );
 
-	test( 'a failed save puts the stored settings back on screen and says why', async( { page } ) =>
+	test( 'a failed save puts the stored settings back on screen and says why', async() =>
 	{
 		expect( ( await Feed( page, [ { type: 'save-failed', message: 'Storage read failed' } ] ) ).effects ).toEqual( [
 			{ putBack: true },
@@ -196,7 +196,7 @@ test.describe( 'with the key recorder', () =>
 	const Key = ( code, key = code.replace( /^Key/, '' ).toLowerCase(), modifiers = {} ) =>
 		( { type: 'keydown', code, key, ctrlKey: false, altKey: false, shiftKey: false, metaKey: false, ...modifiers } );
 
-	test( 'a refused key is said out loud through the status line, and shown on its row', async( { page } ) =>
+	test( 'a refused key is said out loud through the status line, and shown on its row', async() =>
 	{
 		const { effects, view } = await FeedAll( page, [ { type: 'click', id: 'wishlist', byKeyboard: false }, Key( 'KeyQ' ) ] );
 
@@ -204,21 +204,21 @@ test.describe( 'with the key recorder', () =>
 		expect( view.wishlist.error ).toBe( 'Q is already used by Store. Pick another key.' );
 	} );
 
-	test( 'starting to record says what to do, and the message goes when recording stops', async( { page } ) =>
+	test( 'starting to record says what to do, and the message goes when recording stops', async() =>
 	{
 		const { effects } = await FeedAll( page, [ { type: 'click', id: 'ignore', byKeyboard: false }, Key( 'Escape', 'Escape' ) ] );
 
 		expect( effects ).toEqual( [ { status: 'Press the new shortcut for Ignore, or Esc to cancel' }, { status: '' } ] );
 	} );
 
-	test( 'a switch or the cooldown slider is saved through the page too', async( { page } ) =>
+	test( 'a switch or the cooldown slider is saved through the page too', async() =>
 	{
 		const { effects } = await FeedAll( page, [ { type: 'set', id: 'storeInBackground', value: false }, { type: 'set', id: 'steamCooldownMs', value: 800 } ] );
 
 		expect( effects ).toEqual( [ { set: { id: 'storeInBackground', value: false } }, { set: { id: 'steamCooldownMs', value: 800 } } ] );
 	} );
 
-	test( 'a key saved with a warning says the warning along with "Saved"', async( { page } ) =>
+	test( 'a key saved with a warning says the warning along with "Saved"', async() =>
 	{
 		const { effects } = await FeedAll( page, [
 			{ type: 'click', id: 'follow', byKeyboard: false },
@@ -230,7 +230,7 @@ test.describe( 'with the key recorder', () =>
 		expect( effects[ 3 ] ).toEqual( { status: 'Saved. Ctrl + F is also the browser\'s shortcut to find in the page. On SteamDB popups and the Steam store, it will do Follow instead.' } );
 	} );
 
-	test( 'the × button turns the shortcut off and clears an old refusal on its row', async( { page } ) =>
+	test( 'the × button turns the shortcut off and clears an old refusal on its row', async() =>
 	{
 		const { state, effects } = await FeedAll( page, [
 			{ type: 'click', id: 'wishlist', byKeyboard: false }, Key( 'KeyQ' ), { type: 'keyup', code: 'KeyQ', key: 'q', ctrlKey: false, altKey: false, shiftKey: false, metaKey: false },
@@ -242,7 +242,7 @@ test.describe( 'with the key recorder', () =>
 		expect( state.recorder.refused.wishlist ).toBe( '' );
 	} );
 
-	test( 'Reset stops recording and clears every refusal', async( { page } ) =>
+	test( 'Reset stops recording and clears every refusal', async() =>
 	{
 		const { state } = await FeedAll( page, [
 			{ type: 'click', id: 'wishlist', byKeyboard: false }, Key( 'KeyQ' ),
@@ -253,7 +253,7 @@ test.describe( 'with the key recorder', () =>
 		expect( state.recorder ).toEqual( await page.evaluate( () => RECORDER_START ) );
 	} );
 
-	test( 'each row says what it is and what clicking does, and what it shows while waiting for a key', async( { page } ) =>
+	test( 'each row says what it is and what clicking does, and what it shows while waiting for a key', async() =>
 	{
 		const { view } = await FeedAll( page, [
 			{ type: 'click', id: 'follow', byKeyboard: false },
@@ -265,7 +265,7 @@ test.describe( 'with the key recorder', () =>
 	} );
 } );
 
-test( 'the About tab\'s buttons say what happened, and a blocked copy is an error that stays', async( { page } ) =>
+test( 'the About tab\'s buttons say what happened, and a blocked copy is an error that stays', async() =>
 {
 	expect( ( await Feed( page, [ { type: 'details-copy' } ] ) ).effects ).toEqual( [ { copyDetails: true } ] );
 	expect( ( await Feed( page, [ { type: 'details-clear' } ] ) ).effects ).toEqual( [ { clearDetails: true } ] );
@@ -278,7 +278,7 @@ test( 'the About tab\'s buttons say what happened, and a blocked copy is an erro
 
 test.describe( 'the switches and the cooldown slider', () =>
 {
-	test( 'the slider shows only while "Change the cooldown" is on, with its number in words', async( { page } ) =>
+	test( 'the slider shows only while "Change the cooldown" is on, with its number in words', async() =>
 	{
 		const views = await page.evaluate( () => [
 			SettingsView( SETTINGS_PAGE_START, NormalizeSettings( {} ) ),
@@ -296,7 +296,7 @@ test.describe( 'the switches and the cooldown slider', () =>
 		expect( views[ 1 ].cooldown ).toEqual( { hidden: false, disabled: false, value: 1500, text: '1.5 seconds' } );
 	} );
 
-	test( 'everything is locked while the settings couldn\'t be read', async( { page } ) =>
+	test( 'everything is locked while the settings couldn\'t be read', async() =>
 	{
 		const view = await page.evaluate( () =>
 		{
@@ -308,7 +308,7 @@ test.describe( 'the switches and the cooldown slider', () =>
 		expect( view.cooldown.disabled ).toBe( true );
 	} );
 
-	test( 'times are written one way everywhere: 0.5 seconds, 1 second, and 1-second before a noun', async( { page } ) =>
+	test( 'times are written one way everywhere: 0.5 seconds, 1 second, and 1-second before a noun', async() =>
 	{
 		expect( await page.evaluate( () => [ SecondsText( 500 ), SecondsText( 1000 ), SecondsText( 250 ), SecondsText( 1000, true ), SecondsText( 500, true ) ] ) )
 			.toEqual( [ '0.5 seconds', '1 second', '0.25 seconds', '1-second', '0.5-second' ] );

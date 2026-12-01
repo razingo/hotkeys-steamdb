@@ -6,25 +6,13 @@
 const fs = require( 'node:fs' );
 const path = require( 'node:path' );
 const { test, expect } = require( '@playwright/test' );
-const { ROOT, BUILT, ExtensionFiles } = require( './helpers' );
+const { ROOT, BUILT, ExtensionFiles, LoadScripts } = require( './helpers' );
 
 const manifest = JSON.parse( fs.readFileSync( path.join( ROOT, 'manifest.json' ), 'utf8' ) );
 const Read = ( file ) => fs.readFileSync( path.join( ROOT, file ), 'utf8' );
 
 /** Runs these scripts together in Node and gives back what they share, so the checks use the real lists */
-const Shared = ( ...files ) =>
-{
-	const vm = require( 'node:vm' );
-	const sandbox = { navigator: { platform: '', userAgent: '' }, console, URL };
-	vm.createContext( sandbox );
-
-	for( const file of files )
-	{
-		vm.runInContext( Read( file ), sandbox );
-	}
-
-	return sandbox;
-};
+const Shared = ( ...files ) => LoadScripts( files, { dir: ROOT } );
 
 test.skip( ( { browserName } ) => browserName !== 'chromium', 'No browser needed, runs once' );
 

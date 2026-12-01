@@ -2,15 +2,10 @@
 'use strict';
 
 const { test, expect } = require( '@playwright/test' );
-const { OpenWithContentScript, Key, SettingsWith, KeyResults, FLASH, PAST_COOLDOWN_MS, POPUP_WAIT_MS, SettingsReads, SettingsDelivered, FLASH_MS } = require( './helpers' );
+const { OpenWithContentScript, Key, SettingsWith, KeyResults, FLASH, PAST_COOLDOWN_MS, POPUP_WAIT_MS, SettingsReads, SettingsDelivered, FLASH_MS, Clicks, KeysSeenByPage, SentMessages } = require( './helpers' );
 const { SteamDbPage } = require( './pages/steamdb' );
 
 const URL = 'https://steamdb.info/charts/';
-
-const Clicks = ( page ) => page.evaluate( () => window.clicks );
-const SentMessages = ( page ) => page.evaluate( () => window.__sentMessages );
-const KeysSeenByPage = ( page ) => page.evaluate( () => window.keysSeenByPage );
-
 
 test.describe( 'steamdb.info popup with the SteamDB extension', () =>
 {

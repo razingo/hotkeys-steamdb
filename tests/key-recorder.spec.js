@@ -1,19 +1,19 @@
 // @ts-check
 'use strict';
 
-// RecordKey (the key recorder, in settings-page.js), fed lists of events on a blank page. No settings page, no real keys, no timing:
+// RecordKey (the key recorder, in settings-page.js), fed lists of events in Node. No settings page, no real keys, no timing:
 // each test says what happens and checks where the recorder ends up and what it asked to save.
 
-const path = require( 'node:path' );
 const { test, expect } = require( '@playwright/test' );
-const { BUILT } = require( './helpers' );
+const { NodePage } = require( './helpers' );
 
-test.beforeEach( async( { page } ) =>
+test.skip( ( { browserName } ) => browserName !== 'chromium', 'No browser needed, runs once' );
+
+/** The scripts, fresh for each test, run in Node with a page-like evaluate (helpers.js) */
+let page;
+test.beforeEach( () =>
 {
-	await page.route( 'https://extension.test/', ( route ) => route.fulfill( { contentType: 'text/html', body: '<!doctype html><title>test</title>' } ) );
-	await page.goto( 'https://extension.test/' );
-	await page.addScriptTag( { path: path.join( BUILT, 'shared.js' ) } );
-	await page.addScriptTag( { path: path.join( BUILT, 'settings-page.js' ) } );
+	page = NodePage( [ 'shared.js', 'settings-page.js' ] );
 } );
 
 // Short ways to write events
@@ -47,7 +47,7 @@ const Feed = ( page, events ) => page.evaluate( ( events ) =>
 	return { state, effects, handled };
 }, events );
 
-test( 'clicking a row starts waiting, a key saves it and stops waiting', async( { page } ) =>
+test( 'clicking a row starts waiting, a key saves it and stops waiting', async() =>
 {
 	const { state, effects } = await Feed( page, [ Click( 'follow' ), Down( 'KeyG' ) ] );
 
@@ -55,13 +55,13 @@ test( 'clicking a row starts waiting, a key saves it and stops waiting', async( 
 	expect( state.waiting ).toBeNull();
 } );
 
-test( 'clicking the waiting row again stops it, clicking another row moves to that one', async( { page } ) =>
+test( 'clicking the waiting row again stops it, clicking another row moves to that one', async() =>
 {
 	expect( ( await Feed( page, [ Click( 'follow' ), Click( 'follow' ) ] ) ).state.waiting ).toBeNull();
 	expect( ( await Feed( page, [ Click( 'follow' ), Click( 'ignore' ) ] ) ).state.waiting ).toBe( 'ignore' );
 } );
 
-test( 'Escape cancels, Backspace and Delete turn the shortcut off', async( { page } ) =>
+test( 'Escape cancels, Backspace and Delete turn the shortcut off', async() =>
 {
 	const escape = await Feed( page, [ Click( 'follow' ), Down( 'Escape', 'Escape' ) ] );
 	expect( escape.effects ).toEqual( [] );
@@ -73,7 +73,7 @@ test( 'Escape cancels, Backspace and Delete turn the shortcut off', async( { pag
 	}
 } );
 
-test( 'modifiers on their own show a preview, and letting go of them goes back to the prompt', async( { page } ) =>
+test( 'modifiers on their own show a preview, and letting go of them goes back to the prompt', async() =>
 {
 	const pressed = await Feed( page, [ Click( 'follow' ), Down( 'ControlLeft', 'Control', { ctrlKey: true } ) ] );
 	expect( pressed.state ).toMatchObject( { waiting: 'follow', preview: { ctrl: true, alt: false, shift: false, meta: false } } );
@@ -83,7 +83,7 @@ test( 'modifiers on their own show a preview, and letting go of them goes back t
 	expect( released.state ).toMatchObject( { waiting: 'follow', preview: null } );
 } );
 
-test( 'a refused key says why on its row, until the row is clicked again', async( { page } ) =>
+test( 'a refused key says why on its row, until the row is clicked again', async() =>
 {
 	// Q belongs to Store
 	const refused = await Feed( page, [ Click( 'wishlist' ), Down( 'KeyQ' ) ] );
@@ -93,7 +93,7 @@ test( 'a refused key says why on its row, until the row is clicked again', async
 	expect( ( await Feed( page, [ Click( 'wishlist' ), Down( 'KeyQ' ), Up( 'KeyQ' ), Click( 'wishlist' ) ] ) ).state.refused.wishlist ).toBe( '' );
 } );
 
-test( 'clicking or tabbing away cancels', async( { page } ) =>
+test( 'clicking or tabbing away cancels', async() =>
 {
 	expect( ( await Feed( page, [ Click( 'follow' ), Blur( 'follow' ) ] ) ).state.waiting ).toBeNull();
 
@@ -101,7 +101,7 @@ test( 'clicking or tabbing away cancels', async( { page } ) =>
 	expect( ( await Feed( page, [ Click( 'follow' ), Blur( 'ignore' ) ] ) ).state.waiting ).toBe( 'follow' );
 } );
 
-test( 'every key is swallowed while waiting, none when not', async( { page } ) =>
+test( 'every key is swallowed while waiting, none when not', async() =>
 {
 	expect( ( await Feed( page, [ Down( 'KeyG' ) ] ) ).handled ).toEqual( [ false ] );
 	expect( ( await Feed( page, [ Click( 'follow' ), Down( 'ControlLeft', 'Control', { ctrlKey: true } ) ] ) ).handled ).toEqual( [ true, true ] );
@@ -109,7 +109,7 @@ test( 'every key is swallowed while waiting, none when not', async( { page } ) =
 
 test.describe( 'the held key', () =>
 {
-	test( 'holding Space: its repeats and the click it makes on release are ignored', async( { page } ) =>
+	test( 'holding Space: its repeats and the click it makes on release are ignored', async() =>
 	{
 		const { state, effects, handled } = await Feed( page, [
 			Click( 'follow' ),
@@ -126,7 +126,7 @@ test.describe( 'the held key', () =>
 		expect( handled.slice( 2, 4 ) ).toEqual( [ true, true ] );
 	} );
 
-	test( 'holding Enter: the clicks it makes on each repeat are ignored', async( { page } ) =>
+	test( 'holding Enter: the clicks it makes on each repeat are ignored', async() =>
 	{
 		const { state, effects } = await Feed( page, [
 			Click( 'follow' ),
@@ -140,7 +140,7 @@ test.describe( 'the held key', () =>
 		expect( state.waiting ).toBeNull();
 	} );
 
-	test( 'pressing it again afterwards starts recording again, as you\'d expect', async( { page } ) =>
+	test( 'pressing it again afterwards starts recording again, as you\'d expect', async() =>
 	{
 		const { state } = await Feed( page, [
 			Click( 'follow' ), Down( 'Enter', 'Enter' ), Up( 'Enter', 'Enter' ),
@@ -150,7 +150,7 @@ test.describe( 'the held key', () =>
 		expect( state.waiting ).toBe( 'follow' );
 	} );
 
-	test( 'it\'s forgotten on a mouse click or when the button loses focus, so it can\'t get stuck', async( { page } ) =>
+	test( 'it\'s forgotten on a mouse click or when the button loses focus, so it can\'t get stuck', async() =>
 	{
 		// The key's release never arrived, say because you switched windows while holding it
 		expect( ( await Feed( page, [ Click( 'follow' ), Down( 'KeyG' ), Blur( 'follow' ) ] ) ).state.held ).toBeNull();
@@ -162,7 +162,7 @@ test.describe( 'the held key', () =>
 } );
 
 // The page around the recorder says refusals and warnings out loud, from the recorder's own verdict
-test( 'a key just pressed comes with the rulebook\'s verdict, and other events with none', async( { page } ) =>
+test( 'a key just pressed comes with the rulebook\'s verdict, and other events with none', async() =>
 {
 	const Judged = ( events ) => page.evaluate( ( events ) =>
 	{
@@ -180,7 +180,7 @@ test( 'a key just pressed comes with the rulebook\'s verdict, and other events w
 	expect( ( await Judged( [ Click( 'wishlist' ), Down( 'KeyG' ) ] ) )[ 1 ] ).toMatchObject( { verdict: 'ok' } );
 } );
 
-test( 'Tab and Shift + Tab stop waiting without a refusal, and aren\'t kept, so focus moves on', async( { page } ) =>
+test( 'Tab and Shift + Tab stop waiting without a refusal, and aren\'t kept, so focus moves on', async() =>
 {
 	for( const modifiers of [ {}, { shiftKey: true } ] )
 	{

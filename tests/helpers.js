@@ -279,19 +279,53 @@ const OpenOptionsPage = async( page, storage = {}, search = '' ) =>
 /** A plain key shortcut, as the extension stores it */
 const Key = ( letter, modifiers = {} ) => ( { code: `Key${letter}`, label: letter, ctrl: false, alt: false, shift: false, meta: false, ...modifiers } );
 
-// The extension's own defaults and timings, read by running its plain scripts here, so the tests can't drift from them
-const SHARED = ( () =>
+/**
+ * Runs some of the extension's plain scripts together in Node, with roughly what a blank page gives them: no DOM,
+ * a navigator that names no OS or browser, and timers. Gives back their shared global space. Tests of code that
+ * never touches a page use this instead of a browser, so they run once, in milliseconds.
+ *  - before: functions to run first, with an argument each, like page.addInitScript (InstallFakeExtensionApi, say)
+ *  - code: more script text to run after the files
+ *  - dir: where to read the files from, the build by default
+ * @param {string[]} files @param {{before?: [Function, any][], code?: string[], dir?: string, navigator?: object}} [options]
+ */
+const LoadScripts = ( files, { before = [], code = [], dir = BUILT, navigator = { platform: '', userAgent: '' } } = {} ) =>
 {
-	const sandbox = { navigator: { platform: '', userAgent: '' }, console, URL };
+	const sandbox = { navigator, console, URL, setTimeout, clearTimeout, structuredClone };
+	sandbox.window = sandbox;
 	vm.createContext( sandbox );
 
-	for( const file of [ 'shared.js', 'page-bridge.js', 'key-press.js' ] )
+	for( const [ fn, arg ] of before )
 	{
-		vm.runInContext( fs.readFileSync( path.join( ROOT, file ), 'utf8' ), sandbox );
+		vm.runInContext( `(${fn})(${JSON.stringify( arg )})`, sandbox );
 	}
 
+	for( const file of files )
+	{
+		vm.runInContext( fs.readFileSync( path.join( dir, file ), 'utf8' ), sandbox, { filename: file } );
+	}
+
+	code.forEach( ( text ) => vm.runInContext( text, sandbox ) );
 	return sandbox;
-} )();
+};
+
+/**
+ * LoadScripts with a page's evaluate, so tests written against a page run in Node unchanged. Like the real one,
+ * evaluate takes a function and its one argument, or a string of code, and hands back a copy of the result.
+ * @returns {{evaluate: ( fn: Function|string, arg?: any ) => Promise<any>, sandbox: object}}
+ */
+const NodePage = ( files, options ) =>
+{
+	const sandbox = LoadScripts( files, options );
+
+	return {
+		sandbox,
+		evaluate: async( fn, arg ) => structuredClone( await ( typeof fn === 'string' ? vm.runInContext( fn, sandbox ) : vm.runInContext( `(${fn})`, sandbox )( arg ) ) ),
+	};
+};
+
+// The extension's own defaults and timings, read by running its plain scripts here, so the tests can't drift from
+// them. From the source folder, since the build may not be there yet when this file is first loaded.
+const SHARED = LoadScripts( [ 'shared.js', 'page-bridge.js', 'key-press.js' ], { dir: ROOT } );
 
 /**
  * Settings as the extension stores them: the defaults, with the given shortcuts and settings changed
@@ -373,7 +407,13 @@ const PAST_COOLDOWN_MS = Math.max( ...Object.values( SHARED.CooldownsOf( SHARED.
 const ANSWER_MS = SHARED.PageBridge.ANSWER_MS;
 const POPUP_WAIT_MS = SHARED.DecidePress.POPUP_WAIT_MS;
 
+// What the mock pages in tests/pages/ count: clicks on their buttons by name, the keys that reached the page itself
+// (not kept from it by the extension), and the messages content.js sent to background.js
+const Clicks = ( page ) => page.evaluate( () => window.clicks );
+const KeysSeenByPage = ( page ) => page.evaluate( () => window.keysSeenByPage );
+const SentMessages = ( page ) => page.evaluate( () => window.__sentMessages );
+
 /** What was recorded for the About tab's bug report details: "<action> <result>" for each shortcut press, oldest first */
 const KeyResults = ( page ) => page.evaluate( () => ( window.__storage.local.recentKeys ?? [] ).map( ( record ) => `${record.action} ${record.result}` ) );
 
-module.exports = { ROOT, BUILT, KeyResults, FLASH, FLASH_MS, PAST_COOLDOWN_MS, ANSWER_MS, POPUP_WAIT_MS, SettingsReads, SettingsDelivered, RunPowerShell, InstallFakeExtensionApi, OpenWithContentScript, OpenOptionsPage, Key, SettingsWith, ExtensionFiles };
+module.exports = { ROOT, BUILT, LoadScripts, NodePage, Clicks, KeysSeenByPage, SentMessages, KeyResults, FLASH, FLASH_MS, PAST_COOLDOWN_MS, ANSWER_MS, POPUP_WAIT_MS, SettingsReads, SettingsDelivered, RunPowerShell, InstallFakeExtensionApi, OpenWithContentScript, OpenOptionsPage, Key, SettingsWith, ExtensionFiles };

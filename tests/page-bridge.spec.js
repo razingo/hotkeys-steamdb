@@ -5,19 +5,12 @@
 // It doesn't touch the page, so it runs here in Node. steam-front.spec.js and steam-store.spec.js check that
 // content.js and steam-page-click.js carry it out.
 
-const fs = require( 'node:fs' );
-const path = require( 'node:path' );
-const vm = require( 'node:vm' );
 const { test, expect } = require( '@playwright/test' );
-const { BUILT } = require( './helpers' );
+const { LoadScripts } = require( './helpers' );
 
 test.skip( ( { browserName } ) => browserName !== 'chromium', 'No browser needed, runs once' );
 
-const sandbox = {};
-vm.createContext( sandbox );
-vm.runInContext( fs.readFileSync( path.join( BUILT, 'page-bridge.js' ), 'utf8' ), sandbox );
-
-const { PageBridge } = sandbox;
+const { PageBridge } = LoadScripts( [ 'page-bridge.js' ] );
 
 /** Runs the events from the start and collects every step */
 const Run = ( ...events ) =>

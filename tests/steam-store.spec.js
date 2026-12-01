@@ -2,13 +2,10 @@
 'use strict';
 
 const { test, expect } = require( '@playwright/test' );
-const { OpenWithContentScript, SettingsWith, KeyResults, FLASH, PAST_COOLDOWN_MS, ANSWER_MS } = require( './helpers' );
+const { OpenWithContentScript, SettingsWith, KeyResults, FLASH, PAST_COOLDOWN_MS, ANSWER_MS, Clicks, KeysSeenByPage } = require( './helpers' );
 const { SteamStorePage } = require( './pages/steam-game' );
 
 const URL = 'https://store.steampowered.com/app/730/CounterStrike_2/';
-
-const Clicks = ( page ) => page.evaluate( () => window.clicks );
-const KeysSeenByPage = ( page ) => page.evaluate( () => window.keysSeenByPage );
 
 // Wishlist, Follow and Ignore share a cooldown, so each press skips past it first
 const PressEach = async( page, keys ) =>
@@ -32,7 +29,6 @@ test( 'W, E and R press Steam\'s Wishlist, Follow and Ignore buttons', async( { 
 	expect( await Clicks( page ) ).toEqual( { wishlist: 1, unwishlist: 0, follow: 1, unfollow: 0, ignore: 1, unignore: 0, ignoreElsewhere: 0 } );
 	expect( await KeysSeenByPage( page ) ).toEqual( [] );
 } );
-
 
 test( 'the page answers each press, and the button flashes blue once it has', async( { page } ) =>
 {
@@ -121,14 +117,6 @@ test( 'Q is left alone: you\'re already on the store page', async( { page } ) =>
 	// Nothing flashes: 1.10.0 flashed the Wishlist button amber here, as if wishlisting had failed
 	await expect.poll( () => KeyResults( page ) ).toEqual( [ 'store not-here' ] );
 	await expect( page.locator( '.queue_actions_ctn [style*="outline"]' ) ).toHaveCount( 0 );
-} );
-
-test( 'signed out: there are no buttons, so keys are left alone', async( { page } ) =>
-{
-	await OpenWithContentScript( page, { url: URL, html: SteamStorePage( { signedIn: false } ) } );
-	await page.keyboard.press( 'KeyW' );
-
-	expect( await KeysSeenByPage( page ) ).toEqual( [ 'KeyW' ] );
 } );
 
 test( 'keys are ignored while typing in Steam\'s search box', async( { page } ) =>

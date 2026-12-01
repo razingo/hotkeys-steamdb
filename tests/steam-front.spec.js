@@ -2,13 +2,9 @@
 'use strict';
 
 const { test, expect } = require( '@playwright/test' );
-const { OpenWithContentScript, KeyResults, FLASH, PAST_COOLDOWN_MS, ANSWER_MS } = require( './helpers' );
+const { OpenWithContentScript, KeyResults, FLASH, PAST_COOLDOWN_MS, ANSWER_MS, Clicks, KeysSeenByPage, SentMessages } = require( './helpers' );
 const { SteamFrontPage } = require( './pages/steam-front' );
 const { SteamStorePage } = require( './pages/steam-game' );
-
-const Clicks = ( page ) => page.evaluate( () => window.clicks );
-const KeysSeenByPage = ( page ) => page.evaluate( () => window.keysSeenByPage );
-const SentMessages = ( page ) => page.evaluate( () => window.__sentMessages );
 
 const OpenStoreMessage = ( url ) => ( { type: 'open-store', url, background: true } );
 

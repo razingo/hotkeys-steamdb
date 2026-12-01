@@ -4,25 +4,23 @@
 // diagnostics.js: the bug report details the About tab copies. The text itself from given facts, and the facts
 // gathered from the pretend extension storage, including when reading it fails.
 
-const path = require( 'node:path' );
 const { test, expect } = require( '@playwright/test' );
-const { BUILT, InstallFakeExtensionApi, Key, SettingsWith } = require( './helpers' );
+const { NodePage, InstallFakeExtensionApi, Key, SettingsWith } = require( './helpers' );
 
-/** A blank page with the pretend extension storage, shared.js and diagnostics.js */
-const Open = async( page, storage = {} ) =>
+test.skip( ( { browserName } ) => browserName !== 'chromium', 'No browser needed, runs once' );
+
+/** shared.js and diagnostics.js in Node, behind the pretend extension storage, with a page-like evaluate */
+let page;
+const Open = async( storage = {} ) =>
 {
-	await page.addInitScript( InstallFakeExtensionApi, storage );
-	await page.route( 'https://extension.test/', ( route ) => route.fulfill( { contentType: 'text/html', body: '<!doctype html><title>test</title>' } ) );
-	await page.goto( 'https://extension.test/' );
-	await page.addScriptTag( { path: path.join( BUILT, 'shared.js' ) } );
-	await page.addScriptTag( { path: path.join( BUILT, 'diagnostics.js' ) } );
+	page = NodePage( [ 'shared.js', 'diagnostics.js' ], { before: [ [ InstallFakeExtensionApi, storage ] ] } );
 };
 
 const WINDOWS_CHROME = { mac: false, windows: true, linux: false, firefox: false };
 
-test( 'the details say the version, browser, OS, every shortcut with its verdict, the options and the last presses', async( { page } ) =>
+test( 'the details say the version, browser, OS, every shortcut with its verdict, the options and the last presses', async() =>
 {
-	await Open( page );
+	await Open();
 
 	const text = await page.evaluate( ( platform ) =>
 	{
@@ -61,9 +59,9 @@ test( 'the details say the version, browser, OS, every shortcut with its verdict
 	].join( '\n' ) );
 } );
 
-test( 'browsers that call themselves Chrome are told apart', async( { page } ) =>
+test( 'browsers that call themselves Chrome are told apart', async() =>
 {
-	await Open( page );
+	await Open();
 
 	const names = await page.evaluate( () => [
 		BrowserName( 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36' ),
@@ -78,10 +76,10 @@ test( 'browsers that call themselves Chrome are told apart', async( { page } ) =
 	expect( names ).toEqual( [ 'Chrome 140', 'Edge 140', 'Opera 124', 'Vivaldi 7', 'Brave 140', 'Firefox 140', 'unknown browser' ] );
 } );
 
-test( 'the facts come straight from storage', async( { page } ) =>
+test( 'the facts come straight from storage', async() =>
 {
 	const recent = [ { id: 'a', time: '2026-12-01T10:20:30.000Z', site: 'steamdb', action: 'wishlist', result: 'no-target' } ];
-	await Open( page, { local: { syncSettings: false, settings: SettingsWith( { shortcuts: { follow: null } } ), recentKeys: recent } } );
+	await Open( { local: { syncSettings: false, settings: SettingsWith( { shortcuts: { follow: null } } ), recentKeys: recent } } );
 
 	const text = await page.evaluate( () => BugReportText() );
 
@@ -91,9 +89,9 @@ test( 'the facts come straight from storage', async( { page } ) =>
 } );
 
 // The case a bug report matters most: the settings can't be read. Today's page would show the defaults instead.
-test( 'when storage can\'t be read, the details say so instead of showing the defaults', async( { page } ) =>
+test( 'when storage can\'t be read, the details say so instead of showing the defaults', async() =>
 {
-	await Open( page, { sync: { settings: SettingsWith( { shortcuts: { wishlist: Key( 'Z' ) } } ) } } );
+	await Open( { sync: { settings: SettingsWith( { shortcuts: { wishlist: Key( 'Z' ) } } ) } } );
 
 	const text = await page.evaluate( () =>
 	{
