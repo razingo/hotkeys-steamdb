@@ -6,6 +6,9 @@ const { defineConfig, devices } = require( '@playwright/test' );
 module.exports = defineConfig( {
 	testDir: 'tests',
 
+	// The README's picture is only taken by `npm run readme-image` (npm names the script it's running)
+	testIgnore: process.env.npm_lifecycle_event === 'readme-image' ? [] : [ '**/readme-image.spec.js' ],
+
 	// Builds the extension first (build.ps1), so tests/extension.spec.js and the package checks use the real build
 	globalSetup: require.resolve( './tests/global-setup.js' ),
 	fullyParallel: true,
