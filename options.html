@@ -18,12 +18,21 @@
 	</header>
 
 	<main>
+		<section id="welcome" class="welcome" aria-labelledby="welcome-heading" hidden>
+			<h2 id="welcome-heading">Thanks for installing</h2>
+			<ol>
+				<li>Reload any steamdb.info or Steam store tabs that were already open. The shortcuts only work in pages opened after installing.</li>
+				<li>Then hover over a game and press <kbd>Q</kbd> to open its store page.</li>
+			</ol>
+			<p class="muted small">On SteamDB, Wishlist, Follow and Ignore need the <a href="https://github.com/SteamDatabase/BrowserExtension" target="_blank" rel="noopener noreferrer">SteamDB extension</a> and your Steam account linked to SteamDB. On the Steam store they need you to be signed in.</p>
+			<button type="button" id="welcome-close" class="welcome-close" aria-label="Close the welcome" title="Close">&times;</button>
+		</section>
 		<p id="unreadable" class="unreadable" role="alert" hidden></p>
 		<div role="tabpanel" id="panel-shortcuts" aria-labelledby="tab-shortcuts">
 			<section aria-labelledby="shortcuts-heading">
 				<h2 id="shortcuts-heading">Keyboard shortcuts</h2>
 				<ul id="shortcuts" class="shortcuts"></ul>
-				<p class="muted small">Click a shortcut, then press the new key. <kbd>Esc</kbd> cancels, <kbd>Backspace</kbd> or <kbd>Delete</kbd> turns it off.</p>
+				<p class="muted small">Click a shortcut, then press the new key. <kbd>Esc</kbd> or <kbd>Tab</kbd> cancels, <kbd>Backspace</kbd> or <kbd>Delete</kbd> turns it off.</p>
 			</section>
 
 			<section aria-labelledby="options-heading">
@@ -67,7 +76,7 @@
 			<section aria-labelledby="about-heading">
 				<h2 id="about-heading">About</h2>
 				<div class="panel">
-					<p>Adds keyboard shortcuts for Store, Wishlist, Follow and Ignore to the game popup on steamdb.info and to the Steam store, so you don't have to chase buttons with your mouse.</p>
+					<p>Adds keyboard shortcuts for Store, Wishlist, Follow and Ignore to the game popup on steamdb.info and to the Steam store, so you don't have to chase buttons with your mouse. On Steam game pages, one more marks a game as played elsewhere.</p>
 					<p>Made by <a href="https://github.com/razingo" target="_blank" rel="noopener noreferrer">razingo</a>. Source code, bug reports and ideas: <a href="https://github.com/razingo/hotkeys-steamdb" target="_blank" rel="noopener noreferrer">github.com/razingo/hotkeys-steamdb</a>.</p>
 					<p class="muted small">Version <span id="version">unknown</span></p>
 				</div>

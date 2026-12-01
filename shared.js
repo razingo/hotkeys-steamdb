@@ -1,6 +1,8 @@
 'use strict';
 
-// Shared by content.js, key-press.js, options.js, settings-page.js, diagnostics.js, tabs.js and background.js
+// Needs: nothing from the other files
+//
+// Used by content.js, key-press.js, background.js, options.js, settings-page.js and diagnostics.js
 //
 // Settings are stored under "settings" in storage.sync, or storage.local when the user turns sync off.
 // That choice is stored as "syncSettings" in storage.local.
@@ -104,11 +106,12 @@ var KEY_RESULTS = {
 	'typing': 'you were typing in a text box, so the key was left to the page',
 	'composing': 'you were typing an accent or in another language, so the key was left to the page',
 	'steam-off': '"Also on the Steam store" is turned off',
-	'no-target': 'nothing under the mouse has a button for this',
+	'no-target': 'nothing under the mouse',
+	'not-here': 'the game under the mouse has no button for this here. On SteamDB, Wishlist, Follow and Ignore need the SteamDB extension',
 	'cooldown': 'too soon after the one before (one-second cooldown)',
 	'not-a-store-link': 'the link is not a Steam store page',
 	'no-listener': 'nothing on this page can do it this way',
-	'waiting': 'sent to Steam\'s page, and no answer was recorded',
+	'waiting': 'sent, and no answer was recorded',
 	'page-unavailable': 'Steam\'s page could not do it: the button or menu option was not there',
 	'no-answer': 'no answer in time',
 	'extension-said-no': 'the extension would not open it',
@@ -154,55 +157,23 @@ var KeyLog = ( () =>
 	const inTurn = InTurn();
 
 	/**
-	 * The list as this page last wrote it, so a record that only continues a run (each shortcut letter typed into a
-	 * search box, say) is skipped without a storage round trip, and without waking every other tab. Any other change
-	 * to it, from another tab or the settings page, makes it unknown again (null), and the next change reads first.
-	 * @type {KeyRecord[]|null}
+	 * Applies one change in turn, after the ones before it have landed, and writes only if the list changed. A record
+	 * that only continues a run, or settles one that's gone, gives back the same list, so nothing is written and no
+	 * other tab is woken.
 	 */
-	let known = null;
-	let watching = false;
-
-	const Watch = () =>
+	const Change = ( change ) => inTurn( async() =>
 	{
-		if( !watching )
+		const { [ KEY ]: recent = [] } = await ExtApi.storage.local.get( KEY );
+		const changed = change( recent );
+
+		if( changed !== recent )
 		{
-			watching = true;
-			ExtApi.storage.onChanged.addListener( ( changes, area ) =>
-			{
-				// Our own write coming back is the same list. Anything else, or an older write arriving late, isn't.
-				if( area === 'local' && KEY in changes && JSON.stringify( changes[ KEY ].newValue ?? [] ) !== JSON.stringify( known ) )
-				{
-					known = null;
-				}
-			} );
+			await ExtApi.storage.local.set( { [ KEY ]: changed } );
 		}
-	};
-
-	/** Applies one change in turn, after the ones before it have landed, and writes only if the list changed */
-	const Change = ( change ) =>
+	} ).catch( () =>
 	{
-		Watch();
-
-		return inTurn( async() =>
-		{
-			if( known && change( known ) === known )
-			{
-				return;
-			}
-
-			const { [ KEY ]: recent = [] } = await ExtApi.storage.local.get( KEY );
-			const changed = change( recent );
-
-			if( changed !== recent )
-			{
-				known = changed;
-				await ExtApi.storage.local.set( { [ KEY ]: changed } );
-			}
-		} ).catch( () =>
-		{
-			// In a tab left open while the extension updated, storage can't be reached. Not worth more than this.
-		} );
-	};
+		// In a tab left open while the extension updated, storage can't be reached. Not worth more than this.
+	} );
 
 	/** @param {KeyRecord} record */
 	const add = ( record ) => Change( ( recent ) => AddTo( recent, record ) );
@@ -213,11 +184,7 @@ var KeyLog = ( () =>
 	/** @returns {Promise<KeyRecord[]>} oldest first */
 	const read = async() => ( await ExtApi.storage.local.get( KEY ) )[ KEY ] ?? [];
 
-	const clear = () => inTurn( async() =>
-	{
-		known = null;
-		await ExtApi.storage.local.remove( KEY );
-	} );
+	const clear = () => inTurn( () => ExtApi.storage.local.remove( KEY ) );
 
 	return { add, settle, read, clear, AddTo, SettleIn };
 } )();

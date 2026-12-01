@@ -121,6 +121,7 @@ const InstallFakeExtensionApi = ( storage ) =>
 	window.__sentMessages = [];
 	window.__createdTabs = [];
 	window.__writes = 0;
+	window.__installedListeners = [];
 	window.__settingsReads = 0;
 
 	const messageListeners = [];
@@ -163,7 +164,9 @@ const InstallFakeExtensionApi = ( storage ) =>
 				return storage.replyLost ? answer.then( () => Promise.reject( new Error( 'The message port closed before a response was received.' ) ) ) : answer;
 			},
 			onMessage: { addListener: ( listener ) => messageListeners.push( listener ) },
+			onInstalled: { addListener: ( listener ) => window.__installedListeners.push( listener ) },
 			getManifest: () => ( { version: 'test' } ),
+			getURL: ( file ) => `https://extension.test/${file}`,
 		},
 		tabs: {
 			create: async( options ) =>
@@ -223,8 +226,9 @@ const SettingsDelivered = ( page, before ) => page.waitForFunction( ( before ) =
  * Opens the settings page with the fake extension API. The extension's files are served from https://extension.test/.
  * @param {import('@playwright/test').Page} page
  * @param {{sync?: object, local?: object}} [storage]
+ * @param {string} [search] added to the address, such as '?welcome'
  */
-const OpenOptionsPage = async( page, storage = {} ) =>
+const OpenOptionsPage = async( page, storage = {}, search = '' ) =>
 {
 	// The same pretend clock as the content script pages, so tests can skip ahead past Reset's or a message's timeout
 	await page.clock.install();
@@ -241,7 +245,7 @@ const OpenOptionsPage = async( page, storage = {} ) =>
 
 		return route.fulfill( { contentType: types[ path.extname( file ) ], body: fs.readFileSync( file ) } );
 	} );
-	await page.goto( 'https://extension.test/options.html' );
+	await page.goto( `https://extension.test/options.html${search}` );
 	await page.locator( '#shortcuts .row' ).first().waitFor();
 };
 
@@ -320,7 +324,6 @@ ${output}` );
 	throw new Error( 'This needs PowerShell: pwsh, or Windows PowerShell on Windows' );
 };
 
-/** What was recorded for the About tab's bug report details: "<action> <result>" for each shortcut press, oldest first */
 // The flash colours, read from content.js so the tests can't drift from it, as the browser reports them
 const Rgb = ( hex ) => `rgb(${[ 1, 3, 5 ].map( ( i ) => parseInt( hex.slice( i, i + 2 ), 16 ) ).join( ', ' )})`;
 const FlashColour = ( name ) => Rgb( fs.readFileSync( path.join( ROOT, 'content.js' ), 'utf8' ).match( new RegExp( `const ${name} = '(#[0-9a-f]{6})'` ) )[ 1 ] );
@@ -332,6 +335,7 @@ const COOLDOWN_MS = Number( fs.readFileSync( path.join( ROOT, 'key-press.js' ), 
 const PAST_COOLDOWN_MS = COOLDOWN_MS + 100;
 const ANSWER_MS = Number( fs.readFileSync( path.join( ROOT, 'page-bridge.js' ), 'utf8' ).match( /const ANSWER_MS = (\d+);/ )[ 1 ] );
 
+/** What was recorded for the About tab's bug report details: "<action> <result>" for each shortcut press, oldest first */
 const KeyResults = ( page ) => page.evaluate( () => ( window.__storage.local.recentKeys ?? [] ).map( ( record ) => `${record.action} ${record.result}` ) );
 
 module.exports = { ROOT, BUILT, KeyResults, FLASH, PAST_COOLDOWN_MS, ANSWER_MS, SettingsReads, SettingsDelivered, RunPowerShell, InstallFakeExtensionApi, OpenWithContentScript, OpenOptionsPage, Key, SettingsWith, ExtensionFiles };

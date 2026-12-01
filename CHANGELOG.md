@@ -2,6 +2,31 @@
 
 What changed in each version. The newest is at the top.
 
+## 1.10.0
+
+### Added
+
+- After a fresh install, the settings page opens with a short welcome: reload any steamdb.info and Steam store tabs that were already open (the browser doesn't add the extension to them), then hover a game and press Q. It also says that on SteamDB, Wishlist, Follow and Ignore need the SteamDB extension. Updates don't open anything.
+- Pressing a shortcut over a game that has no button for it (on SteamDB without the SteamDB extension, say) now flashes the game amber, and the bug report details say "not-here" with what it means. The key still goes to the page, as before.
+
+### Changed
+
+- While a shortcut waits for a new key, Tab and Shift + Tab now stop waiting and move on, like everywhere else, instead of showing "Tab is needed to move around pages" and keeping you there. Escape still cancels too.
+
+### Fixed
+
+- A failed "Copy details for a bug report" now says why instead of doing nothing.
+- The bug report details' "waiting" sentence no longer blames Steam's page for a Store press.
+- The About tab and the README now say what T does too.
+
+### For developers
+
+- KeyLog no longer keeps a remembered copy of its list: it reads, changes and writes only if the list changed, one change at a time.
+- `not-here` joins `DecidePress.RESULTS` and `KEY_RESULTS`.
+- background.js opens `options.html?welcome` on install, and options.js shows the welcome when the address says so.
+- Every script starts with a `// Needs:` line, and a package test checks it lists exactly the shared names the file uses. The description test checks full action names.
+- The README's release example reads the version from manifest.json.
+
 ## 1.9.2
 
 ### Changed

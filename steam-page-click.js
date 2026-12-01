@@ -1,5 +1,7 @@
 'use strict';
 
+// Needs: nothing from the other files, which it couldn't see anyway
+//
 // Runs in the Steam store page's own JavaScript context ("world": "MAIN" in the manifest), not the extension's.
 // content.js decides what to do and sends an event; this script does it the way the page itself would.
 // It's only needed for what the page alone can do: clicking javascript: links and calling Steam's own functions.

@@ -79,24 +79,25 @@ test( 'refusals and warnings are read out, and each key is described by its own 
 	await expect( KeyButton( page, 'Follow' ) ).toHaveAccessibleDescription( /is also the browser's shortcut to find in the page/ );
 } );
 
-test( 'refuses Tab', async( { page } ) =>
+// Tab can't be a shortcut, but while a row waits it simply leaves, as it does everywhere, so keyboard users aren't stuck
+test( 'Tab and Shift + Tab leave a row that is waiting for a key, and move focus on', async( { page } ) =>
 {
 	await OpenOptionsPage( page );
 
 	await KeyButton( page, 'Follow' ).click();
 	await page.keyboard.press( 'Tab' );
 
-	await expect( page.locator( '.row' ).getByText( 'Tab is needed to move around pages' ) ).toBeVisible();
-} );
-
-test( 'refuses Shift + Tab too, it moves back the other way', async( { page } ) =>
-{
-	await OpenOptionsPage( page );
+	await expect( page.locator( '.key.recording' ) ).toHaveCount( 0 );
+	await expect( KeyButton( page, 'Follow' ) ).not.toBeFocused();
+	await expect( KeyButton( page, 'Follow' ) ).toHaveText( 'E' );
+	await expect( page.locator( '.row-error:not([hidden])' ) ).toHaveCount( 0 );
+	await expect( page.locator( '#status' ) ).toHaveText( '' );
 
 	await KeyButton( page, 'Follow' ).click();
 	await page.keyboard.press( 'Shift+Tab' );
 
-	await expect( page.locator( '.row' ).getByText( 'Shift + Tab is needed to move around pages' ) ).toBeVisible();
+	await expect( page.locator( '.key.recording' ) ).toHaveCount( 0 );
+	await expect( KeyButton( page, 'Follow' ) ).not.toBeFocused();
 	await expect( KeyButton( page, 'Follow' ) ).toHaveText( 'E' );
 } );
 
@@ -516,7 +517,7 @@ test( 'the About tab copies details for a bug report, and can clear the key pres
 	await expect( details ).toBeVisible();
 	await expect( details ).toHaveValue( /^Popup Hotkeys for SteamDB test\nBrowser: .+ on .+\nSync: on\nShortcuts:\n {2}Store: Q\n/ );
 	await expect( details ).toHaveValue( /\n {2}Follow: off\n/ );
-	await expect( details ).toHaveValue( /Last key presses \(times in UTC\):\n {2}2026-12-01 10:20:30 steamdb wishlist: no-target \(nothing under the mouse has a button for this\)$/ );
+	await expect( details ).toHaveValue( /Last key presses \(times in UTC\):\n {2}2026-12-01 10:20:30 steamdb wishlist: no-target \(nothing under the mouse\)$/ );
 	await expect( page.locator( '#status' ) ).toHaveText( /Copied|Copying was blocked here/ );
 
 	await page.getByRole( 'button', { name: 'Clear the key presses' } ).click();
@@ -561,7 +562,7 @@ test( 'messages show on every tab, messages fade and errors stay until the next 
 	await page.clock.runFor( 10000 );
 	await expect( status ).toHaveText( /^Could not save/ );
 
-	await page.locator( 'h2' ).first().click();
+	await page.locator( '#shortcuts-heading' ).click();
 	await expect( status ).toHaveText( '' );
 } );
 
@@ -621,4 +622,28 @@ test( 'in a popup sized window, messages show at the bottom edge while the page 
 	await page.locator( '#key-wishlist' ).click();
 	await expect( page.locator( '#status' ) ).toHaveText( /^Press the new shortcut for Wishlist/ );
 	await expect( page.locator( '#status' ) ).toBeInViewport();
+} );
+
+test( 'opened after installing, the page welcomes you and says to reload open tabs, once', async( { page } ) =>
+{
+	await OpenOptionsPage( page, {}, '?welcome' );
+	const welcome = page.getByRole( 'region', { name: 'Thanks for installing' } );
+
+	await expect( welcome ).toBeVisible();
+	await expect( welcome ).toContainText( 'Reload any steamdb.info or Steam store tabs that were already open' );
+	await expect( welcome.getByRole( 'link', { name: 'SteamDB extension' } ) ).toHaveAttribute( 'href', 'https://github.com/SteamDatabase/BrowserExtension' );
+
+	await page.getByRole( 'button', { name: 'Close the welcome' } ).click();
+	await expect( welcome ).toBeHidden();
+	await expect( page.getByRole( 'tab', { name: 'Shortcuts' } ) ).toBeFocused();
+
+	// Reloading doesn't bring it back
+	expect( new URL( page.url() ).search ).toBe( '' );
+} );
+
+test( 'opened any other way, there is no welcome', async( { page } ) =>
+{
+	await OpenOptionsPage( page );
+
+	await expect( page.locator( '#welcome' ) ).toBeHidden();
 } );

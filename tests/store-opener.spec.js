@@ -104,3 +104,15 @@ test( 'when background.js\'s answer gets lost, nothing else opens: the tab may a
 	// Sent, then no answer: one press, one record
 	await expect.poll( () => KeyResults( page ) ).toEqual( [ 'store no-answer' ] );
 } );
+
+// The browser doesn't add the extension to tabs that were already open, so the first Q there does nothing
+test( 'installing opens the settings page with a welcome, and an update opens nothing', async( { page } ) =>
+{
+	await Open( page );
+
+	await page.evaluate( () => window.__installedListeners.forEach( ( listener ) => listener( { reason: 'update', previousVersion: '1.0.0' } ) ) );
+	expect( await CreatedTabs( page ) ).toEqual( [] );
+
+	await page.evaluate( () => window.__installedListeners.forEach( ( listener ) => listener( { reason: 'install' } ) ) );
+	expect( await CreatedTabs( page ) ).toEqual( [ { url: 'https://extension.test/options.html?welcome' } ] );
+} );

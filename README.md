@@ -4,7 +4,7 @@ A browser extension that adds keyboard shortcuts to the **Store**, **Wishlist**,
 
 Hover over a game, press a key, done. No more moving the mouse into the popup and overshooting it so it disappears.
 
-It also works on the Steam store: on game pages, <kbd>W</kbd>, <kbd>E</kbd>, <kbd>R</kbd> and <kbd>T</kbd> press Steam's own Wishlist, Follow and Ignore buttons, and almost everywhere else on the store (the front page, store lists, recommendations, sale pages such as Specials) you can hover over a game and press <kbd>Q</kbd>, <kbd>W</kbd> or <kbd>R</kbd>. It does nothing on any other site.
+It also works on the Steam store: on game pages, <kbd>W</kbd>, <kbd>E</kbd>, <kbd>R</kbd> and <kbd>T</kbd> press Steam's own Wishlist, Follow and Ignore buttons (<kbd>T</kbd> ignores a game as played elsewhere, on another platform), and almost everywhere else on the store (the front page, store lists, recommendations, sale pages such as Specials) you can hover over a game and press <kbd>Q</kbd>, <kbd>W</kbd> or <kbd>R</kbd>. It does nothing on any other site.
 
 [![Tests](https://github.com/razingo/hotkeys-steamdb/actions/workflows/tests.yml/badge.svg)](https://github.com/razingo/hotkeys-steamdb/actions/workflows/tests.yml) [![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-support-FFDD00?logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/razingo)
 
@@ -66,7 +66,7 @@ The extension isn't in the browser stores yet. Until it is, download it from Git
 2. Open `chrome://extensions` (or `edge://extensions`).
 3. Turn on **Developer mode**.
 4. Click **Load unpacked** and choose that folder (the one that contains `manifest.json`).
-5. Reload any open steamdb.info and Steam store tabs.
+5. Reload any open steamdb.info and Steam store tabs. The settings page opens with a reminder after a fresh install.
 
 Keep the folder where it is: the browser loads the extension from it. To update, download the new ZIP from Releases, replace the folder's files with it, click the reload icon on the extension's card, then refresh open steamdb.info and Steam store tabs. Steam tabs keep running the previous version of `steam-page-click.js` until they're refreshed.
 
@@ -89,7 +89,7 @@ See the [changelog](CHANGELOG.md).
 
 Click the extension's toolbar icon, or open its **Options** from the extensions page.
 
-- **Change a shortcut:** click it and press the new key or combination. <kbd>Esc</kbd> cancels.
+- **Change a shortcut:** click it and press the new key or combination. <kbd>Esc</kbd> cancels, and <kbd>Tab</kbd> moves on without changing it.
 - **Turn a shortcut off:** press <kbd>Backspace</kbd> or <kbd>Delete</kbd> while it's waiting for a key, or click **×**.
 - **Browser shortcuts:** ones the browser or your system keeps for itself, such as <kbd>Ctrl</kbd> + <kbd>T</kbd> or <kbd>Ctrl</kbd> + <kbd>W</kbd> (<kbd>Cmd</kbd> on a Mac), can't be used. Common ones such as <kbd>Ctrl</kbd> + <kbd>F</kbd> or <kbd>Space</kbd> can, but you'll see a warning: on SteamDB popups and the Steam store they do this extension's action instead of the browser's. The list knows the differences between Windows, Linux and Mac, and between Chrome and Firefox.
 - **Notes on shortcuts that won't work here:** shortcuts that came in through sync are checked too. If one can't work on this computer, its row says why and what to do: a key the browser keeps for itself, two actions on the same key (the one higher in the list wins), or a <kbd>Cmd</kbd> shortcut from a Mac, which usually does nothing on Windows or Linux. A shortcut shown in red does nothing until you change it. Nothing is changed for you, so it still works when you're back on the Mac.
@@ -130,13 +130,13 @@ The extension (everything that goes into the ZIP):
 | File | Purpose |
 |------|---------|
 | `manifest.json` | Extension manifest (Manifest V3, Chrome and Firefox) |
-| `shared.js` | Shortcut list, default keys and options, the rules for which keys can be used, the settings store (loading, saving, sync) and key matching, and what each key press result means. Used by `content.js`, `key-press.js`, `options.js`, `settings-page.js`, `diagnostics.js`, `tabs.js` and `background.js` |
+| `shared.js` | Shortcut list, default keys and options, the rules for which keys can be used, the settings store (loading, saving, sync) and key matching, and what each key press result means. Used by `content.js`, `key-press.js`, `options.js`, `settings-page.js`, `diagnostics.js` and `background.js` |
 | `hover-target.js` | Finds the game under the mouse on steamdb.info and the Steam store, and how each shortcut works there |
 | `key-press.js` | Decides what a shortcut press does: whether Steam is turned on, what's under the mouse, the cooldown, the flash and what's recorded. Never touches the page, so it's tested with plain objects |
 | `page-bridge.js` | Decides what an answer from Steam's page or from `background.js` means for a press: what to record and what to flash, and how long to wait. Never touches the page, so it's tested with plain objects |
 | `content.js` | Runs on steamdb.info and the Steam store: listens for the shortcuts and carries out what `key-press.js` decides |
 | `steam-page-click.js` | Runs in the Steam store page's own context and does the clicking for `content.js` |
-| `background.js` | Opens the store page in a new tab, for Steam store links only. Uses `shared.js` |
+| `background.js` | Opens the store page in a new tab, for Steam store links only, and opens the settings page with a short welcome after a fresh install. Uses `shared.js` |
 | `options.html`, `options.css`, `options.js`, `tabs.js` | Settings page and toolbar popup. `tabs.js` only switches tabs (click, arrow keys, Home and End). Messages show on a line stuck to the bottom of the window, so they're in view in the popup too |
 | `settings-page.js` | Everything the settings page decides: recording a new key (refusing, cancelling, ignoring a key that's still held down), the options, the sync switch and its "which settings to keep?" question, Reset's two clicks, the About tab's buttons, what the status line says and what each shortcut row shows and tells a screen reader. When the settings can't be read, it says so and nothing can be changed until they can, so the defaults are never taken for yours |
 | `diagnostics.js` | The About tab's bug report details, gathered straight from storage, so they say when something couldn't be read. Each key press is explained with its sentence from `KEY_RESULTS` in `shared.js` |
@@ -159,6 +159,7 @@ Around it (not part of the extension):
 
 - **`manifest.json`** loads `shared.js`, `hover-target.js`, `key-press.js`, `page-bridge.js` and `content.js` on both sites, in that order (`key-press.js` needs `shared.js`, and `content.js` needs all four), and `steam-page-click.js` on the Steam store only, in the page's own context. It also points to `background.js` (Firefox loads `shared.js` before it from the manifest; Chrome's service worker loads `shared.js` itself), `options.html` and the icons.
 - **`options.html`** loads `options.css`, then `shared.js`, `settings-page.js`, `diagnostics.js`, `tabs.js` and `options.js`, in that order. `settings-page.js` and `diagnostics.js` need `shared.js`, and `options.js` needs all three. `options.js` and `tabs.js` look up elements by id in `options.html`, and each option's checkbox is marked with `data-option` and the option's id in `OPTIONS`. Only the settings page loads `settings-page.js` and `diagnostics.js`; Steam and SteamDB pages never do.
+- **Every script** starts with a `// Needs:` line naming what it takes from the others, since they share names without imports. A package test checks each list is exact.
 - **`shared.js`** keeps its top-level names as `var`, not `const`, because Firefox runs each content script file separately and `content.js` couldn't see them otherwise. `hover-target.js`, `key-press.js` and `page-bridge.js` do the same for their one shared name each, `FindHoverTarget`, `DecidePress` and `PageBridge`, and keep everything else inside.
 - **`content.js` and `steam-page-click.js`** talk through page events. Five go to the page, named in `key-press.js`: `hotkeys-steamdb:click`, `:toggle-wishlist`, `:toggle-ignore`, `:capsule-wishlist` and `:capsule-ignore`. Every one gets an answer back on the same element, named after the press so it can only settle that press: `:done:<id>`, or `:unavailable:<id>` when the page couldn't do it. The press's id and how long the page may take go along as `data-hotkeys-press` and `data-hotkeys-wait` attributes, removed as soon as the event is sent. `page-bridge.js` decides what each answer means: `content.js` flashes blue or amber, and after a second without one it flashes amber and records "no-answer", because nothing was listening (an old tab after an update, say). The page gives up 200 ms sooner, so its own answer always arrives in time, and an answer that still comes late corrects the record. `key-press.js` keeps the five names in one table, and a combination that isn't in it flashes amber instead of sending an event nobody listens for. `hover-target.js` decides everything that can be read from the page's markup (for a capsule, it finds the ⋯ button the event goes to), so `steam-page-click.js` only checks what only the page can see, such as Steam's own wishlist functions. A package test checks that every event one side sends, the other side listens for.
 - **`content.js` and `background.js`** talk through one message, `open-store`, to open a store page in a new tab. Both check the link with `IsSteamStoreLink` from `shared.js`. `page-bridge.js` decides what its answer means, the same way as for Steam's page: the game flashes once, when the answer comes, blue if a tab opened. If `background.js` says no, or its answer is lost or doesn't come within a second, nothing more opens and the game flashes amber; only when the extension can't be reached at all (a tab left open during an update) does `content.js` open the page itself. The tests run the real `background.js` behind the pretend extension API, see `tests/store-opener.spec.js`.
@@ -195,7 +196,7 @@ powershell -ExecutionPolicy Bypass -File bump.ps1 patch
 ```
 
 ```powershell
-git tag v1.8.1; git push origin v1.8.1
+$version = ( Get-Content manifest.json | ConvertFrom-Json ).version; git tag "v$version"; git push origin "v$version"
 ```
 
 The tag starts `.github/workflows/release.yml`. It checks the tag matches `manifest.json` and the newest CHANGELOG heading, runs the tests, builds the ZIP and publishes the GitHub release with that ZIP and the CHANGELOG section as notes. What people download from Releases is exactly what was tested.
@@ -206,7 +207,7 @@ The tests run the extension's scripts in Chromium and Firefox on mock SteamDB an
 
 **"Extension error … is not valid JSON" on SteamDB.** This message comes from the SteamDB extension: Steam answered a Wishlist, Follow or Ignore request with an error page. It usually means Steam is temporarily blocking requests (too many in a short time, a VPN, or Steam maintenance). Wait a few minutes and try again. Clicking the button with the mouse gives the same error.
 
-**A key does nothing.** Make sure you're on steamdb.info with the popup open, or on the Steam store with the mouse over a game (or on a game's page) while signed in to Steam, and that you're not typing in a text field. Not every part of the store offers every action: sale pages have no Ignore, Follow works on game pages and on boxes with their own Follow button, and "Played on Another Platform" only works on game pages. If only <kbd>Q</kbd> works, check that your Steam account is linked to SteamDB and the SteamDB extension is installed (see Requirements). If it still doesn't work, the site may have changed its buttons; please open an issue. In the settings, the **About** tab's **Copy details for a bug report** button gives you text to paste into it: which shortcuts are active and why your last few shortcut presses did or didn't work, each with its reason in plain words. It stays on your computer until you paste it.
+**A key does nothing.** Make sure you're on steamdb.info with the popup open, or on the Steam store with the mouse over a game (or on a game's page) while signed in to Steam, and that you're not typing in a text field. Not every part of the store offers every action: sale pages have no Ignore, Follow works on game pages and on boxes with their own Follow button, and "Played on Another Platform" only works on game pages. If only <kbd>Q</kbd> works, and the game flashes amber when you press the others, check that your Steam account is linked to SteamDB and the SteamDB extension is installed (see Requirements). If it still doesn't work, the site may have changed its buttons; please open an issue. In the settings, the **About** tab's **Copy details for a bug report** button gives you text to paste into it: which shortcuts are active and why your last few shortcut presses did or didn't work, each with its reason in plain words. It stays on your computer until you paste it.
 
 **Something works with the mouse but not with a key after updating.** Refresh the Steam tab. Steam pages keep the previous version of the extension's page script until they're reloaded.
 

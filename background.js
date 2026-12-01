@@ -1,11 +1,24 @@
 'use strict';
 
-// IsSteamStoreLink and ExtApi come from shared.js. Firefox loads it first through the manifest's background scripts;
-// Chrome's service worker only runs this file, so it loads shared.js itself.
+// Needs: IsSteamStoreLink and ExtApi from shared.js
+//
+// Firefox loads shared.js first through the manifest's background scripts; Chrome's service worker only runs this
+// file, so it loads shared.js itself.
 if( typeof importScripts === 'function' )
 {
 	importScripts( 'shared.js' );
 }
+
+// On a fresh install, opens the settings page with a short welcome. The browser doesn't add the extension to tabs
+// that were already open, so the welcome says to reload them; without it, the first Q on the SteamDB tab you came
+// from does nothing. Only on install, never on updates.
+ExtApi.runtime.onInstalled.addListener( ( { reason } ) =>
+{
+	if( reason === 'install' )
+	{
+		ExtApi.tabs.create( { url: ExtApi.runtime.getURL( 'options.html?welcome' ) } );
+	}
+} );
 
 // Opens the store page in a new tab, by default without switching to it.
 // content.js sends { type: 'open-store', url, background } from OpenStore(). It has already checked the link,

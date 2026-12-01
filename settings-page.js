@@ -1,5 +1,8 @@
 'use strict';
 
+// Needs: SHORTCUT_ACTIONS, PLATFORM, ShortcutFromEvent, ModifierNames, FormatShortcut, JudgeSettings and JudgeNewKey
+// from shared.js
+//
 // Everything the settings page decides, as plain functions, so tests can feed them events and check what comes
 // out without a page or timing. Loaded only by options.html, after shared.js and before options.js.
 //
@@ -64,7 +67,7 @@ var RecordKey = ( state, event, settings ) =>
 		} );
 	}
 
-	// Clicking or tabbing away cancels recording
+	// Clicking away cancels recording (Tab is handled with the other keys below)
 	if( event.type === 'blur' )
 	{
 		return Result( state.waiting === event.id ? { waiting: null, preview: null, held: null } : { held: null }, null, false );
@@ -106,6 +109,13 @@ var RecordKey = ( state, event, settings ) =>
 	if( event.key === 'Escape' && noModifiers )
 	{
 		return Result( End() );
+	}
+
+	// Tab and Shift + Tab leave the row, as they do everywhere: recording stops and the key isn't kept, so focus
+	// moves on. They can't be shortcuts anyway (the rulebook still says so for one that comes in through sync).
+	if( event.key === 'Tab' && !event.ctrlKey && !event.altKey && !event.metaKey )
+	{
+		return Result( { waiting: null, preview: null, held: null }, null, false );
 	}
 
 	if( ( event.key === 'Backspace' || event.key === 'Delete' ) && noModifiers )
@@ -154,7 +164,8 @@ var RecordKey = ( state, event, settings ) =>
  *   {type: 'saved', written: boolean} | {type: 'save-failed', message: string} |
  *   {type: 'option', id: string, on: boolean} |
  *   {type: 'details-copy'} | {type: 'details-copied'} | {type: 'details-copy-blocked'} |
- *   {type: 'details-clear'} | {type: 'details-cleared'} | {type: 'details-clear-failed', message: string}} SettingsPageEvent
+ *   {type: 'details-failed', message: string} | {type: 'details-clear'} | {type: 'details-cleared'} |
+ *   {type: 'details-clear-failed', message: string}} SettingsPageEvent
  *   clear: the row's × button. stored: the settings store's watch reported in. sync-done and sync-failed:
  *   SettingsStore.setSync finished. saved and save-failed: SettingsStore.update finished. option: an on/off option's
  *   checkbox. details-copy and details-clear: the About tab's bug report buttons; details-copied and the rest say how
@@ -325,6 +336,9 @@ var SettingsPage = ( state, event, settings = null ) =>
 
 		case 'details-clear':
 			return Result( {}, [ { clearDetails: true } ] );
+
+		case 'details-failed':
+			return Result( {}, [ { status: `Couldn't gather the details: ${event.message}`, error: true } ] );
 
 		case 'details-clear-failed':
 			return Result( {}, [ { status: `Couldn't clear the key presses: ${event.message}`, error: true } ] );

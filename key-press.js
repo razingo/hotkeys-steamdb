@@ -1,7 +1,9 @@
 'use strict';
 
-// What one shortcut press does, worked out without touching the page. Uses SHORTCUT_ACTIONS and IsSteamStoreLink
-// from shared.js. Loaded after hover-target.js and before content.js, which listens for the keys and carries out
+// Needs: SHORTCUT_ACTIONS and IsSteamStoreLink from shared.js
+//
+// What one shortcut press does, worked out without touching the page. Loaded after hover-target.js and before
+// content.js, which listens for the keys and carries out
 // what DecidePress says: keep the key from the page, flash, open, click or send, and record the result.
 //
 // Only DecidePress is shared. Everything else stays inside, because in Firefox all content scripts share one
@@ -61,6 +63,7 @@ var DecidePress = ( () =>
 		composing: 'composing',
 		steamOff: 'steam-off',
 		noTarget: 'no-target',
+		notHere: 'not-here',
 		notAStoreLink: 'not-a-store-link',
 		noListener: 'no-listener',
 		cooldown: 'cooldown',
@@ -90,13 +93,22 @@ var DecidePress = ( () =>
 			return PASSED_THROUGH.has( gate.skip ) ? { action, result: gate.skip, prevent: false } : null;
 		}
 
-		// No popup open, or this action doesn't work here (e.g. Wishlist without the SteamDB extension,
-		// or Store on Steam's own page): leave the key alone
-		const todo = findTarget()?.actions[ action ];
+		// No popup open, and no game under the mouse: leave the key alone
+		const target = findTarget();
+
+		if( !target )
+		{
+			return { action, result: RESULTS.noTarget, prevent: false };
+		}
+
+		// A game, but this action doesn't work on it here (e.g. Wishlist without the SteamDB extension, or Ignore on a
+		// sale tile): the key is still left alone, but the game flashes amber, so it's clear the key was heard
+		const todo = target.actions[ action ];
 
 		if( !todo )
 		{
-			return { action, result: RESULTS.noTarget, prevent: false };
+			const [ any ] = Object.values( target.actions );
+			return { action, result: RESULTS.notHere, prevent: false, ...( any && { flash: { element: any.flash, ok: false } } ) };
 		}
 
 		const NothingDone = ( result ) => ( { action, result, prevent: true, flash: { element: todo.flash, ok: false } } );
