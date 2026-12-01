@@ -271,6 +271,20 @@ test( 'the README and the bug report form list the same default keys as shared.j
 	}
 } );
 
+// The README's Settings list calls each switch by the name it has on the settings page
+test( 'the README names every switch on the settings page the way the page does', () =>
+{
+	const titles = [ ...Read( 'options.html' ).matchAll( /<span class="toggle-title">([^<]+)<\/span>/g ) ].map( ( match ) => match[ 1 ] );
+	const readme = Read( 'README.md' );
+
+	expect( titles.length ).toBeGreaterThan( 0 );
+
+	for( const title of titles )
+	{
+		expect( readme, `the README's Settings list has "${title}"` ).toContain( `- **${title}:**` );
+	}
+} );
+
 // The README and the settings page give the cooldowns in seconds. These are the numbers the code uses, written the
 // way the settings page writes them (SecondsText), so changing a number in shared.js means changing the docs too.
 test( 'the README gives the same cooldown and wait lengths as the code', () =>
