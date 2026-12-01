@@ -524,6 +524,19 @@ test( 'the About tab copies details for a bug report, and can clear the key pres
 	await expect.poll( () => page.evaluate( () => window.__storage.local.recentKeys ) ).toBeUndefined();
 } );
 
+test( 'when clearing the key presses fails, the page says so, and the details stay', async( { page } ) =>
+{
+	await OpenOptionsPage( page, { local: { recentKeys: [ { time: '2026-12-01T10:20:30.000Z', site: 'steam', action: 'wishlist', result: 'no-target' } ] } } );
+	await page.getByRole( 'tab', { name: 'About' } ).click();
+	await page.getByRole( 'button', { name: 'Copy details for a bug report' } ).click();
+
+	await page.evaluate( () => window.__failWrites = true );
+	await page.getByRole( 'button', { name: 'Clear the key presses' } ).click();
+
+	await expect( page.locator( '#status' ) ).toHaveText( 'Couldn\'t clear the key presses: Storage write failed' );
+	await expect( page.getByRole( 'textbox', { name: 'Details for a bug report' } ) ).toBeVisible();
+} );
+
 // The message line sits below the tabs, so it shows and is read out on the About tab too
 test( 'messages show on every tab, messages fade and errors stay until the next click', async( { page } ) =>
 {

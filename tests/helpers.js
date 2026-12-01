@@ -26,7 +26,7 @@ const BUILT = path.join( ROOT, 'dist', 'extension' );
  * With contextInvalidated, sendMessage throws like it does in a tab that was open while the extension updated.
  * With replyLost, background.js gets the message but its answer never arrives.
  * Tests can also make storage misbehave while the page runs:
- * - window.__failReads = true makes every read fail
+ * - window.__failReads = true makes every read fail, window.__failWrites = true every write and removal
  * - window.__readDelays = [ ms, ... ] holds back the next reads' answers (read now, answered later), one per read in order
  * @param {{sync?: object, local?: object, contextInvalidated?: boolean, replyLost?: boolean}} storage
  */
@@ -67,6 +67,11 @@ const InstallFakeExtensionApi = ( storage ) =>
 		},
 		set: async( items ) =>
 		{
+			if( window.__failWrites )
+			{
+				throw new Error( 'Storage write failed' );
+			}
+
 			window.__writes++;
 			const changes = {};
 
@@ -83,6 +88,11 @@ const InstallFakeExtensionApi = ( storage ) =>
 		},
 		remove: async( keys ) =>
 		{
+			if( window.__failWrites )
+			{
+				throw new Error( 'Storage write failed' );
+			}
+
 			window.__writes++;
 			const changes = {};
 
