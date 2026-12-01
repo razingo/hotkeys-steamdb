@@ -207,3 +207,25 @@ test( 'an answer that comes while sending is kept and counts once sent, and only
 	expect( follow.Apply( { sent: true } ) ).toEqual( { phase: 'answered', record: 'done', flash: true, stop: true } );
 	expect( seen ).toEqual( [ 'blue' ] );
 } );
+
+// Steam's page and background.js are two kinds of answer to one kind of press, so they keep time the same way
+test( 'a page press and a store press give up, and take a late answer, on the same terms', () =>
+{
+	const { Step, StoreStep } = PageBridge;
+	const kinds = [
+		{ step: Step, answered: { answer: 'done' } },
+		{ step: StoreStep, answered: { answer: { success: true } } },
+	];
+
+	for( const { step, answered } of kinds )
+	{
+		expect( step( 'sending', { sent: true } ) ).toEqual( { phase: 'waiting', record: 'waiting' } );
+		expect( step( 'waiting', { deadline: true } ) ).toMatchObject( { phase: 'timed-out', settle: 'no-answer', flash: false } );
+		expect( step( 'waiting', answered ) ).toMatchObject( { phase: 'answered', settle: 'done', flash: true, stop: true } );
+
+		// Late: it corrects the record, and doesn't flash a second time
+		const late = step( 'timed-out', answered );
+		expect( late ).toEqual( { phase: 'answered', settle: 'done', stop: true } );
+		expect( step( 'answered', answered ) ).toEqual( { phase: 'answered' } );
+	}
+} );
