@@ -643,3 +643,17 @@ test( 'an Off shortcut looks like an empty slot, not like a locked keycap', asyn
 	await expect( KeyButton( page, 'Follow' ) ).toHaveCSS( 'font-style', 'normal' );
 	await expect( KeyButton( page, 'Wishlist' ) ).toHaveCSS( 'border-top-style', 'solid' );
 } );
+
+// A hover rule once outranked it, so the key being recorded lost its blue while the mouse was still on it
+test( 'the key being recorded stays blue with the mouse over it, in the keycap font', async( { page } ) =>
+{
+	await OpenOptionsPage( page );
+	const key = KeyButton( page, 'Wishlist' );
+
+	await key.click();
+	await key.hover();
+
+	await expect( key ).toHaveClass( /recording/ );
+	expect( await key.evaluate( ( el ) => getComputedStyle( el ).backgroundImage ) ).toMatch( /linear-gradient\(to right, rgb\(71, 191, 255\)/ );
+	expect( await key.evaluate( ( el ) => getComputedStyle( el ).fontFamily ) ).toMatch( /monospace/ );
+} );
