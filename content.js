@@ -66,7 +66,7 @@
 
 	const FLASH_OK = '#66c0f4';
 
-	// Amber: the key was seen but nothing happened, because of the cooldown or because Steam's page couldn't do it
+	// Amber: the key was heard, but nothing was done (the press's record in the bug report details says why)
 	const FLASH_NOTHING_DONE = '#e0a100';
 
 	// Remembers each button's own outline while it's flashing. Without this, a second flash within 300 ms

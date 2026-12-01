@@ -254,7 +254,6 @@ var SettingsPage = ( state, event, settings = null ) =>
 		case 'clear':
 			return Result( { recorder: { ...state.recorder, refused: { ...state.recorder.refused, [ event.id ]: '' } } }, [ { turnOff: event.id }, { focus: `key-${event.id}` } ] );
 
-		// While asking which settings to keep, the switch shows "on" before sync really is, so leave it be
 		// A failed read stops everything that changes the settings; the next read that works lets it go again
 		case 'stored':
 			if( event.readError )
@@ -263,6 +262,7 @@ var SettingsPage = ( state, event, settings = null ) =>
 				return Result( { unreadable: event.readError, recorder: RECORDER_START, resetArmed: false, asking: false } );
 			}
 
+			// While asking which settings to keep, the switch shows "on" before sync really is, so leave it be
 			return Result( { unreadable: '', ...( state.asking ? {} : { switchOn: event.syncOn } ) } );
 
 		case 'sync-switch':

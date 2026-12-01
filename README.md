@@ -66,7 +66,7 @@ The extension isn't in the browser stores yet. Until it is, download it from Git
 2. Open `chrome://extensions` (or `edge://extensions`).
 3. Turn on **Developer mode**.
 4. Click **Load unpacked** and choose that folder (the one that contains `manifest.json`).
-5. Reload any open steamdb.info and Steam store tabs. (Installed from a store, the extension adds itself to tabs that were already open; loaded unpacked, Chrome may still need the reload.)
+5. If a key does nothing in a steamdb.info or Steam store tab that was already open, reload it.
 
 Keep the folder where it is: the browser loads the extension from it. To update, download the new ZIP from Releases, replace the folder's files with it, click the reload icon on the extension's card, then refresh open steamdb.info and Steam store tabs. Steam tabs keep running the previous version of `steam-page-click.js` until they're refreshed.
 
@@ -118,7 +118,7 @@ It also opens new tabs, but only for `https://store.steampowered.com/` pages.
 
 ## How it works
 
-SteamDB draws the popup itself, so the extension finds it by its visible text (the Store button and "Click to view screenshots", or all four button labels) rather than by the site's internal class names. When a shortcut is pressed while the popup is visible, it clicks the matching button, exactly as a mouse click would. A key whose button isn't in the popup is left alone.
+SteamDB draws the popup itself, so the extension finds it by its visible text (the Store button and "Click to view screenshots", or all four button labels) rather than by the site's internal class names. When a shortcut is pressed while the popup is visible, it clicks the matching button, exactly as a mouse click would. A key whose button isn't in the popup (Wishlist, Follow or Ignore without the SteamDB extension, say) still reaches the page, but the popup's Store button flashes amber so you know it was heard.
 
 On Steam store game pages, it finds the Wishlist, Follow and Ignore buttons in the box under the game's header by Steam's own ids and classes, so it works in any language Steam is set to, and presses whichever version is shown (e.g. "Follow" or "Following"). <kbd>T</kbd> presses "Played on Another Platform" in Steam's Ignore menu without opening it. In store lists and recommendation boxes, it uses the game under the mouse and calls the same functions Steam's own options menu uses (`GDynamicStore`), so <kbd>W</kbd> and <kbd>R</kbd> add or remove depending on whether the game is already on your wishlist or ignored. The "ON WISHLIST" and "IGNORED" badges are redrawn straight away, like with Steam's own menu, and again once Steam confirms the change. On Steam's newer capsules, it clicks the ⋯ button Steam shows while the mouse is over the capsule, then picks the option from its menu by its text, in English or Polish. On sale pages, it presses the wishlist button Steam shows on the tile under the mouse, found by Steam's class for it. Links to games, even with an "ON WISHLIST" badge, never count as buttons. The clicks happen through `steam-page-click.js`, which runs in the Steam page's own context: Steam's Wishlist button is a `javascript:` link, and browsers don't run those when an extension clicks them.
 
@@ -153,7 +153,7 @@ Around it (not part of the extension):
 | `build.ps1` | Builds the ZIP for the browser stores in `dist/`, unpacked in `dist/extension` too, and removes older builds there. The files come from what `manifest.json` and `options.html` load, plus the license |
 | `bump.ps1` | Raises the version in `manifest.json`, the bug report form and `CHANGELOG.md` |
 | `tests/`, `playwright.config.js`, `package.json`, `package-lock.json` | Automated tests and the exact versions of the test tools |
-| `.github/` | The bug report and idea forms, and two workflows: one runs the tests on every push, the other makes the GitHub release when a version tag is pushed |
+| `.github/` | The bug report and idea forms, and two workflows: one runs the tests on every pull request and every push to `main`, the other makes the GitHub release when a version tag is pushed |
 | `.gitignore`, `.gitattributes` | Keep builds and test output out of git, and line endings consistent |
 
 ### How the files depend on each other
@@ -202,7 +202,7 @@ $version = ( Get-Content manifest.json | ConvertFrom-Json ).version; git tag "v$
 
 The tag starts `.github/workflows/release.yml`. It checks the tag matches `manifest.json` and the newest CHANGELOG heading, runs the tests, builds the ZIP and publishes the GitHub release with that ZIP and the CHANGELOG section as notes. What people download from Releases is exactly what was tested.
 
-The tests run the extension's scripts in Chromium and Firefox on mock SteamDB and Steam store pages (one file per layout in `tests/pages/`), test the settings page, and load the packaged extension into Chromium. Those real-browser tests (`tests/extension.spec.js`) cover what a stand-in can't: Chrome's permissions for the install step, each key running once, the records in Chrome's own storage, and Q waking a stopped background script. They run on GitHub. The mock pages use Playwright's pretend clock, so tests skip ahead past the one-second cooldown instead of waiting for it, and they wait until the scripts have their settings rather than a fixed time. The flash colours and timings the tests use are read from the extension's own files. `tests/fixtures/` holds a few parts of real Steam pages, saved while signed in and trimmed to what the extension looks at, with nothing personal left; `tests/real-pages.spec.js` checks the finders against them. GitHub runs them, plus Firefox's add-on validator (`web-ext lint`), on every push.
+The tests run the extension's scripts in Chromium and Firefox on mock SteamDB and Steam store pages (one file per layout in `tests/pages/`), test the settings page, and load the packaged extension into Chromium. Those real-browser tests (`tests/extension.spec.js`) cover what a stand-in can't: Chrome's permissions for the install step, each key running once, the records in Chrome's own storage, and Q waking a stopped background script. They run on GitHub. The mock pages use Playwright's pretend clock, so tests skip ahead past the one-second cooldown instead of waiting for it, and they wait until the scripts have their settings rather than a fixed time. The flash colours and timings the tests use are read from the extension's own files. `tests/fixtures/` holds a few parts of real Steam pages, saved while signed in and trimmed to what the extension looks at, with nothing personal left; `tests/real-pages.spec.js` checks the finders against them. GitHub runs them, plus Firefox's add-on validator (`web-ext lint`), on every pull request and every push to `main`.
 
 ## Troubleshooting
 
