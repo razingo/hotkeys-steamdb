@@ -1,5 +1,7 @@
 'use strict';
 
+// Needs: nothing from the other files
+//
 // Tab switching for the settings page: click a tab, or move between them with the arrow keys, Home and End
 
 ( () =>

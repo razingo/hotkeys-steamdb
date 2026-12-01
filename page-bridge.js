@@ -1,5 +1,7 @@
 'use strict';
 
+// Needs: nothing from the other files
+//
 // The rules for waiting on an answer: from steam-page-click.js, which runs in Steam's page (Step), and from
 // background.js, which opens store tabs (StoreStep). Both go the same way: record, flash once the answer is known,
 // give up after ANSWER_MS, and let a late answer still correct the record. Loaded after key-press.js and before

@@ -1,7 +1,9 @@
 'use strict';
 
-// The details the About tab copies for a bug report. Loaded only by options.html, after shared.js, whose
-// SettingsStore, KeyLog and KEY_RESULTS it uses.
+// Needs: SettingsStore, KeyLog, KEY_RESULTS, SHORTCUT_ACTIONS, OPTIONS, JudgeSettings, FormatShortcut, PLATFORM and
+// ExtApi from shared.js
+//
+// The details the About tab copies for a bug report. Loaded only by options.html, after shared.js.
 //
 // It gathers its own facts straight from storage and the browser, rather than from what the settings page shows,
 // because a bug report is exactly when something may have gone wrong: if the settings can't be read, the report

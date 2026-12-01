@@ -4,7 +4,7 @@ A browser extension that adds keyboard shortcuts to the **Store**, **Wishlist**,
 
 Hover over a game, press a key, done. No more moving the mouse into the popup and overshooting it so it disappears.
 
-It also works on the Steam store: on game pages, <kbd>W</kbd>, <kbd>E</kbd>, <kbd>R</kbd> and <kbd>T</kbd> press Steam's own Wishlist, Follow and Ignore buttons, and almost everywhere else on the store (the front page, store lists, recommendations, sale pages such as Specials) you can hover over a game and press <kbd>Q</kbd>, <kbd>W</kbd> or <kbd>R</kbd>. It does nothing on any other site.
+It also works on the Steam store: on game pages, <kbd>W</kbd>, <kbd>E</kbd>, <kbd>R</kbd> and <kbd>T</kbd> press Steam's own Wishlist, Follow and Ignore buttons (<kbd>T</kbd> ignores a game as played elsewhere, on another platform), and almost everywhere else on the store (the front page, store lists, recommendations, sale pages such as Specials) you can hover over a game and press <kbd>Q</kbd>, <kbd>W</kbd> or <kbd>R</kbd>. It does nothing on any other site.
 
 [![Tests](https://github.com/razingo/hotkeys-steamdb/actions/workflows/tests.yml/badge.svg)](https://github.com/razingo/hotkeys-steamdb/actions/workflows/tests.yml) [![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-support-FFDD00?logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/razingo)
 
@@ -130,7 +130,7 @@ The extension (everything that goes into the ZIP):
 | File | Purpose |
 |------|---------|
 | `manifest.json` | Extension manifest (Manifest V3, Chrome and Firefox) |
-| `shared.js` | Shortcut list, default keys and options, the rules for which keys can be used, the settings store (loading, saving, sync) and key matching, and what each key press result means. Used by `content.js`, `key-press.js`, `options.js`, `settings-page.js`, `diagnostics.js`, `tabs.js` and `background.js` |
+| `shared.js` | Shortcut list, default keys and options, the rules for which keys can be used, the settings store (loading, saving, sync) and key matching, and what each key press result means. Used by `content.js`, `key-press.js`, `options.js`, `settings-page.js`, `diagnostics.js` and `background.js` |
 | `hover-target.js` | Finds the game under the mouse on steamdb.info and the Steam store, and how each shortcut works there |
 | `key-press.js` | Decides what a shortcut press does: whether Steam is turned on, what's under the mouse, the cooldown, the flash and what's recorded. Never touches the page, so it's tested with plain objects |
 | `page-bridge.js` | Decides what an answer from Steam's page or from `background.js` means for a press: what to record and what to flash, and how long to wait. Never touches the page, so it's tested with plain objects |
@@ -159,6 +159,7 @@ Around it (not part of the extension):
 
 - **`manifest.json`** loads `shared.js`, `hover-target.js`, `key-press.js`, `page-bridge.js` and `content.js` on both sites, in that order (`key-press.js` needs `shared.js`, and `content.js` needs all four), and `steam-page-click.js` on the Steam store only, in the page's own context. It also points to `background.js` (Firefox loads `shared.js` before it from the manifest; Chrome's service worker loads `shared.js` itself), `options.html` and the icons.
 - **`options.html`** loads `options.css`, then `shared.js`, `settings-page.js`, `diagnostics.js`, `tabs.js` and `options.js`, in that order. `settings-page.js` and `diagnostics.js` need `shared.js`, and `options.js` needs all three. `options.js` and `tabs.js` look up elements by id in `options.html`, and each option's checkbox is marked with `data-option` and the option's id in `OPTIONS`. Only the settings page loads `settings-page.js` and `diagnostics.js`; Steam and SteamDB pages never do.
+- **Every script** starts with a `// Needs:` line naming what it takes from the others, since they share names without imports. A package test checks each list is exact.
 - **`shared.js`** keeps its top-level names as `var`, not `const`, because Firefox runs each content script file separately and `content.js` couldn't see them otherwise. `hover-target.js`, `key-press.js` and `page-bridge.js` do the same for their one shared name each, `FindHoverTarget`, `DecidePress` and `PageBridge`, and keep everything else inside.
 - **`content.js` and `steam-page-click.js`** talk through page events. Five go to the page, named in `key-press.js`: `hotkeys-steamdb:click`, `:toggle-wishlist`, `:toggle-ignore`, `:capsule-wishlist` and `:capsule-ignore`. Every one gets an answer back on the same element, named after the press so it can only settle that press: `:done:<id>`, or `:unavailable:<id>` when the page couldn't do it. The press's id and how long the page may take go along as `data-hotkeys-press` and `data-hotkeys-wait` attributes, removed as soon as the event is sent. `page-bridge.js` decides what each answer means: `content.js` flashes blue or amber, and after a second without one it flashes amber and records "no-answer", because nothing was listening (an old tab after an update, say). The page gives up 200 ms sooner, so its own answer always arrives in time, and an answer that still comes late corrects the record. `key-press.js` keeps the five names in one table, and a combination that isn't in it flashes amber instead of sending an event nobody listens for. `hover-target.js` decides everything that can be read from the page's markup (for a capsule, it finds the ⋯ button the event goes to), so `steam-page-click.js` only checks what only the page can see, such as Steam's own wishlist functions. A package test checks that every event one side sends, the other side listens for.
 - **`content.js` and `background.js`** talk through one message, `open-store`, to open a store page in a new tab. Both check the link with `IsSteamStoreLink` from `shared.js`. `page-bridge.js` decides what its answer means, the same way as for Steam's page: the game flashes once, when the answer comes, blue if a tab opened. If `background.js` says no, or its answer is lost or doesn't come within a second, nothing more opens and the game flashes amber; only when the extension can't be reached at all (a tab left open during an update) does `content.js` open the page itself. The tests run the real `background.js` behind the pretend extension API, see `tests/store-opener.spec.js`.
@@ -195,7 +196,7 @@ powershell -ExecutionPolicy Bypass -File bump.ps1 patch
 ```
 
 ```powershell
-git tag v1.8.1; git push origin v1.8.1
+$version = ( Get-Content manifest.json | ConvertFrom-Json ).version; git tag "v$version"; git push origin "v$version"
 ```
 
 The tag starts `.github/workflows/release.yml`. It checks the tag matches `manifest.json` and the newest CHANGELOG heading, runs the tests, builds the ZIP and publishes the GitHub release with that ZIP and the CHANGELOG section as notes. What people download from Releases is exactly what was tested.

@@ -1,7 +1,7 @@
 'use strict';
 
-// Uses SettingsStore, JudgeSettings, KeyGate, KeyLog, LOG_PREFIX and ExtApi from shared.js, FindHoverTarget from
-// hover-target.js, DecidePress from key-press.js and PageBridge from page-bridge.js
+// Needs: SettingsStore, JudgeSettings, KeyGate, KeyLog, LOG_PREFIX and ExtApi from shared.js; FindHoverTarget from
+// hover-target.js; DecidePress from key-press.js; PageBridge from page-bridge.js
 //
 // Runs on steamdb.info (buttons in the game popup) and on the Steam store: game pages, the front page,
 // store lists, recommendations and sale pages. hover-target.js finds what's under the mouse and how each

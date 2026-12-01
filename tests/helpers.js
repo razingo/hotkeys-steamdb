@@ -324,7 +324,6 @@ ${output}` );
 	throw new Error( 'This needs PowerShell: pwsh, or Windows PowerShell on Windows' );
 };
 
-/** What was recorded for the About tab's bug report details: "<action> <result>" for each shortcut press, oldest first */
 // The flash colours, read from content.js so the tests can't drift from it, as the browser reports them
 const Rgb = ( hex ) => `rgb(${[ 1, 3, 5 ].map( ( i ) => parseInt( hex.slice( i, i + 2 ), 16 ) ).join( ', ' )})`;
 const FlashColour = ( name ) => Rgb( fs.readFileSync( path.join( ROOT, 'content.js' ), 'utf8' ).match( new RegExp( `const ${name} = '(#[0-9a-f]{6})'` ) )[ 1 ] );
@@ -336,6 +335,7 @@ const COOLDOWN_MS = Number( fs.readFileSync( path.join( ROOT, 'key-press.js' ), 
 const PAST_COOLDOWN_MS = COOLDOWN_MS + 100;
 const ANSWER_MS = Number( fs.readFileSync( path.join( ROOT, 'page-bridge.js' ), 'utf8' ).match( /const ANSWER_MS = (\d+);/ )[ 1 ] );
 
+/** What was recorded for the About tab's bug report details: "<action> <result>" for each shortcut press, oldest first */
 const KeyResults = ( page ) => page.evaluate( () => ( window.__storage.local.recentKeys ?? [] ).map( ( record ) => `${record.action} ${record.result}` ) );
 
 module.exports = { ROOT, BUILT, KeyResults, FLASH, PAST_COOLDOWN_MS, ANSWER_MS, SettingsReads, SettingsDelivered, RunPowerShell, InstallFakeExtensionApi, OpenWithContentScript, OpenOptionsPage, Key, SettingsWith, ExtensionFiles };

@@ -1,6 +1,8 @@
 'use strict';
 
-// Shared by content.js, key-press.js, options.js, settings-page.js, diagnostics.js, tabs.js and background.js
+// Needs: nothing from the other files
+//
+// Used by content.js, key-press.js, background.js, options.js, settings-page.js and diagnostics.js
 //
 // Settings are stored under "settings" in storage.sync, or storage.local when the user turns sync off.
 // That choice is stored as "syncSettings" in storage.local.
@@ -109,7 +111,7 @@ var KEY_RESULTS = {
 	'cooldown': 'too soon after the one before (one-second cooldown)',
 	'not-a-store-link': 'the link is not a Steam store page',
 	'no-listener': 'nothing on this page can do it this way',
-	'waiting': 'sent to Steam\'s page, and no answer was recorded',
+	'waiting': 'sent, and no answer was recorded',
 	'page-unavailable': 'Steam\'s page could not do it: the button or menu option was not there',
 	'no-answer': 'no answer in time',
 	'extension-said-no': 'the extension would not open it',

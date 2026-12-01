@@ -1,5 +1,7 @@
 'use strict';
 
+// Needs: nothing from the other files
+//
 // Finds what's under the mouse and what each shortcut can do with it. Used by content.js.
 //
 // One finder per layout, all with the same shape: given what's under the mouse, return which game it's about and

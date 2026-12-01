@@ -1,7 +1,9 @@
 'use strict';
 
-// IsSteamStoreLink and ExtApi come from shared.js. Firefox loads it first through the manifest's background scripts;
-// Chrome's service worker only runs this file, so it loads shared.js itself.
+// Needs: IsSteamStoreLink and ExtApi from shared.js
+//
+// Firefox loads shared.js first through the manifest's background scripts; Chrome's service worker only runs this
+// file, so it loads shared.js itself.
 if( typeof importScripts === 'function' )
 {
 	importScripts( 'shared.js' );

@@ -98,7 +98,9 @@ test( 'every description names every shortcut, and the stores\' one fits their l
 {
 	const shared = Read( 'shared.js' );
 	const keys = [ ...shared.match( /shortcuts: \{([\s\S]*?)\},/ )[ 1 ].matchAll( /PlainKey\( '(\w)' \)/g ) ].map( ( match ) => match[ 1 ] );
-	const names = new Set( [ ...shared.match( /var SHORTCUT_ACTIONS = \[([\s\S]*?)\];/ )[ 1 ].matchAll( /name: '([\w ]+)/g ) ].map( ( match ) => match[ 1 ].split( ' ' )[ 0 ] ) );
+	// Each action's full name; "Ignore: played elsewhere" counts as named when the text says "played elsewhere"
+	const names = [ ...shared.match( /var SHORTCUT_ACTIONS = \[([\s\S]*?)\];/ )[ 1 ].matchAll( /name: '([^']+)'/g ) ].map( ( match ) => match[ 1 ].split( ': ' ).at( -1 ) );
+	expect( names ).toHaveLength( keys.length );
 
 	// Chrome's limit for the description
 	expect( manifest.description.length ).toBeLessThanOrEqual( 132 );
@@ -109,12 +111,13 @@ test( 'every description names every shortcut, and the stores\' one fits their l
 	}
 
 	const about = Read( 'options.html' ).match( /<h2 id="about-heading">About<\/h2>\s*<div class="panel">\s*<p>([^<]*)<\/p>/ )[ 1 ];
-	const readme = Read( 'README.md' ).split( '\n' ).find( ( line ) => line.startsWith( 'A browser extension' ) );
+	// The README's opening, up to the screenshots
+	const readme = Read( 'README.md' ).split( /^\|/m )[ 0 ];
 
 	for( const name of names )
 	{
-		expect( about, `the About tab names ${name}` ).toContain( name );
-		expect( readme, `the README's first line names ${name}` ).toContain( name );
+		expect( about.toLowerCase(), `the About tab names ${name}` ).toContain( name.toLowerCase() );
+		expect( readme.toLowerCase(), `the README's opening names ${name}` ).toContain( name.toLowerCase() );
 	}
 } );
 
@@ -331,4 +334,36 @@ test( 'every result a key press can be recorded with has a sentence in KEY_RESUL
 
 	const made = new Set( [ ...sandbox.DecidePress.RESULTS, ...sandbox.PageBridge.RESULTS ] );
 	expect( [ ...made ].sort() ).toEqual( Object.keys( sandbox.KEY_RESULTS ).sort() );
+} );
+
+// The scripts share names without imports, so each one's "Needs:" line is the map of what it takes from the others.
+// This keeps every map exact: every shared name a file uses is listed, and nothing it doesn't use.
+test( 'every script\'s "Needs:" line lists exactly the shared names it uses', () =>
+{
+	const files = [ 'shared.js', 'hover-target.js', 'key-press.js', 'page-bridge.js', 'content.js', 'steam-page-click.js',
+		'background.js', 'settings-page.js', 'diagnostics.js', 'tabs.js', 'options.js' ];
+	const Code = ( file ) => Read( file ).replace( /\/\*[\s\S]*?\*\//g, '' ).replace( /^\s*\/\/.*$/gm, '' );
+	const sharedBy = Object.fromEntries( files.map( ( file ) => [ file, [ ...Read( file ).matchAll( /^var (\w+)/gm ) ].map( ( match ) => match[ 1 ] ) ] ) );
+
+	for( const file of files )
+	{
+		const needsLine = Read( file ).match( /^\/\/ Needs: ([\s\S]*?)\n\/\/\n/m );
+		expect( needsLine, `${file} has a "Needs:" line` ).not.toBeNull();
+
+		const listed = new Set( needsLine[ 1 ].replace( /\n\/\/ /g, ' ' ).match( /\b[A-Za-z_]\w*\b/g ) );
+		const code = Code( file );
+
+		for( const [ other, names ] of Object.entries( sharedBy ) )
+		{
+			if( other === file )
+			{
+				continue;
+			}
+
+			for( const name of names )
+			{
+				expect( listed.has( name ), `${file} ${listed.has( name ) ? 'lists' : 'uses'} ${name} from ${other}` ).toBe( new RegExp( `\\b${name}\\b` ).test( code ) );
+			}
+		}
+	}
 } );
