@@ -2,6 +2,21 @@
 
 What changed in each version. The newest is at the top.
 
+## 1.11.4
+
+### Changed
+
+- The settings page lines up: on a wide tab, the title and tabs sit in the same column as the settings. The message bar at the bottom spans the window with a soft shadow, instead of a box with content showing beside it, and the options are one list like the shortcuts.
+- An "Off" shortcut is an empty dashed slot instead of a greyed key, so it can't be mistaken for a locked one. Locked controls don't light up on hover, keys press down when clicked, and option rows light up under the mouse.
+- One look throughout: option titles in white like shortcut names, one corner size, the welcome and "couldn't read your settings" as notices like the others, and the key being recorded keeps its font.
+- Button text stays readable on hover: Steam's blue and green stop a shade darker, so every label reaches at least 4.5:1. That includes the green "Buy me a coffee" button at rest.
+- A refused key's message shows once, on its row. Screen readers still hear it.
+
+### For developers
+
+- options.css names its colours, corners, column and fonts in `:root`; no colour literal is left outside it. The two × buttons share `.icon-button`, the footer buttons `.btn-footer`.
+- New tests: text contrast on the coloured buttons and keys (read from options.css), the Off slot, the key being recorded staying blue under the mouse, and the refusal being spoken only.
+
 ## 1.11.3
 
 ### Changed
