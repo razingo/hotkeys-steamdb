@@ -156,7 +156,8 @@ test.describe( 'steamdb.info popup without the SteamDB extension', () =>
 
 		// The Store button flashes amber, and the bug report details say why
 		await expect( page.locator( '.hover-buttons a', { hasText: 'Store' } ) ).toHaveCSS( 'outline-color', FLASH.nothingDone );
-		await expect.poll( () => KeyResults( page ) ).toEqual( [ 'wishlist not-here', 'follow not-here', 'ignore not-here' ] );
+		// One run of them is one entry, like typing, so they can't push more useful ones out
+		await expect.poll( () => KeyResults( page ) ).toEqual( [ 'wishlist not-here' ] );
 	} );
 } );
 

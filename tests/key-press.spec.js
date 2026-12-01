@@ -30,17 +30,18 @@ const menu = { name: 'menu button' };
 
 const STORE_LINK = 'https://store.steampowered.com/app/730/';
 
-/** A hover target with these actions, and how many times it was looked for */
-const Target = ( actions ) =>
+/** A hover target with these actions (and the element that is the game, if any), and how many times it was looked for */
+const Target = ( actions, game ) =>
 {
-	const target = { searched: 0, find: () => ( target.searched++, { actions } ) };
+	const target = { searched: 0, find: () => ( target.searched++, { actions, game } ) };
 	return target;
 };
 
+// The popup's Store button is the game
 const SteamDbPopup = () => Target( {
 	store: { how: 'open', href: STORE_LINK, flash: button },
 	wishlist: { how: 'click', element: button, flash: button },
-} );
+}, button );
 
 const Decide = ( gate, { site = 'steamdb', steamOn = true, target = SteamDbPopup(), now = 10000, lastUsed = {} } = {} ) =>
 	DecidePress( gate, { site, steamOn, findTarget: target.find, now, lastUsed } );
@@ -84,6 +85,14 @@ test( 'nothing under the mouse: recorded, no flash, and the key is left to the p
 test( 'a game without a button for this action: not-here, the game flashes amber, and the key is still left to the page', () =>
 {
 	expect( Decide( { action: 'follow' } ) ).toEqual( { action: 'follow', result: 'not-here', prevent: false, flash: { element: button, ok: false } } );
+} );
+
+// The bug 1.10.0 had: Q on a game page flashed the Wishlist button, the first one it found
+test( 'on a game page, which names no game element, not-here flashes nothing', () =>
+{
+	const gamePage = Target( { wishlist: { how: 'page-click', element: button, flash: button } } );
+
+	expect( Decide( { action: 'store' }, { site: 'steam', target: gamePage } ) ).toEqual( { action: 'store', result: 'not-here', prevent: false } );
 } );
 
 // It flashes once background.js answers (page-bridge.js), so blue always means a tab opened

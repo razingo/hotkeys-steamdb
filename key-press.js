@@ -102,13 +102,13 @@ var DecidePress = ( () =>
 		}
 
 		// A game, but this action doesn't work on it here (e.g. Wishlist without the SteamDB extension, or Ignore on a
-		// sale tile): the key is still left alone, but the game flashes amber, so it's clear the key was heard
+		// sale tile): the key is still left alone, but the game flashes amber, so it's clear the key was heard. On a game
+		// page the whole page is the game, so nothing flashes there (Q on a game page, say).
 		const todo = target.actions[ action ];
 
 		if( !todo )
 		{
-			const [ any ] = Object.values( target.actions );
-			return { action, result: RESULTS.notHere, prevent: false, ...( any && { flash: { element: any.flash, ok: false } } ) };
+			return { action, result: RESULTS.notHere, prevent: false, ...( target.game && { flash: { element: target.game, ok: false } } ) };
 		}
 
 		const NothingDone = ( result ) => ( { action, result, prevent: true, flash: { element: todo.flash, ok: false } } );

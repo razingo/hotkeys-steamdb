@@ -110,10 +110,17 @@ test( 'T is left alone when there\'s no Ignore button', async( { page } ) =>
 test( 'Q is left alone: you\'re already on the store page', async( { page } ) =>
 {
 	await OpenWithContentScript( page, { url: URL, html: SteamStorePage() } );
+
+	// The pretend clock stands still, so a flash would still be on when it's checked
+	await page.clock.pauseAt( await page.evaluate( () => Date.now() + 200 ) );
 	await page.keyboard.press( 'KeyQ' );
 
 	expect( await page.evaluate( () => window.__sentMessages ) ).toEqual( [] );
 	expect( await KeysSeenByPage( page ) ).toEqual( [ 'KeyQ' ] );
+
+	// Nothing flashes: 1.10.0 flashed the Wishlist button amber here, as if wishlisting had failed
+	await expect.poll( () => KeyResults( page ) ).toEqual( [ 'store not-here' ] );
+	await expect( page.locator( '.queue_actions_ctn [style*="outline"]' ) ).toHaveCount( 0 );
 } );
 
 test( 'signed out: there are no buttons, so keys are left alone', async( { page } ) =>
