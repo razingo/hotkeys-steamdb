@@ -2,6 +2,19 @@
 
 What changed in each version. The newest is at the top.
 
+## 1.11.1
+
+### Fixed
+
+- 1.11.0's "the shortcuts work in tabs that were already open when you installed" did nothing in Chrome: Chrome only lets an extension find those tabs and add its scripts to them with host permissions for the sites, and listing content scripts for them doesn't count. The manifest now asks for the same two sites, steamdb.info and the Steam store, as host permissions. The install warning stays the same.
+- In the bug report details, "not-here" presses of different keys are separate entries again, so a report shows which keys were tried. The same key pressed again and again is still one entry.
+
+### For developers
+
+- `host_permissions` lists the content scripts' two sites, and a package test pins it to them.
+- New tests in real Chromium (tests/extension.spec.js): the background script finds open steamdb.info and Steam store tabs and adds the content scripts to them, and the host permissions add no install warning. The first one failed on 1.11.0.
+- background.js notes in its console when a tab can't take the scripts, instead of ignoring it.
+
 ## 1.11.0
 
 ### Added

@@ -143,3 +143,70 @@ test( 'on a Steam sale page, the packaged extension presses a tile\'s wishlist b
 
 	expect( ( await page.evaluate( () => window.clicks.wishlist ) )[ 0 ] ).toBe( '1111' );
 } );
+
+// On a fresh install, background.js adds the content scripts to steamdb.info and Steam store tabs that were already
+// open (Chrome doesn't). That needs Chrome to let it find those tabs and add scripts to them, which only a real
+// Chrome can say: the other tests fake the browser's API, and the fake never refuses.
+test( 'the background script can find open steamdb.info and Steam store tabs and add the content scripts to them', async() =>
+{
+	await context.route( 'https://steamdb.info/**', ( route ) => route.fulfill( { contentType: 'text/html', body: SteamDbPage() } ) );
+	await context.route( 'https://store.steampowered.com/**', ( route ) => route.fulfill( { contentType: 'text/html', body: SteamStorePage() } ) );
+
+	const worker = context.serviceWorkers()[ 0 ] ?? await context.waitForEvent( 'serviceworker' );
+	await ( await context.newPage() ).goto( 'https://steamdb.info/charts/' );
+	await ( await context.newPage() ).goto( 'https://store.steampowered.com/app/730/CounterStrike_2/' );
+
+	// The same calls AddToOpenTabs makes, with the manifest's own lists
+	const outcome = await worker.evaluate( async() =>
+	{
+		const results = [];
+
+		for( const { matches, js, world = 'ISOLATED' } of chrome.runtime.getManifest().content_scripts )
+		{
+			const tabs = await chrome.tabs.query( { url: matches } );
+			results.push( `${world}: ${tabs.length} tab(s)` );
+
+			for( const tab of tabs )
+			{
+				results.push( await chrome.scripting.executeScript( { target: { tabId: tab.id }, files: js, world } ).then( () => `${world}: added`, ( error ) => `${world}: ${error.message}` ) );
+			}
+		}
+
+		return results;
+	} );
+
+	expect( outcome ).toEqual( [
+		'ISOLATED: 2 tab(s)',
+		'ISOLATED: added',
+		'ISOLATED: added',
+		'MAIN: 1 tab(s)',
+		'MAIN: added',
+	] );
+} );
+
+// Asking for the two sites as host permissions must not show people anything new when they install or update
+test( 'host permissions for the content scripts\' two sites add no install warning', async() =>
+{
+	const worker = context.serviceWorkers()[ 0 ] ?? await context.waitForEvent( 'serviceworker' );
+
+	const warnings = await worker.evaluate( async() =>
+	{
+		if( !chrome.management?.getPermissionWarningsByManifest )
+		{
+			return null;
+		}
+
+		const manifest = chrome.runtime.getManifest();
+		const sites = [ ...new Set( manifest.content_scripts.flatMap( ( entry ) => entry.matches ) ) ];
+		const Warnings = ( m ) => chrome.management.getPermissionWarningsByManifest( JSON.stringify( m ) );
+
+		return {
+			without: await Warnings( { ...manifest, host_permissions: undefined } ),
+			with: await Warnings( { ...manifest, host_permissions: sites } ),
+		};
+	} );
+
+	test.skip( warnings === null, 'This Chromium doesn\'t let the extension ask for its install warnings' );
+	console.log( 'Install warnings:', JSON.stringify( warnings ) );
+	expect( warnings.with ).toEqual( warnings.without );
+} );

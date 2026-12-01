@@ -124,8 +124,10 @@ var KeyLog = ( () =>
 	const MAX = 10;
 
 	// Results that say the same thing every time, so a run of them on one site is one record: the first, saying
-	// when the run started. Typing a search can't push out the press you wanted to report.
+	// when the run started. Typing a search can't push out the press you wanted to report. For not-here the key
+	// matters (W, T and R on a game page are three different questions), so its runs are per key too.
 	const RUNS = new Set( [ 'typing', 'steam-off', 'not-here' ] );
+	const RUNS_PER_KEY = new Set( [ 'not-here' ] );
 
 	/**
 	 * The list after adding a record. A record that only continues a run leaves the list as it was, the very same
@@ -136,7 +138,9 @@ var KeyLog = ( () =>
 	{
 		const last = recent.at( -1 );
 
-		if( RUNS.has( record.result ) && last?.result === record.result && last.site === record.site )
+		const sameKey = !RUNS_PER_KEY.has( record.result ) || last?.action === record.action;
+
+		if( RUNS.has( record.result ) && last?.result === record.result && last.site === record.site && sameKey )
 		{
 			return recent;
 		}
