@@ -40,6 +40,18 @@ const InstallFakeExtensionApi = ( storage ) =>
 	const data = { sync: clone( storage.sync ) || {}, local: clone( storage.local ) || {} };
 	const listeners = [];
 
+	// Like the browser: only values that really changed are announced, nothing at all when nothing changed, and the
+	// announcement comes a moment after the write has finished, not during it
+	const Announce = ( changes, name ) =>
+	{
+		const changed = Object.fromEntries( Object.entries( changes ).filter( ( [ , { oldValue, newValue } ] ) => JSON.stringify( oldValue ) !== JSON.stringify( newValue ) ) );
+
+		if( Object.keys( changed ).length )
+		{
+			setTimeout( () => listeners.forEach( ( listener ) => listener( changed, name ) ) );
+		}
+	};
+
 	const Area = ( name ) => ( {
 		get: async( keys ) =>
 		{
@@ -91,10 +103,7 @@ const InstallFakeExtensionApi = ( storage ) =>
 				data[ name ][ key ] = clone( value );
 			}
 
-			for( const listener of listeners )
-			{
-				listener( changes, name );
-			}
+			Announce( changes, name );
 		},
 		remove: async( keys ) =>
 		{
@@ -112,10 +121,7 @@ const InstallFakeExtensionApi = ( storage ) =>
 				delete data[ name ][ key ];
 			}
 
-			for( const listener of listeners )
-			{
-				listener( changes, name );
-			}
+			Announce( changes, name );
 		},
 	} );
 
