@@ -10,7 +10,7 @@ const { LoadScripts } = require( './helpers' );
 
 test.skip( ( { browserName } ) => browserName !== 'chromium', 'No browser needed, runs once' );
 
-const { DecidePress, CooldownsOf, NormalizeSettings } = LoadScripts( [ 'shared.js', 'page-bridge.js', 'key-press.js' ] );
+const { DecidePress, CooldownsOf, NormalizeSettings } = LoadScripts( [ 'shared.js', 'rulebook.js', 'page-bridge.js', 'key-press.js' ] );
 
 // Stand-ins for the elements the hover target points at
 const button = { name: 'button' };

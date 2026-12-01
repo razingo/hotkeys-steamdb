@@ -1,7 +1,7 @@
 // @ts-check
 'use strict';
 
-// SettingsStore from shared.js, on a blank page with the pretend extension storage from helpers.js.
+// SettingsStore from store.js, on a blank page with the pretend extension storage from helpers.js.
 // No settings page and no clicking: each test calls the store and looks at what ended up in storage.
 
 const path = require( 'node:path' );
@@ -15,6 +15,7 @@ const OpenStore = async( page, storage ) =>
 	await page.route( 'https://extension.test/', ( route ) => route.fulfill( { contentType: 'text/html', body: '<!doctype html><title>test</title>' } ) );
 	await page.goto( 'https://extension.test/' );
 	await page.addScriptTag( { path: path.join( BUILT, 'shared.js' ) } );
+	await page.addScriptTag( { path: path.join( BUILT, 'store.js' ) } );
 };
 
 const Stored = ( page ) => page.evaluate( () => window.__storage );

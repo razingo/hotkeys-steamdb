@@ -13,7 +13,7 @@ test.skip( ( { browserName } ) => browserName !== 'chromium', 'No browser needed
 let page;
 test.beforeEach( () =>
 {
-	page = NodePage( [ 'shared.js', 'settings-page.js' ] );
+	page = NodePage( [ 'shared.js', 'rulebook.js', 'settings-page.js' ] );
 } );
 
 // Short ways to write events

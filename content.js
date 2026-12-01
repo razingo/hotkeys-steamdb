@@ -1,6 +1,7 @@
 'use strict';
 
-// Needs: SettingsStore, JudgeSettings, KeyLog, CooldownsOf, StoreRequest, LOG_PREFIX and ExtApi from shared.js; FindHoverTarget from
+// Needs: CooldownsOf, StoreRequest, LOG_PREFIX and ExtApi from shared.js; JudgeSettings from rulebook.js; SettingsStore and
+// KeyLog from store.js; FindHoverTarget from
 // hover-target.js; PageBridge from page-bridge.js; KeyGate and DecidePress from key-press.js
 //
 // Runs on steamdb.info (buttons in the game popup) and on the Steam store: game pages, the front page,

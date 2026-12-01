@@ -325,7 +325,7 @@ const NodePage = ( files, options ) =>
 
 // The extension's own defaults and timings, read by running its plain scripts here, so the tests can't drift from
 // them. From the source folder, since the build may not be there yet when this file is first loaded.
-const SHARED = LoadScripts( [ 'shared.js', 'page-bridge.js', 'key-press.js' ], { dir: ROOT } );
+const SHARED = LoadScripts( [ 'shared.js', 'rulebook.js', 'store.js', 'page-bridge.js', 'key-press.js' ], { dir: ROOT } );
 
 /**
  * Settings as the extension stores them: the defaults, with the given shortcuts and settings changed

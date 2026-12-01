@@ -1,8 +1,8 @@
 'use strict';
 
-// Needs: SettingsStore, KeyLog, SHORTCUT_ACTIONS, SETTINGS, STEAM_COOLDOWN, STORE_COOLDOWN_MS and ExtApi from shared.js;
-// SettingsPage, ApplyChange, RowView, PageView, SettingsView, SliderView, SecondsText and SETTINGS_PAGE_START from
-// settings-page.js;
+// Needs: SHORTCUT_ACTIONS, SETTINGS, STEAM_COOLDOWN, STORE_COOLDOWN_MS and ExtApi from shared.js; SettingsStore and
+// KeyLog from store.js; SettingsPage, ApplyChange, RowView, PageView, SettingsView, SliderView, SecondsText and
+// SETTINGS_PAGE_START from settings-page.js;
 // BugReportText from diagnostics.js
 //
 // The settings page and toolbar popup. settings-page.js decides everything on the page, and diagnostics.js gathers

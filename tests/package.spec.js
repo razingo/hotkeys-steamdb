@@ -11,6 +11,9 @@ const { ROOT, BUILT, ExtensionFiles, LoadScripts } = require( './helpers' );
 const manifest = JSON.parse( fs.readFileSync( path.join( ROOT, 'manifest.json' ), 'utf8' ) );
 const Read = ( file ) => fs.readFileSync( path.join( ROOT, file ), 'utf8' );
 
+/** The top-level names a script shares: its `var`s, including ones taken from an object like `var { A, B } = ...` */
+const SharedNames = ( file ) => [ ...Read( file ).matchAll( /^var (?:(\w+)|\{ ([\w, ]+) \})/gm ) ].flatMap( ( match ) => match[ 1 ] ? [ match[ 1 ] ] : match[ 2 ].split( ', ' ) );
+
 /** Runs these scripts together in Node and gives back what they share, so the checks use the real lists */
 const Shared = ( ...files ) => LoadScripts( files, { dir: ROOT } );
 
@@ -34,9 +37,11 @@ const SHIPPED = [
 	'options.html',
 	'options.js',
 	'page-bridge.js',
+	'rulebook.js',
 	'settings-page.js',
 	'shared.js',
 	'steam-page-click.js',
+	'store.js',
 	'tabs.js',
 ];
 
@@ -68,12 +73,13 @@ test( 'every file the manifest names is in the build', () =>
 	}
 } );
 
-test( 'content scripts load shared.js, hover-target.js, page-bridge.js and key-press.js first and only run on SteamDB and the Steam store', () =>
+test( 'content scripts load their helper scripts first, in order, and only run on SteamDB and the Steam store', () =>
 {
 	const [ script, steamPageClick ] = manifest.content_scripts;
 
-	// content.js uses names from all four, and key-press.js uses shared.js and page-bridge.js
-	expect( script.js ).toEqual( [ 'shared.js', 'hover-target.js', 'page-bridge.js', 'key-press.js', 'content.js' ] );
+	// Each script needs the ones before it: rulebook.js and store.js use shared.js, key-press.js uses the rulebook and
+	// page-bridge.js, and content.js uses them all
+	expect( script.js ).toEqual( [ 'shared.js', 'rulebook.js', 'store.js', 'hover-target.js', 'page-bridge.js', 'key-press.js', 'content.js' ] );
 	expect( script.matches ).toEqual( [ 'https://steamdb.info/*', 'https://store.steampowered.com/*' ] );
 
 	// Clicks Steam's javascript: links from the page's own context
@@ -159,16 +165,21 @@ test( 'every script and stylesheet options.html loads is packaged, with shared.j
 		expect( packaged.has( file ), `${file} is in the ZIP built by build.ps1` ).toBe( true );
 	}
 
-	// settings-page.js, diagnostics.js and options.js use names from shared.js, and options.js uses SettingsPage and
-	// the views from settings-page.js
+	// Each script comes after the ones it needs: the rulebook and the store use shared.js, settings-page.js and
+	// diagnostics.js use those, and options.js uses all of them
 	const scripts = loaded.filter( ( file ) => file.endsWith( '.js' ) );
 	expect( scripts[ 0 ] ).toBe( 'shared.js' );
-	expect( scripts.indexOf( 'settings-page.js' ) ).toBeGreaterThan( 0 );
-	expect( scripts.indexOf( 'settings-page.js' ) ).toBeLessThan( scripts.indexOf( 'options.js' ) );
 
-	// options.js asks diagnostics.js for the bug report details, and diagnostics.js uses shared.js
-	expect( scripts.indexOf( 'diagnostics.js' ) ).toBeGreaterThan( 0 );
-	expect( scripts.indexOf( 'diagnostics.js' ) ).toBeLessThan( scripts.indexOf( 'options.js' ) );
+	for( const [ file, needs ] of [ [ 'rulebook.js', [ 'shared.js' ] ], [ 'store.js', [ 'shared.js' ] ], [ 'settings-page.js', [ 'rulebook.js' ] ],
+		[ 'diagnostics.js', [ 'rulebook.js', 'store.js' ] ], [ 'options.js', [ 'store.js', 'settings-page.js', 'diagnostics.js' ] ] ] )
+	{
+		expect( scripts.indexOf( file ), `${file} is loaded` ).toBeGreaterThan( 0 );
+
+		for( const before of needs )
+		{
+			expect( scripts.indexOf( before ), `${before} comes before ${file}` ).toBeLessThan( scripts.indexOf( file ) );
+		}
+	}
 } );
 
 // page-bridge.js on one side and steam-page-click.js on the other can't share a file (one runs in the page's own
@@ -289,7 +300,7 @@ test( 'the README names every switch on the settings page the way the page does'
 // way the settings page writes them (SecondsText), so changing a number in shared.js means changing the docs too.
 test( 'the README gives the same cooldown and wait lengths as the code', () =>
 {
-	const { STEAM_COOLDOWN, STORE_COOLDOWN_MS, SecondsText, DecidePress } = Shared( 'shared.js', 'page-bridge.js', 'key-press.js', 'settings-page.js' );
+	const { STEAM_COOLDOWN, STORE_COOLDOWN_MS, SecondsText, DecidePress } = Shared( 'shared.js', 'rulebook.js', 'page-bridge.js', 'key-press.js', 'settings-page.js' );
 	const readme = Read( 'README.md' );
 
 	for( const phrase of [
@@ -339,11 +350,11 @@ test( 'the README sections the issue forms link to exist', () =>
 	}
 } );
 
-// Firefox runs each content script file separately: a top-level const or let in shared.js
+// Firefox runs each content script file separately: a top-level const or let in a helper script
 // can't be seen from content.js, which then stops working (this happened before 1.5.0)
-test( 'shared.js, hover-target.js, key-press.js and page-bridge.js declare their top-level names with var, so Firefox content scripts can see them', () =>
+test( 'every content script helper declares its top-level names with var, so Firefox content scripts can see them', () =>
 {
-	for( const file of [ 'shared.js', 'hover-target.js', 'key-press.js', 'page-bridge.js' ] )
+	for( const file of [ 'shared.js', 'rulebook.js', 'store.js', 'hover-target.js', 'key-press.js', 'page-bridge.js' ] )
 	{
 		const source = fs.readFileSync( path.join( ROOT, file ), 'utf8' );
 		const topLevel = source.split( '\n' ).filter( ( line ) => /^(const|let|class)\s/.test( line ) );
@@ -355,21 +366,21 @@ test( 'shared.js, hover-target.js, key-press.js and page-bridge.js declare their
 // Everything else in hover-target.js stays inside it, so it can't clash with names in the page or other scripts
 test( 'hover-target.js shares only FindHoverTarget', () =>
 {
-	const shared = [ ...Read( 'hover-target.js' ).matchAll( /^var (\w+)/gm ) ].map( ( match ) => match[ 1 ] );
+	const shared = SharedNames( 'hover-target.js' );
 
 	expect( shared ).toEqual( [ 'FindHoverTarget' ] );
 } );
 
 test( 'key-press.js shares only KeyGate and DecidePress', () =>
 {
-	const shared = [ ...Read( 'key-press.js' ).matchAll( /^var (\w+)/gm ) ].map( ( match ) => match[ 1 ] );
+	const shared = SharedNames( 'key-press.js' );
 
 	expect( shared ).toEqual( [ 'KeyGate', 'DecidePress' ] );
 } );
 
 test( 'page-bridge.js shares only PageBridge', () =>
 {
-	const shared = [ ...Read( 'page-bridge.js' ).matchAll( /^var (\w+)/gm ) ].map( ( match ) => match[ 1 ] );
+	const shared = SharedNames( 'page-bridge.js' );
 
 	expect( shared ).toEqual( [ 'PageBridge' ] );
 } );
@@ -378,7 +389,7 @@ test( 'page-bridge.js shares only PageBridge', () =>
 // can be checked against KEY_RESULTS both ways: no result without a sentence, no sentence for a result nobody makes.
 test( 'every result a key press can be recorded with has a sentence in KEY_RESULTS, and every sentence a result', () =>
 {
-	const sandbox = Shared( 'shared.js', 'page-bridge.js', 'key-press.js' );
+	const sandbox = Shared( 'shared.js', 'rulebook.js', 'page-bridge.js', 'key-press.js', 'diagnostics.js' );
 	const made = new Set( [ ...sandbox.DecidePress.RESULTS, ...sandbox.PageBridge.RESULTS ] );
 	expect( [ ...made ].sort() ).toEqual( Object.keys( sandbox.KEY_RESULTS ).sort() );
 } );
@@ -387,10 +398,10 @@ test( 'every result a key press can be recorded with has a sentence in KEY_RESUL
 // This keeps every map exact: every shared name a file uses is listed, and nothing it doesn't use.
 test( 'every script\'s "Needs:" line lists exactly the shared names it uses', () =>
 {
-	const files = [ 'shared.js', 'hover-target.js', 'key-press.js', 'page-bridge.js', 'content.js', 'steam-page-click.js',
+	const files = [ 'shared.js', 'rulebook.js', 'store.js', 'hover-target.js', 'key-press.js', 'page-bridge.js', 'content.js', 'steam-page-click.js',
 		'background.js', 'settings-page.js', 'diagnostics.js', 'tabs.js', 'options.js' ];
 	const Code = ( file ) => Read( file ).replace( /\/\*[\s\S]*?\*\//g, '' ).replace( /^\s*\/\/.*$/gm, '' );
-	const sharedBy = Object.fromEntries( files.map( ( file ) => [ file, [ ...Read( file ).matchAll( /^var (\w+)/gm ) ].map( ( match ) => match[ 1 ] ) ] ) );
+	const sharedBy = Object.fromEntries( files.map( ( file ) => [ file, SharedNames( file ) ] ) );
 
 	for( const file of files )
 	{

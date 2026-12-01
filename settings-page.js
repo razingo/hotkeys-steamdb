@@ -1,10 +1,10 @@
 'use strict';
 
-// Needs: SHORTCUT_ACTIONS, SETTINGS, CloneDefaults, PLATFORM, ModifierNames,
-// FormatShortcut, JudgeSettings and JudgeNewKey from shared.js
+// Needs: SHORTCUT_ACTIONS, SETTINGS and CloneDefaults from shared.js; PLATFORM, ModifierNames, FormatShortcut,
+// JudgeSettings and JudgeNewKey from rulebook.js
 //
 // Everything the settings page decides, as plain functions, so tests can feed them events and check what comes
-// out without a page or timing. Loaded only by options.html, after shared.js and before options.js.
+// out without a page or timing. Loaded only by options.html, after shared.js and rulebook.js and before options.js.
 //
 // - ShortcutFromEvent: a key press as a shortcut, named the way the rows show it
 // - RecordKey: what happens while a shortcut row waits for a new key (the key recorder)

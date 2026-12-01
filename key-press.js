@@ -1,6 +1,6 @@
 'use strict';
 
-// Needs: SHORTCUT_ACTIONS, ActionForKey and IsSteamStoreLink from shared.js; PageBridge from page-bridge.js
+// Needs: SHORTCUT_ACTIONS and IsSteamStoreLink from shared.js; ActionForKey from rulebook.js; PageBridge from page-bridge.js
 //
 // What one key press does, worked out without touching the page: KeyGate says whether it counts and as which
 // shortcut, then DecidePress what to do with it. Loaded after page-bridge.js, before content.js. content.js listens

@@ -9,11 +9,11 @@ const { NodePage, InstallFakeExtensionApi, Key, SettingsWith } = require( './hel
 
 test.skip( ( { browserName } ) => browserName !== 'chromium', 'No browser needed, runs once' );
 
-/** shared.js and diagnostics.js in Node, behind the pretend extension storage, with a page-like evaluate */
+/** The scripts the bug report details need, in Node, behind the pretend extension storage, with a page-like evaluate */
 let page;
 const Open = async( storage = {} ) =>
 {
-	page = NodePage( [ 'shared.js', 'diagnostics.js' ], { before: [ [ InstallFakeExtensionApi, storage ] ] } );
+	page = NodePage( [ 'shared.js', 'rulebook.js', 'store.js', 'diagnostics.js' ], { before: [ [ InstallFakeExtensionApi, storage ] ] } );
 };
 
 const WINDOWS_CHROME = { mac: false, windows: true, linux: false, firefox: false };
