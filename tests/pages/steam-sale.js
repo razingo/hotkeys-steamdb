@@ -6,7 +6,7 @@
 /**
  * A Steam sale page like /specials, built like the real one (checked on the live page while signed in): each game is a
  * tile whose link covers the image; while the mouse is over the tile, Steam adds an "Add to wishlist" /
- * "Remove from wishlist" button next to the link. There's no Ignore. Button presses are recorded in
+ * "Remove from wishlist" button next to the link, marked with a WishlistButton class (checked on a saved sale page). There's no Ignore. Button presses are recorded in
  * window.clicks.wishlist as app IDs ("remove:<app ID>" when removing).
  * @param {{signedIn?: boolean}} [options]
  */
@@ -18,7 +18,7 @@ const SteamSalePage = ( { signedIn = true } = {} ) => `<!doctype html>
 		<div class="tile Panel" data-app="${appid}">
 			<div class="hover-wrap">
 				<a href="https://store.steampowered.com/app/${appid}/${name}?snr=1_2300_4" onclick="clicks.opened++; return false"><img alt="" width="220" height="110"></a>
-				<div class="wishlist-button Panel" style="display: none"><div class="WishlistButtonText">Add to wishlist</div></div>
+				<div class="vlV-ugrnJq4- WishlistButton Panel" role="button" tabindex="0" style="display: none"><svg viewBox="0 0 100 100"></svg><div class="WishlistButtonText">Add to wishlist</div></div>
 			</div>
 		</div>` ).join( '' )}
 	</div>
@@ -29,7 +29,7 @@ const SteamSalePage = ( { signedIn = true } = {} ) => `<!doctype html>
 
 		for( const tile of document.querySelectorAll( '.tile' ) )
 		{
-			const button = tile.querySelector( '.wishlist-button' );
+			const button = tile.querySelector( '.WishlistButton' );
 			const text = button.querySelector( '.WishlistButtonText' );
 			${signedIn ? `tile.addEventListener( 'mouseenter', () => button.style.display = '' );
 			tile.addEventListener( 'mouseleave', () => button.style.display = 'none' );` : ''}

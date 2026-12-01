@@ -127,6 +127,19 @@ test.describe( 'capsules', () =>
 		expect( await KeysSeenByPage( page ) ).toEqual( [] );
 	} );
 
+	test( 'with Steam in Polish, W and R pick the Polish options', async( { page } ) =>
+	{
+		await OpenWithContentScript( page, { url: 'https://store.steampowered.com/', html: SteamFrontPage( { language: 'polish' } ) } );
+		await page.hover( 'a[href*="/app/555/"]' );
+
+		await page.keyboard.press( 'KeyW' );
+		await expect.poll( async() => ( await Clicks( page ) ).capsuleWishlist ).toEqual( [ '555' ] );
+
+		await page.clock.runFor( 1100 );
+		await page.keyboard.press( 'KeyR' );
+		await expect.poll( async() => ( await Clicks( page ) ).capsuleIgnore ).toEqual( [ '555' ] );
+	} );
+
 	test( 'R picks "Ignore Game" from the hovered capsule\'s menu', async( { page } ) =>
 	{
 		await page.hover( 'a[href*="/app/444/"]' );

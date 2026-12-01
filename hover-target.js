@@ -31,7 +31,8 @@
 /** @type {() => HoverTarget|null} */
 var FindHoverTarget = ( () =>
 {
-	// Buttons are found by their label, so this survives class name changes on the sites
+	// Most buttons are found by their label, so this survives class name changes on the sites. The game page is the
+	// exception: its buttons are found by Steam's ids first, so it works in every language (GAME_PAGE_AREAS below).
 	const LABELS = {
 		// SteamDB's popup and Steam's game page. Labels change after a click ("Wishlisted", "Unfollow", "Ignored"),
 		// hence the loose patterns.
@@ -51,6 +52,14 @@ var FindHoverTarget = ( () =>
 
 		// Text shown under SteamDB's popup screenshot, used to tell the popup apart from other "Store" links
 		popupHint: /click to view screenshots/i,
+	};
+
+	// Where a game page keeps each button: Wishlist has an area for each state, Follow and Ignore have both their
+	// states (say "Follow" and "Following") in one, with one of them hidden
+	const GAME_PAGE_AREAS = {
+		wishlist: '#add_to_wishlist_area, #add_to_wishlist_area_success',
+		follow: '.queue_actions_ctn .queue_btn_follow',
+		ignore: '.queue_actions_ctn .queue_btn_ignore',
 	};
 
 	const CLICKABLE = 'a, button, [role="button"]';
@@ -286,7 +295,15 @@ var FindHoverTarget = ( () =>
 			return STOP;
 		}
 
-		// Visible text only, so a wrapper around a hidden button doesn't count as the button
+		// Steam marks the button with a WishlistButton class, the same in every language
+		const marked = [ ...container.querySelectorAll( '.WishlistButton' ) ].find( IsVisible );
+
+		if( marked )
+		{
+			return marked;
+		}
+
+		// Otherwise by its English text. Visible text only, so a wrapper around a hidden button doesn't count as the button.
 		const matching = [ ...container.querySelectorAll( 'div, span, button, a' ) ].filter( ( el ) => IsVisible( el ) && LABELS.tileWishlist.test( VisibleTextOf( el ) ) );
 		return Innermost( matching )[ 0 ];
 	} );
@@ -333,8 +350,12 @@ var FindHoverTarget = ( () =>
 			return null;
 		}
 
+		// Found by Steam's own ids and classes, which are the same in every language. The English labels are only a
+		// fallback, in case Steam renames those.
 		const candidates = [ ...container.querySelectorAll( STEAM_CLICKABLE ) ].filter( IsVisible );
-		const [ wishlist, follow, ignore ] = [ 'wishlist', 'follow', 'ignore' ].map( ( action ) => Innermost( candidates.filter( ( el ) => LABELS.loose[ action ].test( LabelOf( el ) ) ) )[ 0 ] );
+		const ShownIn = ( areas ) => Innermost( [ ...document.querySelectorAll( areas ) ].flatMap( ( area ) => [ ...area.querySelectorAll( STEAM_CLICKABLE ) ] ).filter( IsVisible ) )[ 0 ];
+		const ByLabel = ( action ) => Innermost( candidates.filter( ( el ) => LABELS.loose[ action ].test( LabelOf( el ) ) ) )[ 0 ];
+		const [ wishlist, follow, ignore ] = [ 'wishlist', 'follow', 'ignore' ].map( ( action ) => ShownIn( GAME_PAGE_AREAS[ action ] ) ?? ByLabel( action ) );
 
 		// "Played on Another Platform" sits in the menu next to Ignore, which is usually closed.
 		// It's pressed while hidden, so it only counts when the Ignore button is there too.

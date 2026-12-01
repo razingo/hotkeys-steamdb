@@ -26,6 +26,15 @@ const IsVisible = ( el ) => el.checkVisibility?.( { checkOpacity: true, checkVis
 const ReportDone = ( el ) => el.dispatchEvent( new CustomEvent( 'hotkeys-steamdb:done', { bubbles: true } ) );
 const ReportUnavailable = ( el ) => el.dispatchEvent( new CustomEvent( 'hotkeys-steamdb:unavailable', { bubbles: true } ) );
 
+// Menu options have no ids or classes of their own, so they're picked by their text, in each language we have
+// real Steam pages of. English: "Add to wishlist", "Remove from wishlist", "Ignore Game", "Remove from ignore list".
+// Polish (seen on Steam in Polish): "Dodaj do listy życzeń", "Ignoruj grę", "Preferencje". Any form of "życzeń" and
+// "ignor" counts, so the remove options match too.
+const MENU_LABELS = {
+	wishlist: /wishlist|życzeń/i,
+	ignore: /ignor/i,
+};
+
 const VisibleOptions = ( selector ) => [ ...document.querySelectorAll( selector ) ].filter( IsVisible );
 
 /**
@@ -89,7 +98,7 @@ const ToggleDynamicItem = ( item, kind ) =>
 
 		if( optionsButton )
 		{
-			PickMenuOption( () => optionsButton.click(), '.ds_options_tooltip .option', kind === 'wishlist' ? /wishlist/i : /ignore/i, item );
+			PickMenuOption( () => optionsButton.click(), '.ds_options_tooltip .option', MENU_LABELS[ kind ], item );
 		}
 		else
 		{
@@ -137,7 +146,7 @@ const PickFromCapsuleMenu = ( menuButton, label ) =>
 	}
 };
 
-document.addEventListener( 'hotkeys-steamdb:capsule-wishlist', ( e ) => PickFromCapsuleMenu( e.target, /wishlist/i ) );
-document.addEventListener( 'hotkeys-steamdb:capsule-ignore', ( e ) => PickFromCapsuleMenu( e.target, /ignore/i ) );
+document.addEventListener( 'hotkeys-steamdb:capsule-wishlist', ( e ) => PickFromCapsuleMenu( e.target, MENU_LABELS.wishlist ) );
+document.addEventListener( 'hotkeys-steamdb:capsule-ignore', ( e ) => PickFromCapsuleMenu( e.target, MENU_LABELS.ignore ) );
 
 } )();

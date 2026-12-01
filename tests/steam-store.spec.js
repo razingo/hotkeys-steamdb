@@ -62,6 +62,24 @@ test( 'when nothing in the page answers, the press flashes amber after a second 
 	await expect.poll( () => KeyResults( page ) ).toEqual( [ 'wishlist no-answer' ] );
 } );
 
+// Steam in another language: none of the labels are English. Text made up on purpose, so it can't match by chance.
+test( 'the buttons are found by Steam ids, so W, E, R and T work whatever language Steam is in', async( { page } ) =>
+{
+	await OpenWithContentScript( page, { url: URL, html: SteamStorePage() } );
+	await page.evaluate( () =>
+	{
+		for( const label of document.querySelectorAll( '.queue_actions_ctn span, .option_title, .queue_menu_option_label' ) )
+		{
+			label.textContent = 'Zzz';
+		}
+	} );
+
+	await PressEach( page, [ 'KeyW', 'KeyE', 'KeyR', 'KeyT' ] );
+
+	expect( await Clicks( page ) ).toMatchObject( { wishlist: 1, follow: 1, ignore: 1, ignoreElsewhere: 1 } );
+	expect( await KeysSeenByPage( page ) ).toEqual( [] );
+} );
+
 test( 'pressing again undoes it: the shown button is the one pressed', async( { page } ) =>
 {
 	await OpenWithContentScript( page, { url: URL, html: SteamStorePage( { wishlisted: true, following: true, ignored: true } ) } );

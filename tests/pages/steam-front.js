@@ -5,6 +5,11 @@
 
 const { FakeDynamicStore } = require( './dynamic-store' );
 
+const CAPSULE_MENU = {
+	english: { wishlist: 'Add to wishlist', unwishlist: 'Remove from wishlist', ignore: 'Ignore Game', unignore: 'Remove from ignore list', preferences: 'Preferences' },
+	polish: { wishlist: 'Dodaj do listy życzeń', unwishlist: 'Usuń z listy życzeń', ignore: 'Ignoruj grę', unignore: 'Usuń z listy ignorowanych', preferences: 'Preferencje' },
+};
+
 /**
  * Steam's front page, built like the real one (checked on the live page while signed in):
  * - the header's "Wishlist" link, which must never be pressed
@@ -16,8 +21,12 @@ const { FakeDynamicStore } = require( './dynamic-store' );
  * - a plain link to a game
  * Steam's own wishlist functions record into window.clicks.wishlist / .ignore, capsule menus into
  * .capsuleWishlist / .capsuleIgnore ("remove:<app ID>" when removing), and buttons into their own counters.
+ * language polish gives the capsule menu Polish options. The add options and "Preferencje" are as seen on Steam in
+ * Polish; the menu closes when the page is saved, so the remove options are the likely wording, not a copy.
+ * @param {{language?: 'english'|'polish'}} [options]
  */
-const SteamFrontPage = () => `<!doctype html>
+const SteamFrontPage = ( { language = 'english' } = {} ) => `<!doctype html>
+	<meta charset="utf-8">
 	<title>Welcome to Steam</title>
 	<header style="height: 60px"><a id="header-wishlist" href="https://store.steampowered.com/wishlist/" onclick="clicks.headerWishlist++; return false">Wishlist (2)</a> <span id="account_pulldown">Account</span></header>
 	<div class="home_page_content" style="padding: 20px">
@@ -77,9 +86,10 @@ const SteamFrontPage = () => `<!doctype html>
 					const ignored = capsuleState.ignored.has( appid );
 					const menu = document.createElement( 'div' );
 					menu.className = 'contextMenuPopup visible ready';
-					menu.innerHTML = '<div class="contextMenuItem" role="menuitem" data-choice="wishlist">' + ( wishlisted ? 'Remove from wishlist' : 'Add to wishlist' ) + '</div>' +
-						'<div class="contextMenuItem" role="menuitem" data-choice="ignore">' + ( ignored ? 'Remove from ignore list' : 'Ignore Game' ) + '</div>' +
-						'<div class="contextMenuItem" role="menuitem">Preferences</div>';
+					const text = ${JSON.stringify( CAPSULE_MENU[ language ] )};
+					menu.innerHTML = '<div class="contextMenuItem" role="menuitem" data-choice="wishlist">' + ( wishlisted ? text.unwishlist : text.wishlist ) + '</div>' +
+						'<div class="contextMenuItem" role="menuitem" data-choice="ignore">' + ( ignored ? text.unignore : text.ignore ) + '</div>' +
+						'<div class="contextMenuItem" role="menuitem">' + text.preferences + '</div>';
 					menu.addEventListener( 'click', ( event ) =>
 					{
 						const choice = event.target.closest( '.contextMenuItem' ).dataset.choice;
