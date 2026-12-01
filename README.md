@@ -187,7 +187,7 @@ To raise the version for a release (`patch` for fixes, `minor` for something new
 powershell -ExecutionPolicy Bypass -File bump.ps1 patch
 ```
 
-The tests run the extension's scripts in Chromium and Firefox on mock SteamDB and Steam store pages, test the settings page, and load the packaged extension into Chromium. The mock pages use Playwright's pretend clock, so tests skip ahead past the one-second cooldown instead of waiting for it. GitHub runs them, plus Firefox's add-on validator (`web-ext lint`), on every push.
+The tests run the extension's scripts in Chromium and Firefox on mock SteamDB and Steam store pages, test the settings page, and load the packaged extension into Chromium. The mock pages use Playwright's pretend clock, so tests skip ahead past the one-second cooldown instead of waiting for it. `tests/fixtures/` holds a few parts of real Steam pages, saved while signed in and trimmed to what the extension looks at, with nothing personal left; `tests/real-pages.spec.js` checks the finders against them. GitHub runs them, plus Firefox's add-on validator (`web-ext lint`), on every push.
 
 ## Troubleshooting
 

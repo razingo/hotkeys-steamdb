@@ -20,6 +20,7 @@ What changed in each version. The newest is at the top.
 - `key-recorder.js` is merged into `settings-page.js`: `SettingsPage` takes every event on the settings page and returns one list of effects, and `RowView` gives each row's text and spoken label.
 - Every test loads the built extension from `dist/extension`, `build.ps1` ships anything `options.html` loads itself, and CI builds once.
 - `hover-target.js` has one finder per layout, sharing one set of helpers, in the same order as before.
+- Test samples saved from the real Steam store (the front page and search results, trimmed and with nothing personal left) in `tests/fixtures/`, checked by `tests/real-pages.spec.js`.
 
 ## 1.7.6
 
