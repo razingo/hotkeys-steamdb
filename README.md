@@ -186,11 +186,17 @@ powershell -ExecutionPolicy Bypass -File build.ps1
 npm run lint
 ```
 
-To raise the version for a release (`patch` for fixes, `minor` for something new):
+To make a release: raise the version (`patch` for fixes, `minor` for something new), fill in the new CHANGELOG section, and merge that through a pull request. Then push a tag for the merged commit on `main`:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File bump.ps1 patch
 ```
+
+```powershell
+git tag v1.8.1; git push origin v1.8.1
+```
+
+The tag starts `.github/workflows/release.yml`. It checks the tag matches `manifest.json` and the newest CHANGELOG heading, runs the tests, builds the ZIP and publishes the GitHub release with that ZIP and the CHANGELOG section as notes. What people download from Releases is exactly what was tested.
 
 The tests run the extension's scripts in Chromium and Firefox on mock SteamDB and Steam store pages, test the settings page, and load the packaged extension into Chromium. The mock pages use Playwright's pretend clock, so tests skip ahead past the one-second cooldown instead of waiting for it. `tests/fixtures/` holds a few parts of real Steam pages, saved while signed in and trimmed to what the extension looks at, with nothing personal left; `tests/real-pages.spec.js` checks the finders against them. GitHub runs them, plus Firefox's add-on validator (`web-ext lint`), on every push.
 
