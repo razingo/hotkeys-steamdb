@@ -267,3 +267,38 @@ test( 'a change that fails doesn\'t stop the next one', async( { page } ) =>
 
 	expect( results ).toEqual( [ 'failed', true ] );
 } );
+
+test.describe( 'what was stored, made into settings', () =>
+{
+	test( 'a stored cooldown that is not a number, is out of range or off a step is made into one the slider can show', async( { page } ) =>
+	{
+		await OpenStore( page, {} );
+
+		const stored = await page.evaluate( () => [ 750, 10, 99999, 777, '300', NaN, undefined ]
+			.map( ( steamCooldownMs ) => NormalizeSettings( { steamCooldownMs } ).steamCooldownMs ) );
+
+		expect( stored ).toEqual( [ 750, 250, 2000, 800, 500, 500, 500 ] );
+	} );
+
+	test( 'a switch that is not true or false keeps its default', async( { page } ) =>
+	{
+		await OpenStore( page, {} );
+
+		expect( await page.evaluate( () => NormalizeSettings( { storeInBackground: 'no', steamStorePages: false } ) ) ).toMatchObject( { storeInBackground: true, steamStorePages: false } );
+	} );
+
+	// Otherwise turning sync on could ask "which settings?" over a slider neither side uses
+	test( 'sync ignores a different cooldown while "Change the cooldown" is off on both sides, and not otherwise', async( { page } ) =>
+	{
+		await OpenStore( page, {} );
+
+		const same = await page.evaluate( () => [
+			SameSettings( { customCooldown: false, steamCooldownMs: 800 }, { customCooldown: false, steamCooldownMs: 1500 } ),
+			SameSettings( { customCooldown: true, steamCooldownMs: 800 }, { customCooldown: false, steamCooldownMs: 1500 } ),
+			SameSettings( { customCooldown: true, steamCooldownMs: 800 }, { customCooldown: true, steamCooldownMs: 1500 } ),
+			SameSettings( { customCooldown: true, steamCooldownMs: 800 }, { customCooldown: true, steamCooldownMs: 800 } ),
+		] );
+
+		expect( same ).toEqual( [ true, false, false, true ] );
+	} );
+} );

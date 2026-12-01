@@ -38,30 +38,12 @@ var PlainKey = ( letter ) => ( {
 	meta: false,
 } );
 
-// The on/off settings that aren't shortcuts. The defaults, loading and the "same settings?" check used by sync
-// are all built from this list, so a new option is one line here plus its checkbox on the settings page
-// (an input with data-option="<its id>" in options.html; tests/package.spec.js checks they match).
-var OPTIONS = [
-	// Open the store page in a background tab instead of switching to it
-	{ id: 'storeInBackground', default: true },
-	// Shortcuts also work on the Steam store, not just on steamdb.info
-	{ id: 'steamStorePages', default: true },
-	// Use your own cooldown for Wishlist, Follow and Ignore (steamCooldownMs) instead of the default
-	{ id: 'customCooldown', default: false },
-];
-
 // How long a press keeps its cooldown group shut, in ms. key-press.js explains why there's one at all.
 // Store's only stops a double press opening two tabs. The one for Wishlist, Follow and both Ignores can be changed
 // on the settings page once "customCooldown" is on, in steps between min and max. Below min, Steam might start
 // turning requests down for a while.
 var STORE_COOLDOWN_MS = 1000;
 var STEAM_COOLDOWN = { default: 500, min: 250, max: 2000, step: 50 };
-
-/** Each cooldown group's length with these settings, for DecidePress @param {Settings} settings */
-var CooldownsOf = ( settings ) => ( {
-	'store': STORE_COOLDOWN_MS,
-	'steam-request': settings.customCooldown ? settings.steamCooldownMs : STEAM_COOLDOWN.default,
-} );
 
 /** A stored cooldown made into one the slider can show: a number, in range, on a step. Anything else gives null. */
 var ValidCooldown = ( ms ) =>
@@ -75,6 +57,30 @@ var ValidCooldown = ( ms ) =>
 	return Math.min( max, Math.max( min, Math.round( ms / step ) * step ) );
 };
 
+/** An on/off setting @param {string} id @param {boolean} on its default */
+var Switch = ( id, on ) => ( { id, default: on, kind: 'switch', Valid: ( stored ) => typeof stored === 'boolean' ? stored : null } );
+
+// Every setting that isn't a shortcut. The defaults, loading, the "same settings?" check used by sync and the bug
+// report details are all built from this list, so a new setting is one line here plus its control on the settings
+// page, marked with data-setting="<its id>" in options.html (tests/package.spec.js checks they match).
+//  - Valid: turns what was stored into a value the setting can have, or null to keep the default
+//  - onlyWith: the switch it needs. While that's off this setting does nothing, so sync doesn't count a difference.
+var SETTINGS = [
+	// Open the store page in a background tab instead of switching to it
+	Switch( 'storeInBackground', true ),
+	// Shortcuts also work on the Steam store, not just on steamdb.info
+	Switch( 'steamStorePages', true ),
+	// Use your own cooldown for Wishlist, Follow and Ignore instead of the default
+	Switch( 'customCooldown', false ),
+	{ id: 'steamCooldownMs', default: STEAM_COOLDOWN.default, kind: 'slider', Valid: ValidCooldown, onlyWith: 'customCooldown' },
+];
+
+/** Each cooldown group's length with these settings, for DecidePress @param {Settings} settings */
+var CooldownsOf = ( settings ) => ( {
+	'store': STORE_COOLDOWN_MS,
+	'steam-request': settings.customCooldown ? settings.steamCooldownMs : STEAM_COOLDOWN.default,
+} );
+
 /** @type {Settings} */
 var DEFAULT_SETTINGS = {
 	shortcuts: {
@@ -84,8 +90,7 @@ var DEFAULT_SETTINGS = {
 		ignore: PlainKey( 'R' ),
 		ignoreElsewhere: PlainKey( 'T' ),
 	},
-	...Object.fromEntries( OPTIONS.map( ( option ) => [ option.id, option.default ] ) ),
-	steamCooldownMs: STEAM_COOLDOWN.default,
+	...Object.fromEntries( SETTINGS.map( ( setting ) => [ setting.id, setting.default ] ) ),
 };
 
 var ExtApi = globalThis.browser ?? globalThis.chrome;
@@ -288,15 +293,10 @@ var NormalizeSettings = ( stored ) =>
 		return settings;
 	}
 
-	for( const { id } of OPTIONS )
+	for( const { id, Valid } of SETTINGS )
 	{
-		if( typeof stored[ id ] === 'boolean' )
-		{
-			settings[ id ] = stored[ id ];
-		}
+		settings[ id ] = Valid( stored[ id ] ) ?? settings[ id ];
 	}
-
-	settings.steamCooldownMs = ValidCooldown( stored.steamCooldownMs ) ?? settings.steamCooldownMs;
 
 	for( const { id } of SHORTCUT_ACTIONS )
 	{
@@ -319,8 +319,10 @@ var SameSettings = ( a, b ) =>
 	const first = NormalizeSettings( a );
 	const second = NormalizeSettings( b );
 
-	return OPTIONS.every( ( { id } ) => first[ id ] === second[ id ] ) &&
-		first.steamCooldownMs === second.steamCooldownMs &&
+	// A setting that does nothing on either side, like the cooldown with "customCooldown" off on both, isn't a difference
+	const Unused = ( { onlyWith } ) => !!onlyWith && !first[ onlyWith ] && !second[ onlyWith ];
+
+	return SETTINGS.every( ( setting ) => Unused( setting ) || first[ setting.id ] === second[ setting.id ] ) &&
 		SHORTCUT_ACTIONS.every( ( { id } ) =>
 		{
 			const x = first.shortcuts[ id ];

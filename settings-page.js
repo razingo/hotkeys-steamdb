@@ -162,16 +162,16 @@ var RecordKey = ( state, event, settings ) =>
  *   {type: 'sync-done', on: boolean, keep?: string, result: string} | {type: 'sync-failed', on: boolean, message: string} |
  *   {type: 'reset-click'} | {type: 'reset-timeout'} | {type: 'reset-blur'} |
  *   {type: 'saved', written: boolean} | {type: 'save-failed', message: string} |
- *   {type: 'option', id: string, on: boolean} | {type: 'cooldown', ms: number} |
+ *   {type: 'set', id: string, value: boolean|number} |
  *   {type: 'details-copy'} | {type: 'details-copied'} | {type: 'details-copy-blocked'} |
  *   {type: 'details-failed', message: string} | {type: 'details-clear'} | {type: 'details-cleared'} |
  *   {type: 'details-clear-failed', message: string}} SettingsPageEvent
  *   clear: the row's × button. stored: the settings store's watch reported in. sync-done and sync-failed:
- *   SettingsStore.setSync finished. saved and save-failed: SettingsStore.update finished. option: an on/off option's
- *   checkbox. cooldown: the cooldown slider was let go at ms. details-copy and details-clear: the About tab's bug report buttons; details-copied and the rest say how
+ *   SettingsStore.setSync finished. saved and save-failed: SettingsStore.update finished. set: a switch or the
+ *   slider of one of SETTINGS (shared.js) changed. details-copy and details-clear: the About tab's bug report buttons; details-copied and the rest say how
  *   that went (the clipboard and storage are options.js's job).
  *
- * @typedef {{save: string, shortcut: Shortcut} | {turnOff: string} | {setOption: {id: string, on: boolean}} | {setCooldown: number} |
+ * @typedef {{save: string, shortcut: Shortcut} | {turnOff: string} | {set: {id: string, value: boolean|number}} |
  *   {setSync: {on: boolean, keep?: string}} | {focus: string} | {status: string, error?: boolean, spokenOnly?: boolean} | {armReset: number} |
  *   {reset: true} | {putBack: true} | {copyDetails: true} | {clearDetails: true}} SettingsPageEffect
  *   focus is an element id. status is also what screen readers hear: the status line is a polite live region, below
@@ -186,7 +186,7 @@ var SETTINGS_PAGE_START = { switchOn: false, syncBusy: false, asking: false, res
 
 // What changes the settings. None of it works while the settings couldn't be read: saving would replace yours with
 // the defaults on screen, and the store refuses to write after a failed read anyway.
-var CHANGING_EVENTS = new Set( [ 'click', 'keydown', 'clear', 'option', 'cooldown', 'sync-switch', 'sync-answer', 'reset-click' ] );
+var CHANGING_EVENTS = new Set( [ 'click', 'keydown', 'clear', 'set', 'sync-switch', 'sync-answer', 'reset-click' ] );
 
 // Shown for as long as the settings can't be read
 var UNREADABLE_MESSAGE = 'Couldn\'t read your settings, so nothing here can be changed right now. Your settings weren\'t lost. Reopen this page to try again.';
@@ -327,11 +327,8 @@ var SettingsPage = ( state, event, settings = null ) =>
 		case 'save-failed':
 			return Result( { note: '' }, [ { putBack: true }, { status: `Couldn't save: ${event.message}`, error: true } ] );
 
-		case 'option':
-			return Result( {}, [ { setOption: { id: event.id, on: event.on } } ] );
-
-		case 'cooldown':
-			return Result( {}, [ { setCooldown: event.ms } ] );
+		case 'set':
+			return Result( {}, [ { set: { id: event.id, value: event.value } } ] );
 
 		// The bug report details are always there to copy, even when the settings couldn't be read: that's
 		// when they're needed most

@@ -18,8 +18,8 @@
 	const unreadable = document.getElementById( 'unreadable' );
 	const RESET_LABEL = resetButton.textContent;
 
-	// One checkbox per on/off option, marked with data-option="<its id in OPTIONS>" in options.html
-	const optionBoxes = /** @type {HTMLInputElement[]} */ ( [ ...document.querySelectorAll( 'input[data-option]' ) ] );
+	// One switch per on/off setting, marked with data-setting="<its id in SETTINGS>" in options.html
+	const switches = /** @type {HTMLInputElement[]} */ ( [ ...document.querySelectorAll( 'input[type="checkbox"][data-setting]' ) ] );
 
 	// The cooldown slider, shown while "Change the cooldown" is on. Its range comes from shared.js.
 	const cooldownSetting = document.getElementById( 'cooldown-setting' );
@@ -126,9 +126,9 @@
 			warning.hidden = !row.warning;
 		}
 
-		for( const box of optionBoxes )
+		for( const box of switches )
 		{
-			box.checked = settings[ box.dataset.option ];
+			box.checked = settings[ box.dataset.setting ];
 			box.disabled = locked;
 		}
 
@@ -201,18 +201,11 @@
 					s.shortcuts[ effect.save ] = effect.shortcut;
 				} );
 			}
-			else if( 'setOption' in effect )
+			else if( 'set' in effect )
 			{
 				Change( ( s ) =>
 				{
-					s[ effect.setOption.id ] = effect.setOption.on;
-				} );
-			}
-			else if( 'setCooldown' in effect )
-			{
-				Change( ( s ) =>
-				{
-					s.steamCooldownMs = effect.setCooldown;
+					s[ effect.set.id ] = effect.set.value;
 				} );
 			}
 			else if( 'copyDetails' in effect )
@@ -310,14 +303,14 @@
 
 	document.addEventListener( 'keyup', ( e ) => Dispatch( e ) );
 
-	for( const box of optionBoxes )
+	for( const box of switches )
 	{
-		box.addEventListener( 'change', () => Dispatch( { type: 'option', id: box.dataset.option, on: box.checked } ) );
+		box.addEventListener( 'change', () => Dispatch( { type: 'set', id: box.dataset.setting, value: box.checked } ) );
 	}
 
 	// The number follows the slider as it moves; it's saved once it's let go (or after each arrow key)
 	cooldown.addEventListener( 'input', () => ShowCooldown( ValidCooldown( Number( cooldown.value ) ) ) );
-	cooldown.addEventListener( 'change', () => Dispatch( { type: 'cooldown', ms: ValidCooldown( Number( cooldown.value ) ) } ) );
+	cooldown.addEventListener( 'change', () => Dispatch( { type: 'set', id: cooldown.dataset.setting, value: ValidCooldown( Number( cooldown.value ) ) } ) );
 
 	syncSettings.addEventListener( 'change', () => Dispatch( { type: 'sync-switch', on: syncSettings.checked } ) );
 	document.getElementById( 'sync-keep-this' ).addEventListener( 'click', () => Dispatch( { type: 'sync-answer', keep: 'this' } ) );

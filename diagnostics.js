@@ -1,6 +1,6 @@
 'use strict';
 
-// Needs: SettingsStore, KeyLog, KEY_RESULTS, SHORTCUT_ACTIONS, OPTIONS, JudgeSettings, FormatShortcut, PLATFORM and
+// Needs: SettingsStore, KeyLog, KEY_RESULTS, SHORTCUT_ACTIONS, SETTINGS, JudgeSettings, FormatShortcut, PLATFORM and
 // ExtApi from shared.js
 //
 // The details the About tab copies for a bug report. Loaded only by options.html, after shared.js.
@@ -53,8 +53,11 @@ var BugReportDetails = ( { version, browser, platform, syncOn, settings, recent,
 				return `  ${name}: ${shortcut ? FormatShortcut( shortcut, platform ) : 'off'}${verdict === 'ok' ? '' : ` (${verdict}: ${reason})`}`;
 			} ),
 			'Options:',
-			...OPTIONS.map( ( { id } ) => `  ${id}: ${settings[ id ] ? 'on' : 'off'}` ),
-			`  steamCooldownMs: ${settings.steamCooldownMs}${settings.customCooldown ? '' : ' (not used, customCooldown is off)'}`,
+			...SETTINGS.map( ( { id, kind, onlyWith } ) =>
+			{
+				const value = kind === 'switch' ? ( settings[ id ] ? 'on' : 'off' ) : settings[ id ];
+				return `  ${id}: ${value}${onlyWith && !settings[ onlyWith ] ? ` (not used, ${onlyWith} is off)` : ''}`;
+			} ),
 		);
 	}
 	else

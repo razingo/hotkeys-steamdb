@@ -11,6 +11,21 @@ const { ROOT, BUILT, ExtensionFiles } = require( './helpers' );
 const manifest = JSON.parse( fs.readFileSync( path.join( ROOT, 'manifest.json' ), 'utf8' ) );
 const Read = ( file ) => fs.readFileSync( path.join( ROOT, file ), 'utf8' );
 
+/** Runs these scripts together in Node and gives back what they share, so the checks use the real lists */
+const Shared = ( ...files ) =>
+{
+	const vm = require( 'node:vm' );
+	const sandbox = { navigator: { platform: '', userAgent: '' }, console, URL };
+	vm.createContext( sandbox );
+
+	for( const file of files )
+	{
+		vm.runInContext( Read( file ), sandbox );
+	}
+
+	return sandbox;
+};
+
 test.skip( ( { browserName } ) => browserName !== 'chromium', 'No browser needed, runs once' );
 
 // What the ZIP should hold, written out by hand on purpose: build.ps1 works the list out from manifest.json and
@@ -177,15 +192,15 @@ test( 'every event key-press.js plans to send to the page has a listener there, 
 	expect( content ).toContain( 'hotkeys-steamdb:${answer}:${press.id}' );
 } );
 
-// A new option is one line in OPTIONS plus one checkbox marked with its id, which options.js wires up by itself
-test( 'every option in OPTIONS has exactly one checkbox on the settings page, and every checkbox has an option', () =>
+// A new setting is one line in SETTINGS plus one control marked with its id, which options.js wires up by itself
+test( 'every setting in SETTINGS has exactly one control on the settings page, of its kind, and every control a setting', () =>
 {
-	const list = Read( 'shared.js' ).match( /var OPTIONS = \[([\s\S]*?)\];/ )[ 1 ];
-	const options = [ ...list.matchAll( /id: '(\w+)'/g ) ].map( ( match ) => match[ 1 ] );
-	const boxes = [ ...Read( 'options.html' ).matchAll( /data-option="(\w+)"/g ) ].map( ( match ) => match[ 1 ] );
+	const { SETTINGS } = Shared( 'shared.js' );
+	const TYPES = { switch: 'checkbox', slider: 'range' };
+	const controls = [ ...Read( 'options.html' ).matchAll( /<input type="(\w+)"[^>]*data-setting="(\w+)"/g ) ].map( ( [ , type, id ] ) => `${id} ${type}` );
 
-	expect( options.length ).toBeGreaterThan( 0 );
-	expect( [ ...boxes ].sort() ).toEqual( [ ...options ].sort() );
+	expect( SETTINGS.length ).toBeGreaterThan( 0 );
+	expect( controls.sort() ).toEqual( SETTINGS.map( ( { id, kind } ) => `${id} ${TYPES[ kind ]}` ).sort() );
 } );
 
 // Only the settings page records keys and has a sync switch, so Steam and SteamDB pages don't load those files
@@ -327,15 +342,7 @@ test( 'page-bridge.js shares only PageBridge', () =>
 // can be checked against KEY_RESULTS both ways: no result without a sentence, no sentence for a result nobody makes.
 test( 'every result a key press can be recorded with has a sentence in KEY_RESULTS, and every sentence a result', () =>
 {
-	const vm = require( 'node:vm' );
-	const sandbox = { navigator: { platform: '', userAgent: '' }, console, URL };
-	vm.createContext( sandbox );
-
-	for( const file of [ 'shared.js', 'key-press.js', 'page-bridge.js' ] )
-	{
-		vm.runInContext( Read( file ), sandbox );
-	}
-
+	const sandbox = Shared( 'shared.js', 'key-press.js', 'page-bridge.js' );
 	const made = new Set( [ ...sandbox.DecidePress.RESULTS, ...sandbox.PageBridge.RESULTS ] );
 	expect( [ ...made ].sort() ).toEqual( Object.keys( sandbox.KEY_RESULTS ).sort() );
 } );
