@@ -6,7 +6,7 @@
 	--panel: rgba(0, 0, 0, 0.2);
 	--panel-border: rgba(255, 255, 255, 0.06);
 	--text: #c7d5e0;
-	--text-strong: #fff;
+	--text-strong: #ffffff;
 	--muted: #8f98a0;
 	--accent: #66c0f4;
 	--accent-dim: rgba(102, 192, 244, 0.2);
@@ -15,11 +15,12 @@
 	--danger: #ff7b6b;
 	--warning: #e8b64c;
 	--notice: rgba(102, 192, 244, 0.08);
-	--green-from: #75b022;
-	--green-to: #588a1b;
+	/* Steam's green, a shade darker than Steam's own so its text stays readable (4.5:1, tests/package.spec.js) */
+	--green-from: #466f13;
+	--green-to: #3a5e10;
 	--green-text: #d2efa9;
-	--green-hover-from: #8ed629;
-	--green-hover-to: #6aa621;
+	--green-hover-from: #4f7d17;
+	--green-hover-to: #416a12;
 
 	/* The one column everything lines up to: header, content and footer */
 	--column: 520px;
@@ -35,11 +36,12 @@
 	--key-hover-top: #47596b;
 	--key-hover-bottom: #3a4a5b;
 
-	/* A key being recorded, and Steam's light blue hover on buttons */
-	--recording-from: #47bfff;
+	/* A key being recorded, and Steam's blue hover on buttons. Their light ends stop a shade darker than Steam's,
+	   so white text on them stays readable (4.5:1, tests/package.spec.js). */
+	--recording-from: #256fbf;
 	--recording-to: #1a44c2;
-	--hover-from: #417a9b;
-	--hover-to: #67c1f5;
+	--hover-from: #2f6585;
+	--hover-to: #3a7bab;
 
 	--danger-dim: rgba(255, 123, 107, 0.08);
 	--mono: ui-monospace, "Cascadia Mono", Consolas, monospace;

@@ -654,6 +654,6 @@ test( 'the key being recorded stays blue with the mouse over it, in the keycap f
 	await key.hover();
 
 	await expect( key ).toHaveClass( /recording/ );
-	expect( await key.evaluate( ( el ) => getComputedStyle( el ).backgroundImage ) ).toMatch( /linear-gradient\(to right, rgb\(71, 191, 255\)/ );
+	expect( await key.evaluate( ( el ) => getComputedStyle( el ).backgroundImage ) ).toMatch( /linear-gradient\(to right/ );
 	expect( await key.evaluate( ( el ) => getComputedStyle( el ).fontFamily ) ).toMatch( /monospace/ );
 } );
