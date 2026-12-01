@@ -70,7 +70,7 @@ test.describe( 'the sync switch', () =>
 		expect( await page.evaluate( async() => ( await SettingsStore.read() ).settings ) ).toEqual( SYNCED );
 	} );
 
-	test( 'a new option counts when comparing, because the comparison is built from the options list', async( { page } ) =>
+	test( 'a different switch counts when comparing, because the comparison is built from SETTINGS', async( { page } ) =>
 	{
 		const other = SettingsWith( { shortcuts: { wishlist: Key( 'Z' ) }, steamStorePages: false } );
 		await OpenStore( page, { local: { syncSettings: false, settings: MINE }, sync: { settings: other } } );
@@ -230,7 +230,7 @@ test( 'watch ends on the newest settings when reads finish out of order', async(
 	expect( await page.evaluate( () => window.seen ) ).toEqual( [ 'W', 'B' ] );
 } );
 
-// Two options ticked one after the other: both changes read before either wrote, and the second undid the first
+// Two switches flipped one after the other: both changes read before either wrote, and the second undid the first
 test( 'two changes close together both land, one after the other', async( { page } ) =>
 {
 	await page.clock.install();

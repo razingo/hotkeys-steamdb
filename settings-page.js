@@ -393,7 +393,7 @@ var SettingsPage = ( state, event, settings = null ) =>
 		case 'reset-click':
 			return state.resetArmed
 				? Result( { resetArmed: false, recorder: RECORDER_START }, [ { reset: true } ] )
-				: Result( { resetArmed: true }, [ { armReset: RESET_CONFIRM_MS }, { status: `Click Reset again within ${RESET_CONFIRM_MS / 1000} seconds to put back the default shortcuts and options` } ] );
+				: Result( { resetArmed: true }, [ { armReset: RESET_CONFIRM_MS }, { status: `Click Reset again within ${RESET_CONFIRM_MS / 1000} seconds to put back the default shortcuts and settings` } ] );
 
 		case 'reset-timeout':
 		case 'reset-blur':

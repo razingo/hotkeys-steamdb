@@ -294,8 +294,8 @@ const SHARED = ( () =>
 } )();
 
 /**
- * Settings as the extension stores them: the defaults, with the given shortcuts and options changed
- * @param {{shortcuts?: object, storeInBackground?: boolean, steamStorePages?: boolean}} [changes]
+ * Settings as the extension stores them: the defaults, with the given shortcuts and settings changed
+ * @param {{shortcuts?: object, storeInBackground?: boolean, steamStorePages?: boolean, customCooldown?: boolean, steamCooldownMs?: number}} [changes]
  */
 const SettingsWith = ( { shortcuts = {}, ...options } = {} ) =>
 {

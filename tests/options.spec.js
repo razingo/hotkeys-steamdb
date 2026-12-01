@@ -13,7 +13,7 @@ const Row = ( page, name ) => page.locator( '.row' )
 // The key button's accessible name changes while recording, so find it through its row
 const KeyButton = ( page, name ) => Row( page, name ).locator( '.key' );
 
-test( 'shows the default shortcuts and options', async( { page } ) =>
+test( 'shows the default shortcuts and switches', async( { page } ) =>
 {
 	await OpenOptionsPage( page );
 
@@ -335,7 +335,7 @@ test( 'Backspace while recording turns a shortcut off, and that is saved', async
 	expect( ( await StoredSync( page ) ).shortcuts.follow ).toBeNull();
 } );
 
-test( 'options are saved', async( { page } ) =>
+test( 'the switches are saved', async( { page } ) =>
 {
 	await OpenOptionsPage( page );
 

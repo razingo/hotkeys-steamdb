@@ -342,7 +342,7 @@ var SameSettings = ( a, b ) =>
  */
 var SettingsStore = ( () =>
 {
-	// Every read-change-write here goes in turn, so two quick changes (two options ticked one after the other)
+	// Every read-change-write here goes in turn, so two quick changes (two switches flipped one after the other)
 	// can't both start from the same settings and undo one another
 	const inTurn = InTurn();
 
