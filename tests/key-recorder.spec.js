@@ -1,7 +1,7 @@
 // @ts-check
 'use strict';
 
-// RecordKey from key-recorder.js, fed lists of events on a blank page. No settings page, no real keys, no timing:
+// RecordKey (the key recorder, in settings-page.js), fed lists of events on a blank page. No settings page, no real keys, no timing:
 // each test says what happens and checks where the recorder ends up and what it asked to save.
 
 const path = require( 'node:path' );
@@ -13,7 +13,7 @@ test.beforeEach( async( { page } ) =>
 	await page.route( 'https://extension.test/', ( route ) => route.fulfill( { contentType: 'text/html', body: '<!doctype html><title>test</title>' } ) );
 	await page.goto( 'https://extension.test/' );
 	await page.addScriptTag( { path: path.join( ROOT, 'shared.js' ) } );
-	await page.addScriptTag( { path: path.join( ROOT, 'key-recorder.js' ) } );
+	await page.addScriptTag( { path: path.join( ROOT, 'settings-page.js' ) } );
 } );
 
 // Short ways to write events

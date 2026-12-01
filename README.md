@@ -126,14 +126,13 @@ The extension (everything that goes into the ZIP):
 | File | Purpose |
 |------|---------|
 | `manifest.json` | Extension manifest (Manifest V3, Chrome and Firefox) |
-| `shared.js` | Shortcut list, default keys and options, the rules for which keys can be used, the settings store (loading, saving, sync) and key matching. Used by `content.js`, `options.js`, `key-recorder.js` and `tabs.js` |
+| `shared.js` | Shortcut list, default keys and options, the rules for which keys can be used, the settings store (loading, saving, sync) and key matching. Used by `content.js`, `options.js`, `settings-page.js`, `tabs.js` and `background.js` |
 | `hover-target.js` | Finds the game under the mouse on steamdb.info and the Steam store, and how each shortcut works there |
 | `content.js` | Runs on steamdb.info and the Steam store: listens for the shortcuts and does them |
 | `steam-page-click.js` | Runs in the Steam store page's own context and does the clicking for `content.js` |
 | `background.js` | Opens the store page in a new tab, for Steam store links only. Uses `shared.js` |
 | `options.html`, `options.css`, `options.js`, `tabs.js` | Settings page and toolbar popup |
-| `key-recorder.js` | What the settings page does while a shortcut waits for a new key: recording, refusing, cancelling, and ignoring a key that's still held down |
-| `settings-page.js` | The rest of the settings page's state: the sync switch and its "which settings to keep?" question, Reset's two clicks, and what the status line says after saving |
+| `settings-page.js` | Everything the settings page decides: recording a new key (refusing, cancelling, ignoring a key that's still held down), the sync switch and its "which settings to keep?" question, Reset's two clicks, what the status line says and what each shortcut row shows and tells a screen reader |
 | `icons/` | Extension icons (16, 32, 48 and 128 px) |
 | `LICENSE` | MIT license |
 
@@ -152,13 +151,13 @@ Around it (not part of the extension):
 ### How the files depend on each other
 
 - **`manifest.json`** loads `shared.js`, then `hover-target.js`, then `content.js` on both sites (`content.js` needs names from both), and `steam-page-click.js` on the Steam store only, in the page's own context. It also points to `background.js` (Firefox loads `shared.js` before it from the manifest; Chrome's service worker loads `shared.js` itself), `options.html` and the icons.
-- **`options.html`** loads `options.css`, then `shared.js`, `key-recorder.js`, `settings-page.js`, `tabs.js` and `options.js`, in that order. `key-recorder.js` needs `shared.js`, and `options.js` needs all three. `options.js` and `tabs.js` look up elements by id in `options.html`, and each option's checkbox is marked with `data-option` and the option's id in `OPTIONS`. Only the settings page loads `key-recorder.js` and `settings-page.js`; Steam and SteamDB pages never do.
+- **`options.html`** loads `options.css`, then `shared.js`, `settings-page.js`, `tabs.js` and `options.js`, in that order. `settings-page.js` needs `shared.js`, and `options.js` needs both. `options.js` and `tabs.js` look up elements by id in `options.html`, and each option's checkbox is marked with `data-option` and the option's id in `OPTIONS`. Only the settings page loads `settings-page.js`; Steam and SteamDB pages never do.
 - **`shared.js`** keeps its top-level names as `var`, not `const`, because Firefox runs each content script file separately and `content.js` couldn't see them otherwise. `hover-target.js` does the same for its one shared name, `FindHoverTarget`, and keeps its helpers inside.
 - **`content.js` and `steam-page-click.js`** talk through page events. Five go to the page: `hotkeys-steamdb:click`, `:toggle-wishlist`, `:toggle-ignore`, `:capsule-wishlist` and `:capsule-ignore`. One comes back, `:unavailable`, when the page couldn't do it; `content.js` then flashes amber. `content.js` keeps the five names in one table, and a combination that isn't in it flashes amber instead of sending an event nobody listens for. `hover-target.js` decides everything that can be read from the page's markup (for a capsule, it finds the ⋯ button the event goes to), so `steam-page-click.js` only checks what only the page can see, such as Steam's own wishlist functions. The key-press tests send every event, so renaming one side breaks them.
 - **`content.js` and `background.js`** talk through one message, `open-store`, to open a store page in a new tab. Both check the link with `IsSteamStoreLink` from `shared.js`. If `background.js` says no or its answer never comes, nothing opens and the game flashes amber; only when the extension can't be reached at all (a tab left open during an update) does `content.js` open the page itself. The tests run the real `background.js` behind the pretend extension API, see `tests/store-opener.spec.js`.
 - **A new option** is one line in `OPTIONS` in `shared.js` plus a checkbox with `data-option` in `options.html`; `options.js` wires it up by itself.
 - **A new shortcut action** in `shared.js` needs a default key and a cooldown group there, and a way for `hover-target.js` to find it on the page.
-- **Two actions on one key:** the order of `SHORTCUT_ACTIONS` decides which one wins, and only `shared.js` applies it: `ActionForKey` for key presses in `content.js`, `JudgeSettings` for the settings page's rows and `JudgeNewKey` for a key just recorded in `key-recorder.js`.
+- **Two actions on one key:** the order of `SHORTCUT_ACTIONS` decides which one wins, and only `shared.js` applies it: `ActionForKey` for key presses in `content.js`, `JudgeSettings` for the settings page's rows and `JudgeNewKey` for a key just recorded in `settings-page.js`.
 - **`build.ps1`** works out the files that go into the ZIP from `manifest.json` and `options.html`, so a new script only needs adding where it's loaded. The tests run the build first (`tests/global-setup.js`), load the built extension and check that it has exactly what the extension loads, plus the license.
 - **The version** lives in `manifest.json`. The newest heading in `CHANGELOG.md` and the version example in the bug report form have to match it; `bump.ps1` changes all three, and the tests fail while the new CHANGELOG section is still empty.
 - **The default keys** live in `shared.js`. This README's shortcut table and its "Reset to defaults" line list them too, and so do the bug report form's shortcut choices, such as "Store (Q)". The settings page names the shortcuts rather than keys, so it stays right when you change them.

@@ -54,8 +54,29 @@ test( 'refuses a key that another shortcut uses', async( { page } ) =>
 	await KeyButton( page, 'Wishlist' ).click();
 	await page.keyboard.press( 'KeyQ' );
 
-	await expect( page.getByText( 'Q is already used by Store.' ) ).toBeVisible();
+	await expect( page.locator( '.row' ).getByText( 'Q is already used by Store.' ) ).toBeVisible();
 	await expect( KeyButton( page, 'Wishlist' ) ).toHaveText( 'W' );
+} );
+
+// A screen reader hears a refusal or warning when it happens, through the status line (a polite live region),
+// and again when moving to the key, which is described by its own message
+test( 'refusals and warnings are read out, and each key is described by its own message', async( { page } ) =>
+{
+	await OpenOptionsPage( page );
+
+	await KeyButton( page, 'Wishlist' ).click();
+	await page.keyboard.press( 'KeyQ' );
+
+	await expect( page.locator( '#status' ) ).toHaveText( 'Q is already used by Store. Pick another key.' );
+	await expect( page.locator( '#status' ) ).toHaveAttribute( 'aria-live', 'polite' );
+	await expect( KeyButton( page, 'Wishlist' ) ).toHaveAccessibleDescription( /Add to or remove from wishlist.*Q is already used by Store\. Pick another key\./ );
+
+	// A key saved with a warning says so along with "Saved"
+	await KeyButton( page, 'Follow' ).click();
+	await page.keyboard.press( 'ControlOrMeta+KeyF' );
+
+	await expect( page.locator( '#status' ) ).toHaveText( /^Saved\. .+ is also the browser's shortcut to find in the page\./ );
+	await expect( KeyButton( page, 'Follow' ) ).toHaveAccessibleDescription( /is also the browser's shortcut to find in the page/ );
 } );
 
 test( 'refuses Tab', async( { page } ) =>
@@ -65,7 +86,7 @@ test( 'refuses Tab', async( { page } ) =>
 	await KeyButton( page, 'Follow' ).click();
 	await page.keyboard.press( 'Tab' );
 
-	await expect( page.getByText( 'Tab is needed to move around pages' ) ).toBeVisible();
+	await expect( page.locator( '.row' ).getByText( 'Tab is needed to move around pages' ) ).toBeVisible();
 } );
 
 test( 'refuses Shift + Tab too, it moves back the other way', async( { page } ) =>
@@ -75,7 +96,7 @@ test( 'refuses Shift + Tab too, it moves back the other way', async( { page } ) 
 	await KeyButton( page, 'Follow' ).click();
 	await page.keyboard.press( 'Shift+Tab' );
 
-	await expect( page.getByText( 'Shift + Tab is needed to move around pages' ) ).toBeVisible();
+	await expect( page.locator( '.row' ).getByText( 'Shift + Tab is needed to move around pages' ) ).toBeVisible();
 	await expect( KeyButton( page, 'Follow' ) ).toHaveText( 'E' );
 } );
 
@@ -86,7 +107,7 @@ test( 'refuses a key without a key code, which would be thrown away as broken wh
 	await KeyButton( page, 'Follow' ).click();
 	await page.evaluate( () => document.dispatchEvent( new KeyboardEvent( 'keydown', { key: 'Unidentified', code: '', bubbles: true } ) ) );
 
-	await expect( page.getByText( 'This key can\'t be used for a shortcut' ) ).toBeVisible();
+	await expect( page.locator( '.row' ).getByText( 'This key can\'t be used for a shortcut' ) ).toBeVisible();
 	await expect( KeyButton( page, 'Follow' ) ).toHaveText( 'E' );
 
 	// Nothing was saved at all
@@ -116,7 +137,7 @@ test( 'refuses shortcuts the browser keeps for itself', async( { page } ) =>
 		key: 't', code: 'KeyT', ctrlKey: !/Mac/.test( navigator.platform ), metaKey: /Mac/.test( navigator.platform ), bubbles: true,
 	} ) ) );
 
-	await expect( page.getByText( /is the browser's shortcut to open a new tab, and browsers don't let extensions use it/ ) ).toBeVisible();
+	await expect( page.locator( '.row' ).getByText( /is the browser's shortcut to open a new tab, and browsers don't let extensions use it/ ) ).toBeVisible();
 	await expect( KeyButton( page, 'Follow' ) ).toHaveText( 'E' );
 } );
 
@@ -127,7 +148,7 @@ test( 'warns about a common browser shortcut, but keeps it', async( { page } ) =
 	await KeyButton( page, 'Follow' ).click();
 	await page.keyboard.press( 'ControlOrMeta+KeyF' );
 
-	await expect( page.getByText( /is also the browser's shortcut to find in the page\. On SteamDB popups and the Steam store, it will do Follow instead\./ ) ).toBeVisible();
+	await expect( page.locator( '.row' ).getByText( /is also the browser's shortcut to find in the page\. On SteamDB popups and the Steam store, it will do Follow instead\./ ) ).toBeVisible();
 	expect( ( await StoredSync( page ) ).shortcuts.follow.code ).toBe( 'KeyF' );
 
 	// The warning goes away with a different key
@@ -141,7 +162,7 @@ test( 'shows the warning for stored shortcuts too', async( { page } ) =>
 {
 	await OpenOptionsPage( page, { sync: { settings: SettingsWith( { shortcuts: { wishlist: { code: 'Space', label: 'Space', ctrl: false, alt: false, shift: false, meta: false } } } ) } } );
 
-	await expect( page.getByText( 'Space is also the browser\'s shortcut to scroll down.', { exact: false } ) ).toBeVisible();
+	await expect( page.locator( '.row' ).getByText( 'Space is also the browser\'s shortcut to scroll down.', { exact: false } ) ).toBeVisible();
 } );
 
 // Holding a key the way a real keyboard does: the first press, then repeats (Playwright marks a second

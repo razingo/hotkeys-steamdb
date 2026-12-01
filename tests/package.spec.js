@@ -101,15 +101,11 @@ test( 'every script and stylesheet options.html loads is packaged, with shared.j
 		expect( packaged.has( file ), `${file} is in the ZIP built by build.ps1` ).toBe( true );
 	}
 
-	// tabs.js and options.js both use names from shared.js, and options.js uses RecordKey from key-recorder.js,
-	// which itself needs shared.js
+	// tabs.js, settings-page.js and options.js use names from shared.js, and options.js uses SettingsPage and
+	// RowView from settings-page.js
 	const scripts = loaded.filter( ( file ) => file.endsWith( '.js' ) );
 	expect( scripts[ 0 ] ).toBe( 'shared.js' );
-	expect( scripts.indexOf( 'key-recorder.js' ) ).toBeGreaterThan( 0 );
-	expect( scripts.indexOf( 'key-recorder.js' ) ).toBeLessThan( scripts.indexOf( 'options.js' ) );
-
-	// options.js also uses SettingsPage from settings-page.js
-	expect( scripts.indexOf( 'settings-page.js' ) ).toBeGreaterThan( -1 );
+	expect( scripts.indexOf( 'settings-page.js' ) ).toBeGreaterThan( 0 );
 	expect( scripts.indexOf( 'settings-page.js' ) ).toBeLessThan( scripts.indexOf( 'options.js' ) );
 } );
 
@@ -125,12 +121,9 @@ test( 'every option in OPTIONS has exactly one checkbox on the settings page, an
 } );
 
 // Only the settings page records keys and has a sync switch, so Steam and SteamDB pages don't load those files
-test( 'key-recorder.js and settings-page.js aren\'t content scripts', () =>
+test( 'settings-page.js isn\'t a content script', () =>
 {
-	const contentScripts = manifest.content_scripts.flatMap( ( entry ) => entry.js );
-
-	expect( contentScripts ).not.toContain( 'key-recorder.js' );
-	expect( contentScripts ).not.toContain( 'settings-page.js' );
+	expect( manifest.content_scripts.flatMap( ( entry ) => entry.js ) ).not.toContain( 'settings-page.js' );
 } );
 
 test( 'every element options.js and tabs.js look up exists in options.html', () =>

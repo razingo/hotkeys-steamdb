@@ -12,6 +12,7 @@ test.beforeEach( async( { page } ) =>
 {
 	await page.route( 'https://extension.test/', ( route ) => route.fulfill( { contentType: 'text/html', body: '<!doctype html><title>test</title>' } ) );
 	await page.goto( 'https://extension.test/' );
+	await page.addScriptTag( { path: path.join( ROOT, 'shared.js' ) } );
 	await page.addScriptTag( { path: path.join( ROOT, 'settings-page.js' ) } );
 } );
 
@@ -132,5 +133,80 @@ test.describe( 'saving', () =>
 			{ putBack: true },
 			{ status: 'Could not save: Storage read failed' },
 		] );
+	} );
+} );
+
+test.describe( 'with the key recorder', () =>
+{
+	/** Runs page and recorder events from the start with the default settings, and collects every effect */
+	const FeedAll = ( page, events ) => page.evaluate( ( events ) =>
+	{
+		let state = SETTINGS_PAGE_START;
+		const effects = [];
+
+		for( const event of events )
+		{
+			const result = SettingsPage( state, event, DEFAULT_SETTINGS );
+			state = result.state;
+			effects.push( ...result.effects );
+		}
+
+		return { state, effects, view: RowView( state, DEFAULT_SETTINGS, { mac: false, windows: true, linux: false, firefox: false } ) };
+	}, events );
+
+	const Key = ( code, key = code.replace( /^Key/, '' ).toLowerCase(), modifiers = {} ) =>
+		( { type: 'keydown', code, key, ctrlKey: false, altKey: false, shiftKey: false, metaKey: false, ...modifiers } );
+
+	test( 'a refused key is said out loud through the status line, and shown on its row', async( { page } ) =>
+	{
+		const { effects, view } = await FeedAll( page, [ { type: 'click', id: 'wishlist', byKeyboard: false }, Key( 'KeyQ' ) ] );
+
+		expect( effects ).toEqual( [ { status: 'Q is already used by Store. Pick another key.' } ] );
+		expect( view.wishlist.error ).toBe( 'Q is already used by Store. Pick another key.' );
+	} );
+
+	test( 'a key saved with a warning says the warning along with "Saved"', async( { page } ) =>
+	{
+		const { effects } = await FeedAll( page, [
+			{ type: 'click', id: 'follow', byKeyboard: false },
+			Key( 'KeyF', 'f', { ctrlKey: true } ),
+			{ type: 'saved', written: true },
+		] );
+
+		expect( effects[ 0 ] ).toMatchObject( { save: 'follow', shortcut: { code: 'KeyF', ctrl: true } } );
+		expect( effects[ 1 ] ).toEqual( { status: 'Saved. Ctrl + F is also the browser\'s shortcut to find in the page. On SteamDB popups and the Steam store, it will do Follow instead.' } );
+	} );
+
+	test( 'the × button turns the shortcut off and clears an old refusal on its row', async( { page } ) =>
+	{
+		const { state, effects } = await FeedAll( page, [
+			{ type: 'click', id: 'wishlist', byKeyboard: false }, Key( 'KeyQ' ), { type: 'keyup', code: 'KeyQ', key: 'q', ctrlKey: false, altKey: false, shiftKey: false, metaKey: false },
+			{ type: 'clear', id: 'wishlist' },
+		] );
+
+		expect( effects.at( -1 ) ).toEqual( { turnOff: 'wishlist' } );
+		expect( state.recorder.refused.wishlist ).toBe( '' );
+	} );
+
+	test( 'Reset stops recording and clears every refusal', async( { page } ) =>
+	{
+		const { state } = await FeedAll( page, [
+			{ type: 'click', id: 'wishlist', byKeyboard: false }, Key( 'KeyQ' ),
+			{ type: 'click', id: 'follow', byKeyboard: false },
+			{ type: 'reset-click' }, { type: 'reset-click' },
+		] );
+
+		expect( state.recorder ).toEqual( await page.evaluate( () => RECORDER_START ) );
+	} );
+
+	test( 'each row says what it is and what clicking does, and what it shows while waiting for a key', async( { page } ) =>
+	{
+		const { view } = await FeedAll( page, [
+			{ type: 'click', id: 'follow', byKeyboard: false },
+			Key( 'ControlLeft', 'Control', { ctrlKey: true } ),
+		] );
+
+		expect( view.store ).toEqual( { text: 'Q', label: 'Store shortcut: Q. Click to change', recording: false, off: false, canClear: true, error: '', warning: '' } );
+		expect( view.follow ).toMatchObject( { text: 'Ctrl + …', label: 'Follow: press the new shortcut, or Escape to cancel', recording: true, canClear: false } );
 	} );
 } );
