@@ -299,6 +299,9 @@
 		Dispatch( { type: 'stored', syncOn: on, readError } );
 	} );
 
+	// The version number on the About tab
+	document.getElementById( 'version' ).textContent = ExtApi.runtime.getManifest().version;
+
 	// The About tab's bug report details. Shown in the box too, so they can be copied by hand if the clipboard says no.
 	const details = /** @type {HTMLTextAreaElement} */ ( document.getElementById( 'details' ) );
 

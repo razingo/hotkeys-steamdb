@@ -137,7 +137,7 @@ The extension (everything that goes into the ZIP):
 | `content.js` | Runs on steamdb.info and the Steam store: listens for the shortcuts and carries out what `key-press.js` decides |
 | `steam-page-click.js` | Runs in the Steam store page's own context and does the clicking for `content.js` |
 | `background.js` | Opens the store page in a new tab, for Steam store links only. Uses `shared.js` |
-| `options.html`, `options.css`, `options.js`, `tabs.js` | Settings page and toolbar popup |
+| `options.html`, `options.css`, `options.js`, `tabs.js` | Settings page and toolbar popup. `tabs.js` only switches tabs (click, arrow keys, Home and End). Messages show on a line stuck to the bottom of the window, so they're in view in the popup too |
 | `settings-page.js` | Everything the settings page decides: recording a new key (refusing, cancelling, ignoring a key that's still held down), the options, the sync switch and its "which settings to keep?" question, Reset's two clicks, the About tab's buttons, what the status line says and what each shortcut row shows and tells a screen reader. When the settings can't be read, it says so and nothing can be changed until they can, so the defaults are never taken for yours |
 | `diagnostics.js` | The About tab's bug report details, gathered straight from storage, so they say when something couldn't be read. Each key press is explained with its sentence from `KEY_RESULTS` in `shared.js` |
 | `icons/` | Extension icons (16, 32, 48 and 128 px) |
