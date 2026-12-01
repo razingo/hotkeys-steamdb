@@ -28,7 +28,7 @@ Around it (not part of the extension):
 
 | File | Purpose |
 |------|---------|
-| `README.md`, `CHANGELOG.md` | This page, and what changed in each version |
+| `README.md`, `CHANGELOG.md` | What the extension does and how to install it, and what changed in each version |
 | `docs/` | Screenshots for this README. `settings-popup.png` is taken by `npm run readme-image` (`tests/readme-image.spec.js`) |
 | `build.ps1` | Builds the ZIP for the browser stores in `dist/`, unpacked in `dist/extension` too, and removes older builds there. The files come from what `manifest.json` and `options.html` load, plus the license |
 | `bump.ps1` | Raises the version in `manifest.json`, the bug report form and `CHANGELOG.md` |
@@ -49,7 +49,7 @@ Around it (not part of the extension):
 - **Two actions on one key:** the order of `SHORTCUT_ACTIONS` decides which one wins, and only `rulebook.js` applies it: `ActionForKey` for key presses (through `KeyGate` in `key-press.js`), `JudgeSettings` for the settings page's rows and `JudgeNewKey` for a key just recorded in `settings-page.js`.
 - **`build.ps1`** works out the files that go into the ZIP from `manifest.json` and everything `options.html` loads itself (scripts, stylesheet, images, fonts), so a new file only needs adding where it's loaded. The tests run the build first (`tests/global-setup.js`) and load every extension file from `dist/extension`, so a file the build leaves out breaks them. `tests/package.spec.js` also lists the files the ZIP should hold, so a new one is added there on purpose.
 - **The version** lives in `manifest.json`. The newest heading in `CHANGELOG.md` and the version example in the bug report form have to match it; `bump.ps1` changes all three, and the tests fail while the new CHANGELOG section is still empty.
-- **The default keys** live in `shared.js`. This README's shortcut table and its "Reset to defaults" line list them too, and so do the bug report form's shortcut choices, such as "Store (Q)". The settings page names the shortcuts rather than keys, so it stays right when you change them.
+- **The default keys** live in `shared.js`. The README's shortcut table and its "Reset to defaults" line list them too, and so do the bug report form's shortcut choices, such as "Store (Q)". The settings page names the shortcuts rather than keys, so it stays right when you change them.
 
 `tests/package.spec.js` checks these links, so changing one side without the other fails the tests. The one it can't check is how `hover-target.js` finds a new action on the page; that needs its own tests on a mock page from `tests/pages/`, in `tests/hover-target.spec.js`.
 
@@ -62,3 +62,42 @@ Three kinds of test, all run by `npm test`:
 - **The packaged extension**, loaded into Chromium (`tests/extension.spec.js`). It covers what a stand-in can't: Chrome's permissions for the install step, each key running once, the records in Chrome's own storage, and Q waking a stopped background script. These run on GitHub.
 
 `tests/fixtures/` holds a few parts of real Steam pages, saved while signed in and trimmed to what the extension looks at, with nothing personal left; `tests/real-pages.spec.js` checks the finders against them. `tests/package.spec.js` checks the files themselves: what the ZIP holds, the load order, each script's `// Needs:` line, and that this document and the README agree with the code. GitHub runs all of it, plus Firefox's add-on validator (`web-ext lint`), on every pull request and every push to `main`.
+
+## How it finds things on the pages
+
+SteamDB draws the popup itself, so the extension finds it by its visible text (the Store button and "Click to view screenshots", or all four button labels) rather than by the site's internal class names. When a shortcut is pressed while the popup is visible, it clicks the matching button, exactly as a mouse click would. A key whose button isn't in the popup (Wishlist, Follow or Ignore without the SteamDB extension, say) still reaches the page, but the popup's Store button flashes amber so you know it was heard.
+
+On Steam store game pages, it finds the Wishlist, Follow and Ignore buttons in the box under the game's header by Steam's own ids and classes, so it works in any language Steam is set to, and presses whichever version is shown (e.g. "Follow" or "Following"). <kbd>T</kbd> presses "Played on Another Platform" in Steam's Ignore menu without opening it. In store lists and recommendation boxes, it uses the game under the mouse and calls the same functions Steam's own options menu uses (`GDynamicStore`), so <kbd>W</kbd> and <kbd>R</kbd> add or remove depending on whether the game is already on your wishlist or ignored. The "ON WISHLIST" and "IGNORED" badges are redrawn straight away, like with Steam's own menu, and again once Steam confirms the change. On Steam's newer capsules, it clicks the ⋯ button Steam shows while the mouse is over the capsule, then picks the option from its menu by its text, in English or Polish. On sale pages, it presses the wishlist button Steam shows on the tile under the mouse, found by Steam's class for it. Links to games, even with an "ON WISHLIST" badge, never count as buttons. The clicks happen through `steam-page-click.js`, which runs in the Steam page's own context: Steam's Wishlist button is a `javascript:` link, and browsers don't run those when an extension clicks them.
+
+If SteamDB or Steam change those names or that text, the shortcuts can stop working. On Steam in a language other than English or Polish, <kbd>W</kbd> and <kbd>R</kbd> on capsules and the older boxes' own buttons don't work yet; game pages, store lists and sale pages do. Please [open an issue](https://github.com/razingo/hotkeys-steamdb/issues) if that happens.
+
+## Development
+
+The extension itself has no dependencies. The tests need [Node.js](https://nodejs.org/) 20 or newer, and PowerShell to build the extension first: Windows PowerShell, which comes with Windows, or [PowerShell 7](https://learn.microsoft.com/powershell/scripting/install/installing-powershell) (`pwsh`) on Mac and Linux.
+
+```powershell
+npm install
+npx playwright install chromium firefox
+npm test
+```
+
+The tests build the extension first, with `build.ps1`, so they always check what would ship. To build it yourself and run Firefox's add-on validator on it, as GitHub does:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File build.ps1
+npm run lint
+```
+
+The picture of the settings popup in the README is taken by a test, so after changing how the page looks, `npm run readme-image` takes it again (`docs/settings-popup.png`). A normal `npm test` leaves it alone.
+
+To make a release: raise the version (`patch` for fixes, `minor` for something new), fill in the new CHANGELOG section, and merge that through a pull request. Then push a tag for the merged commit on `main`:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File bump.ps1 patch
+```
+
+```powershell
+$version = ( Get-Content manifest.json | ConvertFrom-Json ).version; git tag "v$version"; git push origin "v$version"
+```
+
+The tag starts `.github/workflows/release.yml`. It checks the tag matches `manifest.json` and the newest CHANGELOG heading, runs the tests, builds the ZIP and publishes the GitHub release with that ZIP and the CHANGELOG section as notes. What people download from Releases is exactly what was tested.

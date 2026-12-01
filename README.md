@@ -4,7 +4,7 @@ A browser extension that adds keyboard shortcuts to the **Store**, **Wishlist**,
 
 Hover over a game, press a key, done. No more moving the mouse into the popup and overshooting it so it disappears.
 
-It also works on the Steam store. On game pages, <kbd>W</kbd>, <kbd>E</kbd>, <kbd>R</kbd> and <kbd>T</kbd> press Steam's own Wishlist, Follow and Ignore buttons (<kbd>T</kbd> ignores a game as played elsewhere, on another platform). Almost everywhere else on the store (the front page, store lists, recommendations, sale pages such as Specials) you can hover over a game and press <kbd>Q</kbd>, <kbd>W</kbd> or <kbd>R</kbd>. It does nothing on any other site.
+It also works on the Steam store. On game pages, <kbd>W</kbd>, <kbd>E</kbd>, <kbd>R</kbd> and <kbd>T</kbd> press Steam's own Wishlist, Follow and Ignore buttons (<kbd>T</kbd> is Ignore: played elsewhere). Almost everywhere else on the store (the front page, store lists, recommendations, sale pages such as Specials) you can hover over a game and press <kbd>Q</kbd>, <kbd>W</kbd> or <kbd>R</kbd>. It does nothing on any other site.
 
 [![Tests](https://github.com/razingo/hotkeys-steamdb/actions/workflows/tests.yml/badge.svg)](https://github.com/razingo/hotkeys-steamdb/actions/workflows/tests.yml) [![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-support-FFDD00?logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/razingo)
 
@@ -24,7 +24,7 @@ It also works on the Steam store. On game pages, <kbd>W</kbd>, <kbd>E</kbd>, <kb
 | <kbd>W</kbd> | Add to or remove from your wishlist |
 | <kbd>E</kbd> | Follow or unfollow |
 | <kbd>R</kbd> | Ignore or unignore |
-| <kbd>T</kbd> | Steam store game pages only: ignore as **Played on Another Platform** (the second option in Steam's Ignore menu) |
+| <kbd>T</kbd> | Ignore: played elsewhere. Steam store game pages only: picks "Played on Another Platform", the second option in Steam's Ignore menu |
 
 - On steamdb.info, shortcuts work while a game popup is open.
 - On a Steam store game page, <kbd>W</kbd>, <kbd>E</kbd>, <kbd>R</kbd> and <kbd>T</kbd> work whenever Steam shows its Wishlist, Follow and Ignore buttons, which is when you're signed in to Steam. <kbd>Q</kbd> does nothing there, since you're already on the store page.
@@ -45,7 +45,7 @@ It also works on the Steam store. On game pages, <kbd>W</kbd>, <kbd>E</kbd>, <kb
 | Game pages | Store lists and capsules: hover over a game |
 |:---:|:---:|
 | <img src="docs/steam-game-page-buttons.png" alt="Steam game page with Add to your wishlist, Follow and Ignore buttons, and the Ignore menu open showing Ignore This and Played on Another Platform" width="420"> | <img src="docs/steam-list-menu.png" alt="The menu of a game capsule on the Steam front page with Add to wishlist, Ignore Game and Preferences" width="200"> |
-| <kbd>W</kbd> wishlist, <kbd>E</kbd> follow, <kbd>R</kbd> ignore, <kbd>T</kbd> played on another platform | <kbd>Q</kbd> open its page, <kbd>W</kbd> wishlist, <kbd>R</kbd> ignore |
+| <kbd>W</kbd> wishlist, <kbd>E</kbd> follow, <kbd>R</kbd> ignore, <kbd>T</kbd> played elsewhere | <kbd>Q</kbd> open its page, <kbd>W</kbd> wishlist, <kbd>R</kbd> ignore |
 
 ## Requirements
 
@@ -59,8 +59,7 @@ It also works on the Steam store. On game pages, <kbd>W</kbd>, <kbd>E</kbd>, <kb
 
 ## Install
 
-The extension isn't in the browser stores yet. Until it is, download it from GitHub's [Releases](https://github.com/razingo/hotkeys-steamdb/releases/latest): under **Assets**, take `popup-hotkeys-for-steamdb-<version>.zip`. It's the same ZIP that goes to the stores.
-
+The extension isn't in the browser stores yet. Until it is, download it from GitHub's [Releases](https://github.com/razingo/hotkeys-steamdb/releases/latest): under **Assets**, take `popup-hotkeys-for-steamdb-<version>.zip`.
 ### Chrome, Edge, Brave, Opera
 
 1. Unzip the ZIP into a new, empty folder.
@@ -80,7 +79,7 @@ Firefox removes temporary add-ons when it restarts.
 
 ### From the source code
 
-To run your own changes, build the extension with `build.ps1` (see [Development](#development)) and load the `dist/extension` folder it creates, the same way as above. The repository folder itself won't load in Chrome once you've run `npm install`, because of `node_modules`.
+To run your own changes, build the extension with `build.ps1` (see [the contributor notes](docs/ARCHITECTURE.md#development)) and load the `dist/extension` folder it creates, the same way as above. The repository folder itself won't load in Chrome once you've run `npm install`, because of `node_modules`.
 
 ## What's new
 
@@ -92,7 +91,7 @@ Click the extension's toolbar icon, or open its **Options** from the extensions 
 
 <img src="docs/settings-popup.png" alt="The settings popup: the Store, Wishlist, Follow, Ignore and Ignore: played elsewhere shortcuts on Q, W, E, R and T, each with a button to turn it off, and the other settings below" width="280">
 
-- **Change a shortcut:** click it and press the new key or combination. <kbd>Esc</kbd> cancels, and <kbd>Tab</kbd> moves on without changing it.
+- **Change a shortcut:** click it and press the new key or combination. <kbd>Esc</kbd> or <kbd>Tab</kbd> cancels.
 - **Turn a shortcut off:** press <kbd>Backspace</kbd> or <kbd>Delete</kbd> while it's waiting for a key, or click **×**.
 - **Browser shortcuts:** ones the browser or your system keeps for itself, such as <kbd>Ctrl</kbd> + <kbd>T</kbd> or <kbd>Ctrl</kbd> + <kbd>W</kbd> (<kbd>Cmd</kbd> on a Mac), can't be used. Common ones such as <kbd>Ctrl</kbd> + <kbd>F</kbd> or <kbd>Space</kbd> can, but you'll see a warning: on SteamDB popups and the Steam store they do this extension's action instead of the browser's. The list knows the differences between Windows, Linux and Mac, and between Chrome and Firefox.
 - **Shortcuts that won't work on this computer:** shortcuts that came in through sync are checked too. If one can't work here, its row says why and what to do: a key the browser keeps for itself, two actions on the same key (the one higher in the list wins), or a <kbd>Cmd</kbd> shortcut from a Mac, which usually does nothing on Windows or Linux. A shortcut shown in red does nothing until you change it.
@@ -121,46 +120,9 @@ Permissions:
 
 It also opens new tabs, but only for `https://store.steampowered.com/` pages.
 
-## How it works
+## Contributing
 
-SteamDB draws the popup itself, so the extension finds it by its visible text (the Store button and "Click to view screenshots", or all four button labels) rather than by the site's internal class names. When a shortcut is pressed while the popup is visible, it clicks the matching button, exactly as a mouse click would. A key whose button isn't in the popup (Wishlist, Follow or Ignore without the SteamDB extension, say) still reaches the page, but the popup's Store button flashes amber so you know it was heard.
-
-On Steam store game pages, it finds the Wishlist, Follow and Ignore buttons in the box under the game's header by Steam's own ids and classes, so it works in any language Steam is set to, and presses whichever version is shown (e.g. "Follow" or "Following"). <kbd>T</kbd> presses "Played on Another Platform" in Steam's Ignore menu without opening it. In store lists and recommendation boxes, it uses the game under the mouse and calls the same functions Steam's own options menu uses (`GDynamicStore`), so <kbd>W</kbd> and <kbd>R</kbd> add or remove depending on whether the game is already on your wishlist or ignored. The "ON WISHLIST" and "IGNORED" badges are redrawn straight away, like with Steam's own menu, and again once Steam confirms the change. On Steam's newer capsules, it clicks the ⋯ button Steam shows while the mouse is over the capsule, then picks the option from its menu by its text, in English or Polish. On sale pages, it presses the wishlist button Steam shows on the tile under the mouse, found by Steam's class for it. Links to games, even with an "ON WISHLIST" badge, never count as buttons. The clicks happen through `steam-page-click.js`, which runs in the Steam page's own context: Steam's Wishlist button is a `javascript:` link, and browsers don't run those when an extension clicks them.
-
-If SteamDB or Steam change those names or that text, the shortcuts can stop working. On Steam in a language other than English or Polish, <kbd>W</kbd> and <kbd>R</kbd> on capsules and the older boxes' own buttons don't work yet; game pages, store lists and sale pages do. Please [open an issue](https://github.com/razingo/hotkeys-steamdb/issues) if that happens.
-
-How the code is organised, which file does what and how the tests work is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
-
-## Development
-
-The extension itself has no dependencies. The tests need [Node.js](https://nodejs.org/) 20 or newer, and PowerShell to build the extension first: Windows PowerShell, which comes with Windows, or [PowerShell 7](https://learn.microsoft.com/powershell/scripting/install/installing-powershell) (`pwsh`) on Mac and Linux.
-
-```powershell
-npm install
-npx playwright install chromium firefox
-npm test
-```
-
-The tests build the extension first, with `build.ps1`, so they always check what would ship. To build it yourself and run Firefox's add-on validator on it, as GitHub does:
-
-```powershell
-powershell -ExecutionPolicy Bypass -File build.ps1
-npm run lint
-```
-
-The picture of the settings popup above is taken by a test, so after changing how the page looks, `npm run readme-image` takes it again (`docs/settings-popup.png`). A normal `npm test` leaves it alone.
-
-To make a release: raise the version (`patch` for fixes, `minor` for something new), fill in the new CHANGELOG section, and merge that through a pull request. Then push a tag for the merged commit on `main`:
-
-```powershell
-powershell -ExecutionPolicy Bypass -File bump.ps1 patch
-```
-
-```powershell
-$version = ( Get-Content manifest.json | ConvertFrom-Json ).version; git tag "v$version"; git push origin "v$version"
-```
-
-The tag starts `.github/workflows/release.yml`. It checks the tag matches `manifest.json` and the newest CHANGELOG heading, runs the tests, builds the ZIP and publishes the GitHub release with that ZIP and the CHANGELOG section as notes. What people download from Releases is exactly what was tested.
+How it finds games on each page, how the code is organised, how to run the tests and how a release is made are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). If SteamDB or Steam change their pages, the shortcuts can stop working, so please [open an issue](https://github.com/razingo/hotkeys-steamdb/issues) if that happens.
 
 ## Troubleshooting
 
