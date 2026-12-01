@@ -1,6 +1,6 @@
 'use strict';
 
-// Needs: IsSteamStoreLink and ExtApi from shared.js
+// Needs: IsSteamStoreLink, ExtApi and LOG_PREFIX from shared.js
 //
 // Firefox loads shared.js first through the manifest's background scripts; Chrome's service worker only runs this
 // file, so it loads shared.js itself.
@@ -13,7 +13,9 @@ if( typeof importScripts === 'function' )
  * Adds the extension's scripts to steamdb.info and Steam store tabs that were already open, so the first Q works in
  * the tab you installed from. Chrome only adds content scripts to pages loaded after installing; Firefox adds them to
  * open tabs by itself, so it's left alone there (it has getBrowserInfo, Chrome doesn't). The files are the manifest's
- * own list, so they can't drift. A tab that can't take them (discarded, or an error page) is skipped.
+ * own list, so they can't drift. A tab that can't take them (discarded, or an error page) is skipped, with a note in
+ * this script's console. Finding the tabs and adding scripts to them needs host permissions for the two sites:
+ * Chrome doesn't count the content scripts' sites for that (1.11.0 found no tabs). tests/extension.spec.js checks it.
  */
 const AddToOpenTabs = async() =>
 {
@@ -26,7 +28,8 @@ const AddToOpenTabs = async() =>
 	{
 		for( const tab of await ExtApi.tabs.query( { url: matches } ) )
 		{
-			ExtApi.scripting.executeScript( { target: { tabId: tab.id }, files: js, world } ).catch( () => {} );
+			ExtApi.scripting.executeScript( { target: { tabId: tab.id }, files: js, world } )
+				.catch( ( error ) => console.debug( LOG_PREFIX, `Couldn't add ${js.join( ', ' )} to ${tab.url}`, error ) );
 		}
 	}
 };

@@ -84,7 +84,9 @@ test( 'content scripts load shared.js, hover-target.js, key-press.js and page-br
 	// storage for the settings and the key log. scripting only so background.js can add the content scripts to tabs
 	// that were already open on install (Chrome doesn't); it gives no access beyond the two sites above.
 	expect( manifest.permissions ).toEqual( [ 'storage', 'scripting' ] );
-	expect( manifest.host_permissions ).toBeUndefined();
+	// The same two sites as host permissions, only so background.js can find tabs that were already open on install and
+	// add the content scripts to them: Chrome doesn't count content script sites for that. No other site, ever.
+	expect( manifest.host_permissions ).toEqual( script.matches );
 } );
 
 // steam-page-click.js runs in the page's own context ("world": "MAIN"), which needs Chrome 111. And the background

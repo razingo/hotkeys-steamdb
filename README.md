@@ -110,7 +110,7 @@ Permissions:
 | Permission | Why |
 |------------|-----|
 | `storage` | Save your shortcut settings, and your last 10 shortcut presses for bug reports (this browser only) |
-| `scripting` | Only on a fresh install in Chrome: add the shortcuts to steamdb.info and Steam store tabs that were already open, so you don't have to reload them. It gives no access to other sites |
+| `scripting`, and host permissions for the same two sites | Only on a fresh install in Chrome: add the shortcuts to steamdb.info and Steam store tabs that were already open, so you don't have to reload them. Chrome needs host permissions to find those tabs; they cover only the two sites the content scripts already run on, and add no install warning |
 | Content script on `https://steamdb.info/*` | Listen for the shortcuts on SteamDB pages |
 | Content script on `https://store.steampowered.com/*` | Listen for the shortcuts on Steam store pages |
 
