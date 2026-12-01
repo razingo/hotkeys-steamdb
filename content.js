@@ -291,10 +291,8 @@
 		Record( { ...press, result: plan.run ? Run( plan, press ) : plan.result } );
 	};
 
-	// steamdb.info redraws its popup after a Wishlist, Follow or Ignore (the SteamDB extension tells it to), and for a
-	// moment there's no popup to find. A key pressed then waits up to POPUP_WAIT_MS for it to come back, rather than
-	// doing nothing. Only right after a popup was there, so keys pressed elsewhere on SteamDB are left alone.
-	const POPUP_WAIT_MS = 1000;
+	// When FindHoverTarget last found something on SteamDB, so DecidePress can tell a popup being redrawn from no
+	// popup at all
 	let popupSeenAt = -Infinity;
 
 	const FindTarget = () =>
@@ -312,11 +310,15 @@
 	const Decide = ( gate ) =>
 	{
 		const now = performance.now();
-		return { now, plan: DecidePress( gate, { site: SITE, steamOn: settings.steamStorePages, findTarget: FindTarget, now, lastUsed, cooldowns: CooldownsOf( settings ) } ) };
+		return { now, plan: DecidePress( gate, { site: SITE, steamOn: settings.steamStorePages, findTarget: FindTarget, now, popupSeenAt, lastUsed, cooldowns: CooldownsOf( settings ) } ) };
 	};
 
-	/** Watches the page until the popup is back, then decides the press again. Gives up after POPUP_WAIT_MS with no-target. */
-	const WaitForPopup = ( gate, missed ) =>
+	/**
+	 * Watches the page until the popup is back, then carries out the press decided again. After the plan's wait,
+	 * carries out the plan as it was (no-target). The page is searched once per frame at most, however many
+	 * changes the redraw makes.
+	 */
+	const WaitForPopup = ( gate, waiting ) =>
 	{
 		let frame = 0;
 
@@ -328,22 +330,21 @@
 			Carry( plan, now );
 		};
 
-		// Checked once per frame at most, however many changes the redraw makes
 		const observer = new MutationObserver( () =>
 		{
 			frame ||= requestAnimationFrame( () =>
 			{
 				frame = 0;
+				const { plan, now } = Decide( gate );
 
-				if( FindHoverTarget() )
+				if( plan && plan.result !== waiting.result )
 				{
-					const { plan, now } = Decide( gate );
 					Done( plan, now );
 				}
 			} );
 		} );
 
-		const timer = setTimeout( () => Done( missed, performance.now() ), POPUP_WAIT_MS );
+		const timer = setTimeout( () => Done( waiting, performance.now() ), waiting.wait );
 		observer.observe( document.documentElement, { childList: true, subtree: true, attributes: true, characterData: true } );
 	};
 
@@ -356,7 +357,6 @@
 
 		// Repeats, typing in a text box (but not a focused checkbox or button), and keys that aren't shortcuts
 		const gate = KeyGate( e, { focus: FocusOf( e.target ), shortcuts: settings.shortcuts, verdicts } );
-		const before = popupSeenAt;
 		const { plan, now } = Decide( gate );
 
 		if( !plan )
@@ -364,9 +364,9 @@
 			return;
 		}
 
-		if( plan.result === 'no-target' && now - before < POPUP_WAIT_MS )
+		// The key is kept from the page while waiting: it was meant for the popup
+		if( plan.wait )
 		{
-			// The key is kept from the page while waiting: it was meant for the popup
 			e.preventDefault();
 			e.stopPropagation();
 			WaitForPopup( gate, plan );

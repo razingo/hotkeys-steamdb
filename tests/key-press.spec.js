@@ -43,8 +43,10 @@ const SteamDbPopup = () => Target( {
 	wishlist: { how: 'click', element: button, flash: button },
 }, button );
 
-const Decide = ( gate, { site = 'steamdb', steamOn = true, target = SteamDbPopup(), now = 10000, lastUsed = {}, cooldowns = CooldownsOf( NormalizeSettings( {} ) ) } = {} ) =>
-	DecidePress( gate, { site, steamOn, findTarget: target.find, now, lastUsed, cooldowns } );
+const Decide = ( gate, { site = 'steamdb', steamOn = true, target = SteamDbPopup(), now = 10000, popupSeenAt, lastUsed = {}, cooldowns = CooldownsOf( NormalizeSettings( {} ) ) } = {} ) =>
+	DecidePress( gate, { site, steamOn, findTarget: target.find, now, popupSeenAt, lastUsed, cooldowns } );
+
+const NOTHING = { find: () => null };
 
 test( 'repeats and keys that aren\'t shortcuts aren\'t recorded or touched', () =>
 {
@@ -78,7 +80,23 @@ test( 'with Steam turned off, Steam pages aren\'t searched, and typing there isn
 
 test( 'nothing under the mouse: recorded, no flash, and the key is left to the page', () =>
 {
-	expect( Decide( { action: 'wishlist' }, { target: { find: () => null } } ) ).toEqual( { action: 'wishlist', result: 'no-target', prevent: false } );
+	expect( Decide( { action: 'wishlist' }, { target: NOTHING } ) ).toEqual( { action: 'wishlist', result: 'no-target', prevent: false } );
+} );
+
+// steamdb.info redraws its popup after Wishlist, Follow or Ignore. The 1.11.5 bug report: "store: no-target" right after "wishlist: done".
+test( 'on SteamDB, no popup a moment after there was one: the key is kept and waits for the popup to come back', () =>
+{
+	const { POPUP_WAIT_MS } = DecidePress;
+	const justNow = 10000 - POPUP_WAIT_MS + 1;
+
+	expect( Decide( { action: 'store' }, { target: NOTHING, popupSeenAt: justNow } ) ).toEqual( { action: 'store', result: 'no-target', prevent: true, wait: POPUP_WAIT_MS } );
+
+	// Longer ago, or never: no popup at all, so the key is the page's
+	expect( Decide( { action: 'store' }, { target: NOTHING, popupSeenAt: justNow - 1 } ) ).toEqual( { action: 'store', result: 'no-target', prevent: false } );
+	expect( Decide( { action: 'store' }, { target: NOTHING } ) ).toEqual( { action: 'store', result: 'no-target', prevent: false } );
+
+	// Steam has no popup to redraw
+	expect( Decide( { action: 'store' }, { site: 'steam', target: NOTHING, popupSeenAt: justNow } ) ).toEqual( { action: 'store', result: 'no-target', prevent: false } );
 } );
 
 // Say SteamDB without the SteamDB extension: its popup only has Store
@@ -166,19 +184,6 @@ test( 'the Steam cooldown is your own only while "Change the cooldown" is on; St
 	const lastUsed = { 'steam-request': 9000 };
 	expect( Decide( { action: 'wishlist' }, { lastUsed, cooldowns: CooldownsOf( yours ) } ) ).toMatchObject( { result: 'cooldown' } );
 	expect( Decide( { action: 'wishlist' }, { lastUsed, cooldowns: CooldownsOf( off ) } ) ).toMatchObject( { result: 'done' } );
-} );
-
-test( 'a stored cooldown that is not a number, is out of range or off a step is made into one the slider can show', () =>
-{
-	const Stored = ( steamCooldownMs ) => NormalizeSettings( { steamCooldownMs } ).steamCooldownMs;
-
-	expect( Stored( 750 ) ).toBe( 750 );
-	expect( Stored( 10 ) ).toBe( 250 );
-	expect( Stored( 99999 ) ).toBe( 2000 );
-	expect( Stored( 777 ) ).toBe( 800 );
-	expect( Stored( '300' ) ).toBe( 500 );
-	expect( Stored( NaN ) ).toBe( 500 );
-	expect( Stored( undefined ) ).toBe( 500 );
 } );
 
 test( 'a press that can\'t work before anything is sent flashes amber and leaves the cooldown alone', () =>

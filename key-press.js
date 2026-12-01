@@ -18,6 +18,8 @@
  *  - flash: the element to flash right away, blue (ok) or amber. Something sent to Steam's page, or a store page
  *    asked of background.js, flashes once the answer comes instead (page-bridge.js), so blue always means it happened.
  *  - run: open a store page, click a button right here (SteamDB), or send an event to steam-page-click.js
+ *  - wait: on SteamDB, no popup right now but there was one a moment ago, so it's probably being redrawn. Keep the
+ *    key and wait this many ms for it to come back, then decide again. If it doesn't, the plan's result stands.
  * @typedef {object} PressPlan
  * @property {string} action
  * @property {string|null} result
@@ -25,16 +27,18 @@
  * @property {string} [cooldown]
  * @property {{element: HTMLElement, ok: boolean}} [flash]
  * @property {{open: string, flash: HTMLElement} | {click: HTMLElement} | {send: string, element: HTMLElement, flash: HTMLElement}} [run]
+ * @property {number} [wait]
  */
 
 /**
  * The press decision. Takes KeyGate's answer and what's needed to know about the page. findTarget is
  * FindHoverTarget, asked only when it's needed, so with Steam turned off the page isn't searched on every key.
  * lastUsed is when each cooldown group last started, on the same clock as now, and cooldowns is how long each group
- * stays shut (CooldownsOf in shared.js). Returns null when there's nothing to record: repeats, keys that aren't your
+ * stays shut (CooldownsOf in shared.js). popupSeenAt is when findTarget last found something on SteamDB, on the
+ * same clock, read before this press searched. Returns null when there's nothing to record: repeats, keys that aren't your
  * shortcuts, and typing on Steam while it's turned off.
  * @param {{action?: string, skip?: string}} gate
- * @param {{site: 'steam'|'steamdb', steamOn: boolean, findTarget: () => HoverTarget|null, now: number, lastUsed: Record<string, number>, cooldowns: Record<string, number>}} context
+ * @param {{site: 'steam'|'steamdb', steamOn: boolean, findTarget: () => HoverTarget|null, now: number, popupSeenAt?: number, lastUsed: Record<string, number>, cooldowns: Record<string, number>}} context
  * @returns {PressPlan|null}
  */
 var DecidePress = ( () =>
@@ -42,7 +46,7 @@ var DecidePress = ( () =>
 	// Each action's cooldown group is in SHORTCUT_ACTIONS: the ones that send a request to Steam share one, so
 	// pressing keys quickly doesn't get you temporarily blocked. Store has its own, so a double press doesn't open
 	// two tabs. It's per tab: sharing it across tabs would mean asking background.js on every key press, which
-	// makes every press slower, for the rare case of switching tabs within a second. How long each lasts is in
+	// makes every press slower, for the rare case of switching tabs within a cooldown. How long each lasts is in
 	// shared.js (STORE_COOLDOWN_MS and STEAM_COOLDOWN), and comes in as cooldowns.
 
 	// Every event steam-page-click.js listens for, by how an action is done (and which action, where it matters).
@@ -70,9 +74,14 @@ var DecidePress = ( () =>
 		cooldown: 'cooldown',
 	};
 
+	// steamdb.info redraws its popup after a Wishlist, Follow or Ignore (the SteamDB extension tells it to), and for a
+	// moment there's no popup to find. A key pressed within this long of the last popup waits up to this long for it
+	// to come back. Keys pressed elsewhere on SteamDB, with no popup a moment ago, are left alone as usual.
+	const POPUP_WAIT_MS = 1000;
+
 	const PASSED_THROUGH = new Set( [ RESULTS.typing, RESULTS.composing ] );
 
-	const Decide = ( gate, { site, steamOn, findTarget, now, lastUsed, cooldowns } ) =>
+	const Decide = ( gate, { site, steamOn, findTarget, now, popupSeenAt = -Infinity, lastUsed, cooldowns } ) =>
 	{
 		const { action } = gate;
 
@@ -99,6 +108,12 @@ var DecidePress = ( () =>
 
 		if( !target )
 		{
+			// Unless SteamDB is redrawing its popup: then the key was meant for it
+			if( site === 'steamdb' && now - popupSeenAt < POPUP_WAIT_MS )
+			{
+				return { action, result: RESULTS.noTarget, prevent: true, wait: POPUP_WAIT_MS };
+			}
+
 			return { action, result: RESULTS.noTarget, prevent: false };
 		}
 
@@ -152,6 +167,6 @@ var DecidePress = ( () =>
 		}
 	};
 
-	// So tests can check every result has its sentence in KEY_RESULTS
-	return Object.assign( Decide, { RESULTS: Object.values( RESULTS ) } );
+	// So tests can check every result has its sentence in KEY_RESULTS, and use the real wait
+	return Object.assign( Decide, { RESULTS: Object.values( RESULTS ), POPUP_WAIT_MS } );
 } )();

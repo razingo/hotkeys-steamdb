@@ -116,13 +116,32 @@ test.describe( 'steamdb.info popup with the SteamDB extension', () =>
 		await page.keyboard.press( 'KeyW' );
 		await Redraw( page );
 		await page.keyboard.press( 'KeyQ' );
-		await page.clock.runFor( 1100 );
 
+		// Still waiting most of the way through the second, so nothing is recorded yet. Not right up to it: the
+		// pretend clock also moves on by itself.
+		await page.clock.runFor( 800 );
+		expect( await KeyResults( page ) ).toEqual( [ 'wishlist done' ] );
+
+		await page.clock.runFor( 300 );
 		await DrawnAgain( page );
 		await page.clock.runFor( 100 );
 
 		expect( await SentMessages( page ) ).toEqual( [] );
 		await expect.poll( () => KeyResults( page ) ).toEqual( [ 'wishlist done', 'store no-target' ] );
+
+		// It was kept from the page while waiting, and the page doesn't get it back
+		expect( await KeysSeenByPage( page ) ).toEqual( [] );
+	} );
+
+	test( 'with no popup for over a second, keys on SteamDB go to the page again straight away', async( { page } ) =>
+	{
+		await page.keyboard.press( 'KeyW' );
+		await Redraw( page );
+		await page.clock.runFor( 1100 );
+		await page.keyboard.press( 'KeyQ' );
+
+		await expect.poll( () => KeyResults( page ) ).toEqual( [ 'wishlist done', 'store no-target' ] );
+		expect( await KeysSeenByPage( page ) ).toEqual( [ 'KeyQ' ] );
 	} );
 
 	test( 'keys are ignored while typing in a text field', async( { page } ) =>

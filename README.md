@@ -137,9 +137,9 @@ The extension (everything that goes into the ZIP):
 | `manifest.json` | Extension manifest (Manifest V3, Chrome and Firefox) |
 | `shared.js` | Shortcut list, default keys and options, how long the cooldowns are, the rules for which keys can be used, the settings store (loading, saving, sync) and key matching, and what each key press result means. Used by `content.js`, `key-press.js`, `options.js`, `settings-page.js`, `diagnostics.js` and `background.js` |
 | `hover-target.js` | Finds the game under the mouse on steamdb.info and the Steam store, and how each shortcut works there |
-| `key-press.js` | Decides what a shortcut press does: whether Steam is turned on, what's under the mouse, the cooldown, the flash and what's recorded. Never touches the page, so it's tested with plain objects |
+| `key-press.js` | Decides what a shortcut press does: whether Steam is turned on, what's under the mouse, the cooldown, the flash and what's recorded, and on steamdb.info whether to wait for a popup that's being redrawn. Never touches the page, so it's tested with plain objects |
 | `page-bridge.js` | Decides what an answer from Steam's page or from `background.js` means for a press: what to record and what to flash, and how long to wait. Never touches the page, so it's tested with plain objects |
-| `content.js` | Runs on steamdb.info and the Steam store: listens for the shortcuts and carries out what `key-press.js` decides. On steamdb.info it waits a moment for the popup when SteamDB is redrawing it |
+| `content.js` | Runs on steamdb.info and the Steam store: listens for the shortcuts and carries out what `key-press.js` decides, including watching the page for SteamDB's redrawn popup when it says to wait |
 | `steam-page-click.js` | Runs in the Steam store page's own context and does the clicking for `content.js` |
 | `background.js` | Opens the store page in a new tab, for Steam store links only, and after a fresh install adds the content scripts to tabs that were already open (Chrome only; Firefox does it itself) and opens the settings page with a short welcome. Uses `shared.js` |
 | `options.html`, `options.css`, `options.js`, `tabs.js` | Settings page and toolbar popup. `tabs.js` only switches tabs (click, arrow keys, Home and End). Messages show on a line stuck to the bottom of the window, so they're in view in the popup too |
