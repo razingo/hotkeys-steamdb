@@ -20,6 +20,10 @@
 	--green-text: #d2efa9;
 	--green-hover-from: #8ed629;
 	--green-hover-to: #6aa621;
+
+	/* The one column everything lines up to: header, content and footer */
+	--column: 520px;
+	--gutter: 16px;
 }
 
 * {
@@ -49,7 +53,8 @@ body {
 /* Header with tabs */
 
 .topbar {
-	padding: 16px 16px 0;
+	/* The band spans the window; what's in it lines up with the content column below */
+	padding: 16px max(var(--gutter), calc((100% - var(--column)) / 2 + var(--gutter))) 0;
 	background: linear-gradient(to bottom, var(--bg-top) 0%, #1f2d3d 100%);
 	border-bottom: 1px solid #000;
 }
@@ -94,9 +99,9 @@ body {
 main {
 	flex: 1;
 	width: 100%;
-	max-width: 520px;
+	max-width: var(--column);
 	margin: 0 auto;
-	padding: 4px 16px 16px;
+	padding: 4px var(--gutter) 16px;
 }
 
 h2 {
@@ -131,7 +136,7 @@ strong {
 
 .panel,
 .shortcuts,
-.toggle {
+.toggles {
 	background: var(--panel);
 	border: 1px solid var(--panel-border);
 	border-radius: 3px;
@@ -353,10 +358,14 @@ kbd {
 	}
 }
 
+/* The options are one list, like the shortcuts above them */
 .toggles {
 	display: flex;
 	flex-direction: column;
-	gap: 6px;
+}
+
+.toggle + .toggle {
+	border-top: 1px solid var(--panel-border);
 }
 
 .toggle-note {
@@ -410,17 +419,23 @@ kbd {
 .status {
 	position: sticky;
 	bottom: 0;
-	margin: 12px 0 0;
-	padding: 8px 12px;
-	border-top: 1px solid var(--panel-border);
+	margin: 12px calc(-1 * var(--gutter)) 0;
+	padding: 8px var(--gutter);
+	border-top: 1px solid #000;
 	background: var(--bg-top);
 	color: var(--text);
 	font-size: 12px;
+
+	/* Out to both edges of the window, whatever the column's width, with a soft shadow above it over the content */
+	box-shadow: 0 0 0 100vmax var(--bg-top), 0 -8px 12px -4px rgba(0, 0, 0, 0.5);
+	clip-path: inset(-20px -100vmax 0);
 }
 
 .status:empty {
+	margin-top: 0;
 	padding: 0;
 	border: 0;
+	box-shadow: none;
 }
 
 /* An error stays until your next click or key press */
@@ -439,7 +454,7 @@ kbd {
 /* Shown once, after installing (options.html?welcome) */
 .welcome {
 	position: relative;
-	margin: 0 0 12px;
+	margin: 16px 0 12px;
 	padding: 10px 36px 10px 12px;
 	border: 1px solid var(--accent-dim);
 	border-radius: 4px;
@@ -476,7 +491,7 @@ kbd {
 
 /* The settings couldn't be read: above the tabs' content, on every tab, until a read works */
 .unreadable {
-	margin: 0 0 12px;
+	margin: 16px 0 12px;
 	padding: 8px 10px;
 	border: 1px solid var(--danger);
 	border-radius: 4px;
