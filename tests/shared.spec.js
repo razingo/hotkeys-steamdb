@@ -6,7 +6,7 @@
 // Most rulebook tests pass the OS and browser in, so all six get checked on any machine.
 
 const { test, expect } = require( '@playwright/test' );
-const { NodePage } = require( './helpers' );
+const { NodePage, InstallFakeExtensionApi } = require( './helpers' );
 
 /**
  * A full shortcut from a short one. `mod: true` means Cmd on a Mac and Ctrl elsewhere, like the browsers do.
@@ -338,80 +338,127 @@ test( 'KeyGate: repeats, composing and keys that aren\'t shortcuts are skipped, 
 	expect( await Gate( { code: 'Tab', shiftKey: true }, WithKeys( { store: shiftTab } ) ) ).toEqual( { skip: 'no-shortcut' } );
 } );
 
-// KeyLog's rules for the bug report records, on plain lists
+// KeyLog's rules for the bug report records, through Start and read, on the pretend extension storage
 test.describe( 'KeyLog records', () =>
 {
-	const Rec = ( id, action, result, site = 'steam' ) => ( { id, time: '2026-12-01T10:00:00.000Z', site, action, result } );
+	test.beforeEach( () =>
+	{
+		page = NodePage( SCRIPTS, { before: [ [ InstallFakeExtensionApi, {} ] ] } );
+	} );
+
+	/**
+	 * Records each press in turn, [ action, result, site ], and gives back what's stored as "action result",
+	 * plus how many times storage was written
+	 */
+	const Recorded = ( presses ) => page.evaluate( async( presses ) =>
+	{
+		for( const [ action, result, site = 'steam' ] of presses )
+		{
+			await KeyLog.Start( { action, site } ).record( result );
+		}
+
+		return { list: ( await KeyLog.read() ).map( ( r ) => `${r.action} ${r.result}${r.site === 'steamdb' ? ' (steamdb)' : ''}` ), writes: window.__writes };
+	}, presses );
+
+	test( 'a record has when, which site, which action and the result', async() =>
+	{
+		const [ record ] = await page.evaluate( async() =>
+		{
+			await KeyLog.Start( { action: 'store', site: 'steamdb' } ).record( 'done' );
+			return KeyLog.read();
+		} );
+
+		expect( record ).toMatchObject( { site: 'steamdb', action: 'store', result: 'done' } );
+		expect( record.id ).toEqual( expect.any( String ) );
+		expect( new Date( record.time ).toISOString() ).toBe( record.time );
+	} );
 
 	test( 'a run of typing is one record, so typing a search can\'t push a failed press out', async() =>
 	{
-		const recent = await page.evaluate( ( records ) => records.reduce( KeyLog.AddTo, [] ), [
-			Rec( '1', 'wishlist', 'no-target' ),
-			...[ 'store', 'wishlist', 'follow', 'ignore', 'store', 'wishlist', 'follow', 'ignore', 'store', 'wishlist', 'follow', 'ignore' ].map( ( action, i ) => Rec( `t${i}`, action, 'typing' ) ),
+		const { list } = await Recorded( [
+			[ 'wishlist', 'no-target' ],
+			...[ 'store', 'wishlist', 'follow', 'ignore', 'store', 'wishlist', 'follow', 'ignore', 'store', 'wishlist', 'follow', 'ignore' ].map( ( action ) => [ action, 'typing' ] ),
 		] );
 
 		// The run's first record, saying when it started
-		expect( recent.map( ( r ) => `${r.action} ${r.result}` ) ).toEqual( [ 'wishlist no-target', 'store typing' ] );
+		expect( list ).toEqual( [ 'wishlist no-target', 'store typing' ] );
 	} );
 
-	test( 'a run of steam-off presses is one record too, and continuing a run leaves the very same list', async() =>
+	test( 'a run of steam-off presses is one record too, and continuing a run writes nothing', async() =>
 	{
-		const [ recent, unchanged ] = await page.evaluate( ( records ) =>
-		{
-			const list = records.reduce( KeyLog.AddTo, [] );
-			return [ list, KeyLog.AddTo( list, records.at( -1 ) ) === list ];
-		}, [ Rec( '1', 'wishlist', 'steam-off' ), Rec( '2', 'ignore', 'steam-off' ), Rec( '3', 'store', 'steam-off', 'steamdb' ) ] );
+		const { list, writes } = await Recorded( [ [ 'wishlist', 'steam-off' ], [ 'ignore', 'steam-off' ] ] );
+		expect( list ).toEqual( [ 'wishlist steam-off' ] );
 
-		expect( recent.map( ( r ) => r.id ) ).toEqual( [ '1', '3' ] );
-		expect( unchanged ).toBe( true );
+		const more = await Recorded( [ [ 'store', 'steam-off' ] ] );
+		expect( more.writes ).toBe( writes );
 	} );
 
 	test( 'typing on another site, or after another press, starts a new record', async() =>
 	{
-		const recent = await page.evaluate( ( records ) => records.reduce( KeyLog.AddTo, [] ), [
-			Rec( '1', 'store', 'typing' ),
-			Rec( '2', 'store', 'typing', 'steamdb' ),
-			Rec( '3', 'wishlist', 'done' ),
-			Rec( '4', 'store', 'typing' ),
+		const { list } = await Recorded( [
+			[ 'store', 'typing' ],
+			[ 'store', 'typing', 'steamdb' ],
+			[ 'wishlist', 'done' ],
+			[ 'store', 'typing' ],
 		] );
 
-		expect( recent.map( ( r ) => r.id ) ).toEqual( [ '1', '2', '3', '4' ] );
+		expect( list ).toEqual( [ 'store typing', 'store typing (steamdb)', 'wishlist done', 'store typing' ] );
 	} );
 
 	test( 'only the last 10 are kept', async() =>
 	{
-		const recent = await page.evaluate( ( records ) => records.reduce( KeyLog.AddTo, [] ), Array.from( { length: 14 }, ( _, i ) => Rec( `${i}`, 'store', 'done' ) ) );
+		const { list } = await Recorded( Array.from( { length: 14 }, ( _, i ) => [ i % 2 ? 'store' : 'wishlist', 'done' ] ) );
 
-		expect( recent.map( ( r ) => r.id ) ).toEqual( [ '4', '5', '6', '7', '8', '9', '10', '11', '12', '13' ] );
+		expect( list ).toHaveLength( 10 );
 	} );
 
 	test( 'a press that fails later is settled in its own record, and a record that\'s gone stays gone', async() =>
 	{
-		const [ settled, missing ] = await page.evaluate( ( records ) => [
-			KeyLog.SettleIn( records, 'b', 'page-unavailable' ),
-			KeyLog.SettleIn( records, 'z', 'no-answer' ),
-		], [ Rec( 'a', 'store', 'done' ), Rec( 'b', 'wishlist', 'done' ) ] );
-
-		expect( settled.map( ( r ) => `${r.action} ${r.result}` ) ).toEqual( [ 'store done', 'wishlist page-unavailable' ] );
-		expect( missing.map( ( r ) => r.result ) ).toEqual( [ 'done', 'done' ] );
-
-		// The very same list, so KeyLog writes nothing
-		expect( await page.evaluate( () =>
+		const result = await page.evaluate( async() =>
 		{
-			const records = [ { id: 'a', result: 'done' } ];
-			return KeyLog.SettleIn( records, 'z', 'no-answer' ) === records;
-		} ) ).toBe( true );
+			const first = KeyLog.Start( { action: 'store', site: 'steam' } );
+			const second = KeyLog.Start( { action: 'wishlist', site: 'steam' } );
+			await first.record( 'done' );
+			await second.record( 'done' );
+			await second.settle( 'page-unavailable' );
+			const settled = ( await KeyLog.read() ).map( ( r ) => `${r.action} ${r.result}` );
+
+			// Pushed out of the list by ten more, then settled: nothing to settle, nothing written
+			for( let i = 0; i < 10; i++ )
+			{
+				await KeyLog.Start( { action: 'follow', site: 'steam' } ).record( i % 2 ? 'done' : 'no-target' );
+			}
+
+			const writes = window.__writes;
+			await first.settle( 'no-answer' );
+			return { settled, nothingWritten: window.__writes === writes, gone: ( await KeyLog.read() ).every( ( r ) => r.action === 'follow' ) };
+		} );
+
+		expect( result.settled ).toEqual( [ 'store done', 'wishlist page-unavailable' ] );
+		expect( result.nothingWritten ).toBe( true );
+		expect( result.gone ).toBe( true );
 	} );
 
 	// W, E and R on a SteamDB popup without the SteamDB extension are three different questions; R five times is one
 	test( 'a run of not-here presses is one record per key', async() =>
 	{
-		const Rec = ( id, action ) => ( { id, time: '2026-12-01T10:00:00.000Z', site: 'steamdb', action, result: 'not-here' } );
-		const recent = await page.evaluate( ( records ) => records.reduce( KeyLog.AddTo, [] ), [
-			...[ 1, 2, 3, 4, 5 ].map( ( i ) => Rec( `r${i}`, 'ignore' ) ),
-			Rec( 'w', 'wishlist' ), Rec( 'e', 'follow' ), Rec( 'r', 'ignore' ),
+		const { list } = await Recorded( [
+			...[ 1, 2, 3, 4, 5 ].map( () => [ 'ignore', 'not-here', 'steamdb' ] ),
+			[ 'wishlist', 'not-here', 'steamdb' ], [ 'follow', 'not-here', 'steamdb' ], [ 'ignore', 'not-here', 'steamdb' ],
 		] );
 
-		expect( recent.map( ( r ) => r.id ) ).toEqual( [ 'r1', 'w', 'e', 'r' ] );
+		expect( list ).toEqual( [ 'ignore not-here (steamdb)', 'wishlist not-here (steamdb)', 'follow not-here (steamdb)', 'ignore not-here (steamdb)' ] );
+	} );
+
+	test( 'Clear removes them all', async() =>
+	{
+		const after = await page.evaluate( async() =>
+		{
+			await KeyLog.Start( { action: 'store', site: 'steam' } ).record( 'done' );
+			await KeyLog.clear();
+			return KeyLog.read();
+		} );
+
+		expect( after ).toEqual( [] );
 	} );
 } );

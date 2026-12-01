@@ -99,18 +99,6 @@ var ExtApi = globalThis.browser ?? globalThis.chrome;
 var LOG_PREFIX = '[Popup Hotkeys for SteamDB]';
 
 /**
- * The last few shortcut presses and what became of each, for bug reports. Kept in this browser's local extension
- * storage, never synced, and never with links or game ids: only when, which site, which action and the result
- * ("done" or a short reason). The settings page's About tab copies them out.
- *
- * One press is one record. When something fails after the press was sent (no answer from the extension, or Steam's
- * page couldn't do it), that same record is settled with the reason instead of a second one being added. A run of
- * shortcut keys pressed while typing in a text box becomes one "typing" record, so typing a search can't push the
- * press you want to report out of the list.
- * @typedef {{id: string, time: string, site: 'steam'|'steamdb', action: string, result: string}} KeyRecord
- *   result is one of KEY_RESULTS
- */
-/**
  * Runs storage changes one after another: each read, change and write finishes before the next one reads, so two
  * changes close together can't both start from the same old value and lose one. Each store keeps its own. A failed
  * change rejects for its caller and doesn't stop the ones after it.
@@ -152,6 +140,22 @@ var KEY_RESULTS = {
 	'opened-directly': 'opened without the extension\'s help, in a tab left open while it updated',
 };
 
+/**
+ * The last few shortcut presses and what became of each, for bug reports. Kept in this browser's local extension
+ * storage, never synced, and never with links or game ids: only when, which site, which action and the result
+ * ("done" or a short reason). The settings page's About tab copies them out.
+ *
+ * Start( { action, site } ) begins one press and gives back its record: record( result ) writes it (and one quiet
+ * console line, shown with the console's "Verbose" level), settle( result ) corrects it later. read() and clear()
+ * are for the About tab.
+ *
+ * One press is one record. When something fails after the press was sent (no answer from the extension, or Steam's
+ * page couldn't do it), that same record is settled with the reason instead of a second one being added. A run of
+ * shortcut keys pressed while typing in a text box becomes one "typing" record, so typing a search can't push the
+ * press you want to report out of the list.
+ * @typedef {{id: string, time: string, site: 'steam'|'steamdb', action: string, result: string}} KeyRecord
+ *   result is one of KEY_RESULTS
+ */
 var KeyLog = ( () =>
 {
 	const KEY = 'recentKeys';
@@ -220,12 +224,40 @@ var KeyLog = ( () =>
 	/** @param {string} id @param {string} result */
 	const settle = ( id, result ) => Change( ( recent ) => SettleIn( recent, id, result ) );
 
+	// Each press's record gets an id, so a failure that comes back later settles that record instead of adding one
+	let started = 0;
+
+	/**
+	 * Begins one press that was one of your shortcuts. record( result ) says what became of it: "done", or why
+	 * nothing happened. settle( result ) is for an answer that comes back after it was recorded: the same record
+	 * gets it. Both give back a promise that's done once the change is stored.
+	 * @param {{action: string, site: 'steam'|'steamdb'}} press
+	 */
+	const Start = ( { action, site } ) =>
+	{
+		const id = `${Date.now().toString( 36 )}-${++started}`;
+
+		return {
+			id,
+			record: ( result ) =>
+			{
+				console.debug( `${LOG_PREFIX} ${action} on ${site}: ${result}` );
+				return add( { id, time: new Date().toISOString(), site, action, result } );
+			},
+			settle: ( result ) =>
+			{
+				console.debug( `${LOG_PREFIX} ${action}: ${result} after all` );
+				return settle( id, result );
+			},
+		};
+	};
+
 	/** @returns {Promise<KeyRecord[]>} oldest first */
 	const read = async() => ( await ExtApi.storage.local.get( KEY ) )[ KEY ] ?? [];
 
 	const clear = () => inTurn( () => ExtApi.storage.local.remove( KEY ) );
 
-	return { add, settle, read, clear, AddTo, SettleIn };
+	return { Start, read, clear };
 } )();
 
 /**

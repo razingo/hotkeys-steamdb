@@ -391,14 +391,12 @@ ${output}` );
 	throw new Error( 'This needs PowerShell: pwsh, or Windows PowerShell on Windows' );
 };
 
-// The flash colours, read from content.js so the tests can't drift from it, as the browser reports them. content.js
-// keeps everything inside, so these are read from its text.
+// The flash colours, from the extension itself, as the browser reports them
 const Rgb = ( hex ) => `rgb(${[ 1, 3, 5 ].map( ( i ) => parseInt( hex.slice( i, i + 2 ), 16 ) ).join( ', ' )})`;
-const FlashColour = ( name ) => Rgb( fs.readFileSync( path.join( ROOT, 'content.js' ), 'utf8' ).match( new RegExp( `const ${name} = '(#[0-9a-f]{6})'` ) )[ 1 ] );
-const FLASH = { done: FlashColour( 'FLASH_OK' ), nothingDone: FlashColour( 'FLASH_NOTHING_DONE' ) };
+const FLASH = { done: Rgb( SHARED.DecidePress.FLASH.ok ), nothingDone: Rgb( SHARED.DecidePress.FLASH.nothingDone ) };
 
-// How long a flash stays on, also read from content.js
-const FLASH_MS = Number( fs.readFileSync( path.join( ROOT, 'content.js' ), 'utf8' ).match( /const FLASH_MS = (\d+);/ )[ 1 ] );
+// How long a flash stays on
+const FLASH_MS = SHARED.DecidePress.FLASH.ms;
 
 // From the extension itself. A little past the longest default cooldown (Store's, the Steam one is shorter), to skip
 // any of them with the pretend clock. How long content.js waits for Steam's page to answer, and on SteamDB for a

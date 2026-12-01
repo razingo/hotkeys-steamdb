@@ -123,6 +123,10 @@ var DecidePress = ( () =>
 	// to come back. Keys pressed elsewhere on SteamDB, with no popup a moment ago, are left alone as usual.
 	const POPUP_WAIT_MS = 1000;
 
+	// How a flash looks: blue when what the key does happened, amber when the key was heard but nothing was done
+	// (the press's record in the bug report details says why), and how long it stays on
+	const FLASH = { ok: '#66c0f4', nothingDone: '#e0a100', ms: 300 };
+
 	const PASSED_THROUGH = new Set( [ RESULTS.typing, RESULTS.composing ] );
 
 	const Decide = ( gate, { site, steamOn, findTarget, now, popupSeenAt = -Infinity, lastUsed, cooldowns } ) =>
@@ -211,6 +215,14 @@ var DecidePress = ( () =>
 		}
 	};
 
-	// So tests can check every result has its sentence in KEY_RESULTS, and use the real wait
-	return Object.assign( Decide, { RESULTS: Object.values( RESULTS ), POPUP_WAIT_MS } );
+	/**
+	 * A key is waiting for the popup (its plan had a wait) and the page was looked at again: this is that new plan.
+	 * Returns the plan to carry out now, or null to keep waiting. Any answer but "still nothing under the mouse"
+	 * counts, so a popup that's back but can't do the action carries out as not-here, not as a timeout.
+	 * @param {PressPlan} waiting @param {PressPlan|null} plan
+	 */
+	const AfterWait = ( waiting, plan ) => plan && plan.result !== waiting.result ? plan : null;
+
+	// So tests can check every result has its sentence in KEY_RESULTS, and use the real waits and flash
+	return Object.assign( Decide, { RESULTS: Object.values( RESULTS ), POPUP_WAIT_MS, AfterWait, FLASH } );
 } )();

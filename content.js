@@ -34,45 +34,15 @@
 	// The manifest only runs this on SteamDB and the Steam store
 	const SITE = location.hostname === 'steamdb.info' ? 'steamdb' : 'steam';
 
-	// Each press's record gets an id, so a failure that comes back later settles that record instead of adding one
-	let pressCount = 0;
-	const NewPressId = () => `${Date.now().toString( 36 )}-${++pressCount}`;
-
-	/**
-	 * Records what became of a key press that was one of your shortcuts: "done", or why nothing happened. One quiet
-	 * console line (shown with the console's "Verbose" level) and one record for the About tab's bug report details.
-	 * @param {{id: string, action: string, site: 'steam'|'steamdb', result: string}} press
-	 */
-	const Record = ( { id, action, site, result } ) =>
-	{
-		console.debug( `${LOG_PREFIX} ${action} on ${site}: ${result}` );
-		KeyLog.add( { id, time: new Date().toISOString(), site, action, result } );
-	};
-
-	/**
-	 * The answer for a press that was waiting came in: the same record gets it. Answers always come after the press
-	 * was recorded: the ones that come back straight away are handled before it's recorded (see SendToPage).
-	 */
-	const Settle = ( id, action, result ) =>
-	{
-		console.debug( `${LOG_PREFIX} ${action}: ${result} after all` );
-		KeyLog.settle( id, result );
-	};
-
 	/** What has focus, as plain facts for KeyGate */
 	const FocusOf = ( el ) => el instanceof HTMLElement
 		? { tag: el.localName, type: el instanceof HTMLInputElement ? el.type : '', editable: el.isContentEditable }
 		: { tag: '' };
 
-	const FLASH_OK = '#66c0f4';
+	// The colours and how long a flash stays on are DecidePress.FLASH (key-press.js), next to what flashes
+	const FLASH = DecidePress.FLASH;
 
-	// Amber: the key was heard, but nothing was done (the press's record in the bug report details says why)
-	const FLASH_NOTHING_DONE = '#e0a100';
-
-	// How long a flash stays on
-	const FLASH_MS = 300;
-
-	// Remembers each button's own outline and its offset while it's flashing. Without this, a second flash within FLASH_MS
+	// Remembers each button's own outline and its offset while it's flashing. Without this, a second flash within FLASH.ms
 	// would save the first flash's outline as "the original" and leave it on for good.
 	/** @type {WeakMap<HTMLElement, {outline: string, offset: string, timer: number}>} */
 	const flashing = new WeakMap();
@@ -95,7 +65,7 @@
 				el.style.outline = outline;
 				el.style.outlineOffset = offset;
 				flashing.delete( el );
-			}, FLASH_MS ),
+			}, FLASH.ms ),
 		} );
 	};
 
@@ -105,11 +75,11 @@
 	/**
 	 * Follows one press while it waits for an answer, with PageBridge.Follow: the flash goes on the game (for a
 	 * capsule that's the game, not its "..." button), and a late answer settles the press's record.
-	 * @param {{id: string, action: string}} press @param {HTMLElement} flash @param {Function} stepOf
+	 * @param {{settle: ( result: string ) => void}} press @param {HTMLElement} flash @param {Function} stepOf
 	 */
 	const Await = ( press, flash, stepOf ) => PageBridge.Follow( stepOf, {
-		flash: ( ok ) => Flash( flash, ok ? FLASH_OK : FLASH_NOTHING_DONE ),
-		settle: ( result ) => Settle( press.id, press.action, result ),
+		flash: ( ok ) => Flash( flash, ok ? FLASH.ok : FLASH.nothingDone ),
+		settle: press.settle,
 		setTimer: ( run, ms ) => setTimeout( run, ms ),
 		clearTimer: ( timer ) => clearTimeout( timer ),
 	} );
@@ -156,7 +126,7 @@
 	 * The extension gone: after an update, tabs that were already open keep running the old copy of this script,
 	 * which can't reach the extension any more, and sending throws right away (Chrome; Firefox stops old scripts).
 	 * Then the page opens directly. A page can only open tabs in front, so "background tab" can't apply there.
-	 * @param {string} href @param {HTMLElement} flash @param {{id: string, action: string}} press
+	 * @param {string} href @param {HTMLElement} flash @param {{id: string}} press
 	 * @returns {string} the result for the record, as far as it's known now
 	 */
 	const OpenStore = ( href, flash, press ) =>
@@ -217,7 +187,7 @@
 
 		if( plan.flash )
 		{
-			Flash( plan.flash.element, plan.flash.ok ? FLASH_OK : FLASH_NOTHING_DONE );
+			Flash( plan.flash.element, plan.flash.ok ? FLASH.ok : FLASH.nothingDone );
 		}
 
 		if( plan.result === 'no-listener' )
@@ -225,8 +195,8 @@
 			console.warn( `${LOG_PREFIX} steam-page-click.js has nothing for ${plan.action} here` );
 		}
 
-		const press = { id: NewPressId(), action: plan.action, site: SITE };
-		Record( { ...press, result: plan.run ? Run( plan, press ) : plan.result } );
+		const press = KeyLog.Start( { action: plan.action, site: SITE } );
+		press.record( plan.run ? Run( plan, press ) : plan.result );
 	};
 
 	// When FindHoverTarget last found something on SteamDB, so DecidePress can tell a popup being redrawn from no
@@ -274,10 +244,11 @@
 			{
 				frame = 0;
 				const { plan, now } = Decide( gate );
+				const decided = DecidePress.AfterWait( waiting, plan );
 
-				if( plan && plan.result !== waiting.result )
+				if( decided )
 				{
-					Done( plan, now );
+					Done( decided, now );
 				}
 			} );
 		} );

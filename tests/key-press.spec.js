@@ -88,6 +88,23 @@ test( 'on SteamDB, no popup a moment after there was one: the key is kept and wa
 	expect( Decide( { action: 'store' }, { site: 'steam', target: NOTHING, popupSeenAt: justNow } ) ).toEqual( { action: 'store', result: 'no-target', prevent: false } );
 } );
 
+// Once the popup is back, the press is decided again. "Still nothing" keeps waiting; any other answer is carried out.
+test( 'after waiting for the popup, any answer but nothing under the mouse is carried out', () =>
+{
+	const waiting = Decide( { action: 'store' }, { target: NOTHING, popupSeenAt: 9900 } );
+	const { AfterWait } = DecidePress;
+
+	expect( AfterWait( waiting, Decide( { action: 'store' }, { target: NOTHING, popupSeenAt: 9900 } ) ) ).toBeNull();
+	expect( AfterWait( waiting, Decide( { action: 'store' }, { target: NOTHING } ) ) ).toBeNull();
+	expect( AfterWait( waiting, null ) ).toBeNull();
+
+	// The popup is back
+	expect( AfterWait( waiting, Decide( { action: 'store' } ) ) ).toMatchObject( { result: null, run: { open: STORE_LINK } } );
+
+	// Back, but it can't do this here: carried out as not-here, flashing amber, not left to time out
+	expect( AfterWait( waiting, Decide( { action: 'follow' } ) ) ).toMatchObject( { result: 'not-here' } );
+} );
+
 // Say SteamDB without the SteamDB extension: its popup only has Store
 test( 'a game without a button for this action: not-here, the game flashes amber, and the key is still left to the page', () =>
 {
