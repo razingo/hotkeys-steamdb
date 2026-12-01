@@ -1,10 +1,10 @@
 'use strict';
 
-// Needs: SHORTCUT_ACTIONS, SETTINGS, PLATFORM, ModifierNames,
-// FormatShortcut, JudgeSettings and JudgeNewKey from shared.js
+// Needs: SHORTCUT_ACTIONS, SETTINGS and CloneDefaults from shared.js; PLATFORM, ModifierNames, FormatShortcut,
+// JudgeSettings and JudgeNewKey from rulebook.js
 //
 // Everything the settings page decides, as plain functions, so tests can feed them events and check what comes
-// out without a page or timing. Loaded only by options.html, after shared.js and before options.js.
+// out without a page or timing. Loaded only by options.html, after shared.js and rulebook.js and before options.js.
 //
 // - ShortcutFromEvent: a key press as a shortcut, named the way the rows show it
 // - RecordKey: what happens while a shortcut row waits for a new key (the key recorder)
@@ -233,6 +233,7 @@ var RecordKey = ( state, event, settings ) =>
  * @property {boolean} resetArmed Reset was clicked once; a second click within a few seconds resets
  * @property {RecorderState} recorder what the key recorder is doing
  * @property {string} note a warning about the key just recorded, said along with "Saved" once it's saved
+ * @property {boolean} statusError the status line is showing an error, which stays until the next click or key
  * @property {string} unreadable why the settings couldn't be read, or '' when they could. Until a read works,
  *   what's on screen are the defaults, not yours, so nothing can be changed.
  *
@@ -241,27 +242,33 @@ var RecordKey = ( state, event, settings ) =>
  *   {type: 'sync-done', on: boolean, keep?: string, result: string} | {type: 'sync-failed', on: boolean, message: string} |
  *   {type: 'reset-click'} | {type: 'reset-timeout'} | {type: 'reset-blur'} |
  *   {type: 'saved', written: boolean} | {type: 'save-failed', message: string} |
- *   {type: 'set', id: string, value: boolean|number} |
+ *   {type: 'set', id: string, value: boolean|number} | {type: 'status-timeout'} | {type: 'pointer'} |
  *   {type: 'details-copy'} | {type: 'details-copied'} | {type: 'details-copy-blocked'} |
  *   {type: 'details-failed', message: string} | {type: 'details-clear'} | {type: 'details-cleared'} |
  *   {type: 'details-clear-failed', message: string}} SettingsPageEvent
  *   clear: the row's × button. stored: the settings store's watch reported in. sync-done and sync-failed:
  *   SettingsStore.setSync finished. saved and save-failed: SettingsStore.update finished. set: a switch or the
- *   slider of one of SETTINGS (shared.js) changed. details-copy and details-clear: the About tab's bug report buttons; details-copied and the rest say how
+ *   slider of one of SETTINGS (shared.js) changed. status-timeout: a message was on for its few
+ *   seconds. pointer: a click or key press is about to be handled (so a standing error can go). details-copy and details-clear: the About tab's bug report buttons; details-copied and the rest say how
  *   that went (the clipboard and storage are options.js's job).
  *
- * @typedef {{save: string, shortcut: Shortcut} | {turnOff: string} | {set: {id: string, value: boolean|number}} |
- *   {setSync: {on: boolean, keep?: string}} | {focus: string} | {status: string, error?: boolean, spokenOnly?: boolean} | {armReset: number} |
- *   {reset: true} | {putBack: true} | {copyDetails: true} | {clearDetails: true}} SettingsPageEffect
- *   focus is an element id. status is also what screen readers hear: the status line is a polite live region, below
- *   the tabs so it shows on every tab. A message fades after a few seconds; an error stays until the next click or key.
- *   armReset: call back with reset-timeout after that many ms. putBack: show the stored settings again,
- *   because the change on screen wasn't saved. A status of '' takes the current message away. spokenOnly: screen
- *   readers hear it, but it isn't drawn, because it only repeats what's already on the screen (a row's own error).
+ * @typedef {{change: SettingsChange} | {setSync: {on: boolean, keep?: string}} | {focus: string} |
+ *   {status: string, error?: boolean, spokenOnly?: boolean, spokenExtra?: string} | {armReset: number} |
+ *   {putBack: true} | {copyDetails: true} | {clearDetails: true}} SettingsPageEffect
+ *   change: change the stored settings like this (ApplyChange). focus is an element id. status is also what screen
+ *   readers hear: the status line is a polite live region, below the tabs so it shows on every tab. A message
+ *   fades after a few seconds (call back with status-timeout); an error stays until the next click or key (the
+ *   page says so with pointer). armReset: call back with reset-timeout after that many ms. putBack: show the
+ *   stored settings again, because the change on screen wasn't saved. A status of '' takes the current message
+ *   away. spokenOnly: screen readers hear it, but it isn't drawn, because it only repeats what's already on the
+ *   screen (a row's own error). spokenExtra: more for screen readers to hear after the drawn text.
+ *
+ * @typedef {{shortcut: {id: string, value: Shortcut|null}} | {set: {id: string, value: boolean|number}} | {reset: true}} SettingsChange
+ *   a shortcut set or turned off (null), one of SETTINGS set, or everything back to the defaults
  */
 
 /** @type {SettingsPageState} */
-var SETTINGS_PAGE_START = { switchOn: false, syncBusy: false, asking: false, resetArmed: false, recorder: RECORDER_START, note: '', unreadable: '' };
+var SETTINGS_PAGE_START = { switchOn: false, syncBusy: false, asking: false, resetArmed: false, recorder: RECORDER_START, note: '', statusError: false, unreadable: '' };
 
 // What changes the settings. None of it works while the settings couldn't be read: saving would replace yours with
 // the defaults on screen, and the store refuses to write after a failed read anyway.
@@ -282,6 +289,20 @@ var RECORDER_EVENTS = new Set( [ 'click', 'blur', 'keydown', 'keyup' ] );
  * @returns {{state: SettingsPageState, effects: SettingsPageEffect[], handled: boolean}}
  */
 var SettingsPage = ( state, event, settings = null ) =>
+{
+	const result = Page( state, event, settings );
+
+	// Whether an error is showing now, from the last thing said
+	const said = result.effects.findLast( ( effect ) => 'status' in effect );
+	return said ? { ...result, state: { ...result.state, statusError: !!said.error } } : result;
+};
+
+/** Where an effect from the key recorder goes: a change to the settings */
+var ChangeFor = ( effect ) => 'save' in effect
+	? { change: { shortcut: { id: effect.save, value: effect.shortcut } } }
+	: { change: { shortcut: { id: effect.turnOff, value: null } } };
+
+var Page = ( state, event, settings ) =>
 {
 	const Result = ( next = {}, effects = [], handled = false ) => ( { state: { ...state, ...next }, effects, handled } );
 
@@ -307,18 +328,21 @@ var SettingsPage = ( state, event, settings = null ) =>
 		}
 
 		// Starting to record: say what to do, since the button's new label isn't read out everywhere. When recording
-		// stops, that message goes; "Saved" follows once a key is saved.
+		// stops, that message goes; "Saved" follows once a key is saved. Starting on any row also takes away every
+		// row's old refusal: you've moved on, and a red message left on a row that's still fine looks like a problem.
 		const effects = state.recorder.waiting && !recorder.waiting ? [ { status: '' } ] : [];
+		const starting = recorder.waiting && recorder.waiting !== state.recorder.waiting;
 
-		if( recorder.waiting && recorder.waiting !== state.recorder.waiting )
+		if( starting )
 		{
 			const { name } = SHORTCUT_ACTIONS.find( ( { id } ) => id === recorder.waiting );
 			effects.push( { status: `Press the new shortcut for ${name}, or Esc to cancel` } );
+			recorder.refused = {};
 		}
 
 		if( effect )
 		{
-			effects.push( effect );
+			effects.push( ChangeFor( effect ) );
 		}
 
 		// Saved with a warning: the warning is said along with "Saved"
@@ -332,7 +356,7 @@ var SettingsPage = ( state, event, settings = null ) =>
 		// The row's × button: turns the shortcut off and clears an old refusal on that row. The × hides once the
 		// shortcut is off, so keyboard focus moves to the row's key instead of falling to the top of the page.
 		case 'clear':
-			return Result( { recorder: { ...state.recorder, refused: { ...state.recorder.refused, [ event.id ]: '' } } }, [ { turnOff: event.id }, { focus: `key-${event.id}` } ] );
+			return Result( { recorder: { ...state.recorder, refused: {} } }, [ ChangeFor( { turnOff: event.id } ), { focus: `key-${event.id}` } ] );
 
 		// A failed read stops everything that changes the settings; the next read that works lets it go again
 		case 'stored':
@@ -392,22 +416,30 @@ var SettingsPage = ( state, event, settings = null ) =>
 		// Resetting also stops any recording and clears the rows' refusals.
 		case 'reset-click':
 			return state.resetArmed
-				? Result( { resetArmed: false, recorder: RECORDER_START }, [ { reset: true } ] )
+				? Result( { resetArmed: false, recorder: RECORDER_START }, [ { change: { reset: true } } ] )
 				: Result( { resetArmed: true }, [ { armReset: RESET_CONFIRM_MS }, { status: `Click Reset again within ${RESET_CONFIRM_MS / 1000} seconds to put back the default shortcuts and settings` } ] );
 
 		case 'reset-timeout':
 		case 'reset-blur':
 			return Result( { resetArmed: false } );
 
-		// Nothing to say when nothing changed, like turning off a shortcut that's already off
+		// Nothing to say when nothing changed, like turning off a shortcut that's already off. A warning about the key is
+		// on its row already, so it's only added for screen readers, after "Saved".
 		case 'saved':
-			return Result( { note: '' }, event.written ? [ { status: state.note ? `Saved. ${state.note}` : 'Saved' } ] : [] );
+			return Result( { note: '', recorder: { ...state.recorder, refused: {} } }, event.written ? [ state.note ? { status: 'Saved', spokenExtra: state.note } : { status: 'Saved' } ] : [] );
 
 		case 'save-failed':
 			return Result( { note: '' }, [ { putBack: true }, { status: `Couldn't save: ${event.message}`, error: true } ] );
 
 		case 'set':
-			return Result( {}, [ { set: { id: event.id, value: event.value } } ] );
+			return Result( {}, [ { change: { set: { id: event.id, value: event.value } } } ] );
+
+		// A message that's been on for its few seconds goes. An error stays until the next click or key press.
+		case 'status-timeout':
+			return state.statusError ? Result() : Result( {}, [ { status: '' } ] );
+
+		case 'pointer':
+			return state.statusError ? Result( {}, [ { status: '' } ] ) : Result();
 
 		// The bug report details are always there to copy, even when the settings couldn't be read: that's
 		// when they're needed most
@@ -428,7 +460,7 @@ var SettingsPage = ( state, event, settings = null ) =>
 
 		// The details are shown and selected below the buttons, so they can still be copied by hand
 		case 'details-copy-blocked':
-			return Result( {}, [ { status: 'Copying was blocked here. The details below are selected, so press Ctrl + C (Cmd + C on a Mac).', error: true } ] );
+			return Result( {}, [ { status: `Copying was blocked here. The details below are selected, so press ${PLATFORM.mac ? 'Cmd' : 'Ctrl'} + C.`, error: true } ] );
 
 		case 'details-cleared':
 			return Result( {}, [ { status: 'Cleared the key presses' } ] );
@@ -479,17 +511,76 @@ var RowView = ( state, settings, platform = PLATFORM ) =>
 var SecondsText = ( ms, beforeNoun = false ) => beforeNoun ? `${ms / 1000}-second` : `${ms / 1000} ${ms === 1000 ? 'second' : 'seconds'}`;
 
 /**
- * What the switches and the cooldown slider show, from the page's state and the settings on screen. Like RowView,
- * options.js only puts this on the page. Everything is locked while the settings couldn't be read.
+ * Applies one change to the settings, the way SettingsStore.update wants it: edits the settings it's given and
+ * gives them back, or for a reset gives back the defaults.
+ * @param {Settings} settings @param {SettingsChange} change
+ * @returns {Settings}
+ */
+var ApplyChange = ( settings, change ) =>
+{
+	if( 'reset' in change )
+	{
+		return CloneDefaults();
+	}
+
+	if( 'shortcut' in change )
+	{
+		settings.shortcuts[ change.shortcut.id ] = change.shortcut.value;
+	}
+	else
+	{
+		settings[ change.set.id ] = change.set.value;
+	}
+
+	return settings;
+};
+
+// What the Reset button says until it's clicked once, and the sync question's switch
+var RESET_LABEL = 'Reset to defaults';
+
+/**
+ * What the page around the shortcuts shows, from its state alone (the settings may not have loaded yet): the
+ * unreadable message, the sync switch and its question, and Reset. Everything is locked while the settings couldn't
+ * be read, as the rows are.
+ * @param {SettingsPageState} state
+ */
+var PageView = ( state ) =>
+{
+	const locked = !!state.unreadable;
+
+	return {
+		locked,
+		unreadable: locked ? UNREADABLE_MESSAGE : '',
+		sync: { checked: state.switchOn, disabled: locked, questionHidden: !state.asking },
+		reset: { text: state.resetArmed ? 'Click again to reset' : RESET_LABEL, armed: state.resetArmed, disabled: locked },
+	};
+};
+
+/**
+ * A slider at this value: the value, the words for it and how far along it is, 0 to 100. Also used while it's being
+ * moved, before anything is saved.
+ * @param {{min: number, max: number}} setting from SETTINGS @param {number} value
+ */
+var SliderView = ( { min, max }, value ) => ( { value, text: SecondsText( value ), fill: ( value - min ) / ( max - min ) * 100 } );
+
+/**
+ * What the switches and the sliders show, from the page's state and the settings on screen. Like RowView,
+ * options.js only puts this on the page. A slider has its value, the words for it and how far along it is (0 to 100),
+ * and shows only while the switch it needs is on. Everything is locked while the settings couldn't be read.
  * @param {SettingsPageState} state @param {Settings} settings
- * @returns {{switches: Record<string, {checked: boolean, disabled: boolean}>, cooldown: {hidden: boolean, disabled: boolean, value: number, text: string}}}
+ * @returns {{switches: Record<string, {checked: boolean, disabled: boolean}>, sliders: Record<string, {hidden: boolean, disabled: boolean, value: number, text: string, fill: number}>}}
  */
 var SettingsView = ( state, settings ) =>
 {
 	const disabled = !!state.unreadable;
+	const Of = ( kind ) => SETTINGS.filter( ( setting ) => setting.kind === kind );
 
 	return {
-		switches: Object.fromEntries( SETTINGS.filter( ( { kind } ) => kind === 'switch' ).map( ( { id } ) => [ id, { checked: settings[ id ], disabled } ] ) ),
-		cooldown: { hidden: !settings.customCooldown, disabled, value: settings.steamCooldownMs, text: SecondsText( settings.steamCooldownMs ) },
+		switches: Object.fromEntries( Of( 'switch' ).map( ( { id } ) => [ id, { checked: settings[ id ], disabled } ] ) ),
+		sliders: Object.fromEntries( Of( 'slider' ).map( ( setting ) => [ setting.id, {
+			hidden: !!setting.onlyWith && !settings[ setting.onlyWith ],
+			disabled,
+			...SliderView( setting, settings[ setting.id ] ),
+		} ] ) ),
 	};
 };

@@ -2,13 +2,10 @@
 'use strict';
 
 const { test, expect } = require( '@playwright/test' );
-const { OpenWithContentScript, FLASH, FLASH_MS } = require( './helpers' );
+const { OpenWithContentScript, FLASH, FLASH_MS, Clicks, KeysSeenByPage } = require( './helpers' );
 const { SteamListPage } = require( './pages/steam-list' );
 
 const URL = 'https://store.steampowered.com/';
-
-const Clicks = ( page ) => page.evaluate( () => window.clicks );
-const KeysSeenByPage = ( page ) => page.evaluate( () => window.keysSeenByPage );
 
 test( 'W adds a hovered game to the wishlist', async( { page } ) =>
 {
@@ -82,7 +79,6 @@ test( 'keys are left alone when the mouse isn\'t over a game', async( { page } )
 	expect( await page.evaluate( () => window.__sentMessages ) ).toEqual( [] );
 } );
 
-
 test( 'when the page has no way to do it (no Steam functions, no menu), the row flashes amber, and the highlight does not get stuck', async( { page } ) =>
 {
 	// No Steam wishlist functions and no options menu: steam-page-click.js says so, content.js flashes amber
@@ -115,11 +111,3 @@ test( 'when the options menu never shows the choice, the row flashes amber', asy
 	expect( ( await Clicks( page ) ).wishlist ).toEqual( [] );
 } );
 
-test( 'signed out: W is left alone', async( { page } ) =>
-{
-	await OpenWithContentScript( page, { url: URL, html: SteamListPage( { signedIn: false } ) } );
-	await page.hover( '[data-ds-appid="111"]' );
-	await page.keyboard.press( 'KeyW' );
-
-	expect( await KeysSeenByPage( page ) ).toEqual( [ 'KeyW' ] );
-} );

@@ -6,25 +6,16 @@
 const fs = require( 'node:fs' );
 const path = require( 'node:path' );
 const { test, expect } = require( '@playwright/test' );
-const { ROOT, BUILT, ExtensionFiles } = require( './helpers' );
+const { ROOT, BUILT, ExtensionFiles, LoadScripts } = require( './helpers' );
 
 const manifest = JSON.parse( fs.readFileSync( path.join( ROOT, 'manifest.json' ), 'utf8' ) );
 const Read = ( file ) => fs.readFileSync( path.join( ROOT, file ), 'utf8' );
 
+/** The top-level names a script shares: its `var`s, including ones taken from an object like `var { A, B } = ...` */
+const SharedNames = ( file ) => [ ...Read( file ).matchAll( /^var (?:(\w+)|\{ ([\w, ]+) \})/gm ) ].flatMap( ( match ) => match[ 1 ] ? [ match[ 1 ] ] : match[ 2 ].split( ', ' ) );
+
 /** Runs these scripts together in Node and gives back what they share, so the checks use the real lists */
-const Shared = ( ...files ) =>
-{
-	const vm = require( 'node:vm' );
-	const sandbox = { navigator: { platform: '', userAgent: '' }, console, URL };
-	vm.createContext( sandbox );
-
-	for( const file of files )
-	{
-		vm.runInContext( Read( file ), sandbox );
-	}
-
-	return sandbox;
-};
+const Shared = ( ...files ) => LoadScripts( files, { dir: ROOT } );
 
 test.skip( ( { browserName } ) => browserName !== 'chromium', 'No browser needed, runs once' );
 
@@ -46,9 +37,11 @@ const SHIPPED = [
 	'options.html',
 	'options.js',
 	'page-bridge.js',
+	'rulebook.js',
 	'settings-page.js',
 	'shared.js',
 	'steam-page-click.js',
+	'store.js',
 	'tabs.js',
 ];
 
@@ -80,12 +73,13 @@ test( 'every file the manifest names is in the build', () =>
 	}
 } );
 
-test( 'content scripts load shared.js, hover-target.js, page-bridge.js and key-press.js first and only run on SteamDB and the Steam store', () =>
+test( 'content scripts load their helper scripts first, in order, and only run on SteamDB and the Steam store', () =>
 {
 	const [ script, steamPageClick ] = manifest.content_scripts;
 
-	// content.js uses names from all four, and key-press.js uses shared.js and page-bridge.js
-	expect( script.js ).toEqual( [ 'shared.js', 'hover-target.js', 'page-bridge.js', 'key-press.js', 'content.js' ] );
+	// Each script needs the ones before it: rulebook.js and store.js use shared.js, key-press.js uses the rulebook and
+	// page-bridge.js, and content.js uses them all
+	expect( script.js ).toEqual( [ 'shared.js', 'rulebook.js', 'store.js', 'hover-target.js', 'page-bridge.js', 'key-press.js', 'content.js' ] );
 	expect( script.matches ).toEqual( [ 'https://steamdb.info/*', 'https://store.steampowered.com/*' ] );
 
 	// Clicks Steam's javascript: links from the page's own context
@@ -145,8 +139,20 @@ test( 'version is a plain x.y.z number, as the stores require', () =>
 	expect( manifest.version ).toMatch( /^\d+\.\d+\.\d+$/ );
 } );
 
-// The links between files that nothing else would catch if one side changed
+// Nothing tracked should point at someone's own computer: a leftover script once carried a Windows user folder
+test( 'no file in the repository has a path from someone\'s own computer in it', () =>
+{
+	const { execFileSync } = require( 'node:child_process' );
+	const files = execFileSync( 'git', [ 'ls-files' ], { cwd: ROOT, encoding: 'utf8' } ).split( '\n' ).filter( Boolean );
+	const text = files.filter( ( file ) => /\.(js|json|md|html|css|ps1|yml|txt)$/.test( file ) );
 
+	expect( text.length ).toBeGreaterThan( 10 );
+
+	for( const file of text )
+	{
+		expect( Read( file ), file ).not.toMatch( /\b[A-Z]:[\/]+Users[\/]|\/home\/[a-z]|\/Users\/[A-Za-z]/ );
+	}
+} );
 
 test( 'every script and stylesheet options.html loads is packaged, with shared.js first', () =>
 {
@@ -159,39 +165,31 @@ test( 'every script and stylesheet options.html loads is packaged, with shared.j
 		expect( packaged.has( file ), `${file} is in the ZIP built by build.ps1` ).toBe( true );
 	}
 
-	// tabs.js, settings-page.js and options.js use names from shared.js, and options.js uses SettingsPage and
-	// RowView from settings-page.js
+	// Each script comes after the ones it needs: the rulebook and the store use shared.js, settings-page.js and
+	// diagnostics.js use those, and options.js uses all of them
 	const scripts = loaded.filter( ( file ) => file.endsWith( '.js' ) );
 	expect( scripts[ 0 ] ).toBe( 'shared.js' );
-	expect( scripts.indexOf( 'settings-page.js' ) ).toBeGreaterThan( 0 );
-	expect( scripts.indexOf( 'settings-page.js' ) ).toBeLessThan( scripts.indexOf( 'options.js' ) );
 
-	// options.js asks diagnostics.js for the bug report details, and diagnostics.js uses shared.js
-	expect( scripts.indexOf( 'diagnostics.js' ) ).toBeGreaterThan( 0 );
-	expect( scripts.indexOf( 'diagnostics.js' ) ).toBeLessThan( scripts.indexOf( 'options.js' ) );
+	for( const [ file, needs ] of [ [ 'rulebook.js', [ 'shared.js' ] ], [ 'store.js', [ 'shared.js' ] ], [ 'settings-page.js', [ 'rulebook.js' ] ],
+		[ 'diagnostics.js', [ 'rulebook.js', 'store.js' ] ], [ 'options.js', [ 'store.js', 'settings-page.js', 'diagnostics.js' ] ] ] )
+	{
+		expect( scripts.indexOf( file ), `${file} is loaded` ).toBeGreaterThan( 0 );
+
+		for( const before of needs )
+		{
+			expect( scripts.indexOf( before ), `${before} comes before ${file}` ).toBeLessThan( scripts.indexOf( file ) );
+		}
+	}
 } );
 
-// page-bridge.js on one side and steam-page-click.js on the other can't share a file (one runs in the page's own
-// context), so each spells out the event names. A name on one side only would mean a key that quietly does nothing.
-test( 'every event page-bridge.js can send to the page has a listener there, and both sides agree on the answers and attributes', () =>
+// The names page-bridge.js and steam-page-click.js agree on are checked by sending every event to the real page
+// script, in tests/steam-store.spec.js. This is just the shape of an answer's name.
+test( 'an answer name is the answer and the press id', () =>
 {
 	const { PageBridge } = Shared( 'page-bridge.js' );
-	const Names = ( source, pattern ) => [ ...new Set( [ ...source.matchAll( pattern ) ].map( ( match ) => match[ 1 ] ) ) ].sort();
-	const page = Read( 'steam-page-click.js' );
 
 	expect( PageBridge.EVENTS.length ).toBeGreaterThan( 0 );
-	expect( Names( page, /addEventListener\( '(hotkeys-steamdb:[\w-]+)'/g ) ).toEqual( [ ...PageBridge.EVENTS ].sort() );
-
-	// Answers carry the press's id: hotkeys-steamdb:done:<id>
-	const answers = Names( page, /new CustomEvent\( `hotkeys-steamdb:(\w+):\$\{press\.id\}`/g );
-	expect( answers ).toEqual( [ ...PageBridge.ANSWERS ].sort() );
 	expect( PageBridge.AnswerEvent( 'done', 'x1' ) ).toBe( 'hotkeys-steamdb:done:x1' );
-
-	// The press's id and the time it may take go to the page as data attributes
-	for( const attribute of Object.values( PageBridge.ATTRIBUTES ) )
-	{
-		expect( page, `steam-page-click.js reads data-${attribute}` ).toContain( `el.dataset.${attribute}` );
-	}
 } );
 
 // A new setting is one line in SETTINGS plus one control marked with its id, which options.js wires up by itself
@@ -271,6 +269,17 @@ test( 'the README and the bug report form list the same default keys as shared.j
 	}
 } );
 
+// The code guide lists every script in the extension, so a new file gets described there
+test( 'docs/ARCHITECTURE.md has a row for every script the extension ships', () =>
+{
+	const guide = Read( 'docs/ARCHITECTURE.md' );
+
+	for( const file of SHIPPED.filter( ( name ) => name.endsWith( '.js' ) || name.endsWith( '.html' ) ) )
+	{
+		expect( guide, `docs/ARCHITECTURE.md mentions ${file}` ).toContain( `\`${file}\`` );
+	}
+} );
+
 // The README's Settings list calls each switch by the name it has on the settings page
 test( 'the README names every switch on the settings page the way the page does', () =>
 {
@@ -289,7 +298,7 @@ test( 'the README names every switch on the settings page the way the page does'
 // way the settings page writes them (SecondsText), so changing a number in shared.js means changing the docs too.
 test( 'the README gives the same cooldown and wait lengths as the code', () =>
 {
-	const { STEAM_COOLDOWN, STORE_COOLDOWN_MS, SecondsText, DecidePress } = Shared( 'shared.js', 'page-bridge.js', 'key-press.js', 'settings-page.js' );
+	const { STEAM_COOLDOWN, STORE_COOLDOWN_MS, SecondsText, DecidePress } = Shared( 'shared.js', 'rulebook.js', 'page-bridge.js', 'key-press.js', 'settings-page.js' );
 	const readme = Read( 'README.md' );
 
 	for( const phrase of [
@@ -339,11 +348,11 @@ test( 'the README sections the issue forms link to exist', () =>
 	}
 } );
 
-// Firefox runs each content script file separately: a top-level const or let in shared.js
+// Firefox runs each content script file separately: a top-level const or let in a helper script
 // can't be seen from content.js, which then stops working (this happened before 1.5.0)
-test( 'shared.js, hover-target.js, key-press.js and page-bridge.js declare their top-level names with var, so Firefox content scripts can see them', () =>
+test( 'every content script helper declares its top-level names with var, so Firefox content scripts can see them', () =>
 {
-	for( const file of [ 'shared.js', 'hover-target.js', 'key-press.js', 'page-bridge.js' ] )
+	for( const file of [ 'shared.js', 'rulebook.js', 'store.js', 'hover-target.js', 'key-press.js', 'page-bridge.js' ] )
 	{
 		const source = fs.readFileSync( path.join( ROOT, file ), 'utf8' );
 		const topLevel = source.split( '\n' ).filter( ( line ) => /^(const|let|class)\s/.test( line ) );
@@ -355,21 +364,21 @@ test( 'shared.js, hover-target.js, key-press.js and page-bridge.js declare their
 // Everything else in hover-target.js stays inside it, so it can't clash with names in the page or other scripts
 test( 'hover-target.js shares only FindHoverTarget', () =>
 {
-	const shared = [ ...Read( 'hover-target.js' ).matchAll( /^var (\w+)/gm ) ].map( ( match ) => match[ 1 ] );
+	const shared = SharedNames( 'hover-target.js' );
 
 	expect( shared ).toEqual( [ 'FindHoverTarget' ] );
 } );
 
 test( 'key-press.js shares only KeyGate and DecidePress', () =>
 {
-	const shared = [ ...Read( 'key-press.js' ).matchAll( /^var (\w+)/gm ) ].map( ( match ) => match[ 1 ] );
+	const shared = SharedNames( 'key-press.js' );
 
 	expect( shared ).toEqual( [ 'KeyGate', 'DecidePress' ] );
 } );
 
 test( 'page-bridge.js shares only PageBridge', () =>
 {
-	const shared = [ ...Read( 'page-bridge.js' ).matchAll( /^var (\w+)/gm ) ].map( ( match ) => match[ 1 ] );
+	const shared = SharedNames( 'page-bridge.js' );
 
 	expect( shared ).toEqual( [ 'PageBridge' ] );
 } );
@@ -378,7 +387,7 @@ test( 'page-bridge.js shares only PageBridge', () =>
 // can be checked against KEY_RESULTS both ways: no result without a sentence, no sentence for a result nobody makes.
 test( 'every result a key press can be recorded with has a sentence in KEY_RESULTS, and every sentence a result', () =>
 {
-	const sandbox = Shared( 'shared.js', 'page-bridge.js', 'key-press.js' );
+	const sandbox = Shared( 'shared.js', 'rulebook.js', 'page-bridge.js', 'key-press.js', 'diagnostics.js' );
 	const made = new Set( [ ...sandbox.DecidePress.RESULTS, ...sandbox.PageBridge.RESULTS ] );
 	expect( [ ...made ].sort() ).toEqual( Object.keys( sandbox.KEY_RESULTS ).sort() );
 } );
@@ -387,10 +396,10 @@ test( 'every result a key press can be recorded with has a sentence in KEY_RESUL
 // This keeps every map exact: every shared name a file uses is listed, and nothing it doesn't use.
 test( 'every script\'s "Needs:" line lists exactly the shared names it uses', () =>
 {
-	const files = [ 'shared.js', 'hover-target.js', 'key-press.js', 'page-bridge.js', 'content.js', 'steam-page-click.js',
+	const files = [ 'shared.js', 'rulebook.js', 'store.js', 'hover-target.js', 'key-press.js', 'page-bridge.js', 'content.js', 'steam-page-click.js',
 		'background.js', 'settings-page.js', 'diagnostics.js', 'tabs.js', 'options.js' ];
 	const Code = ( file ) => Read( file ).replace( /\/\*[\s\S]*?\*\//g, '' ).replace( /^\s*\/\/.*$/gm, '' );
-	const sharedBy = Object.fromEntries( files.map( ( file ) => [ file, [ ...Read( file ).matchAll( /^var (\w+)/gm ) ].map( ( match ) => match[ 1 ] ) ] ) );
+	const sharedBy = Object.fromEntries( files.map( ( file ) => [ file, SharedNames( file ) ] ) );
 
 	for( const file of files )
 	{

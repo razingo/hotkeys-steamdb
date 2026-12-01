@@ -2,15 +2,12 @@
 'use strict';
 
 const { test, expect } = require( '@playwright/test' );
-const { OpenWithContentScript, SettingsWith, KeyResults, FLASH, PAST_COOLDOWN_MS, ANSWER_MS } = require( './helpers' );
+const { OpenWithContentScript, SettingsWith, KeyResults, FLASH, PAST_COOLDOWN_MS, ANSWER_MS, SHARED, Clicks, KeysSeenByPage } = require( './helpers' );
 const { SteamStorePage } = require( './pages/steam-game' );
 
 const URL = 'https://store.steampowered.com/app/730/CounterStrike_2/';
 
-const Clicks = ( page ) => page.evaluate( () => window.clicks );
-const KeysSeenByPage = ( page ) => page.evaluate( () => window.keysSeenByPage );
-
-// Wishlist, Follow and Ignore share a cooldown (half a second by default)
+// Wishlist, Follow and Ignore share a cooldown, so each press skips past it first
 const PressEach = async( page, keys ) =>
 {
 	for( const [ index, key ] of keys.entries() )
@@ -33,7 +30,6 @@ test( 'W, E and R press Steam\'s Wishlist, Follow and Ignore buttons', async( { 
 	expect( await KeysSeenByPage( page ) ).toEqual( [] );
 } );
 
-
 test( 'the page answers each press, and the button flashes blue once it has', async( { page } ) =>
 {
 	await OpenWithContentScript( page, { url: URL, html: SteamStorePage() } );
@@ -41,6 +37,58 @@ test( 'the page answers each press, and the button flashes blue once it has', as
 
 	await expect( page.locator( '#add_to_wishlist_area a' ) ).toHaveCSS( 'outline-color', FLASH.done );
 	await expect.poll( () => KeyResults( page ) ).toEqual( [ 'wishlist done' ] );
+} );
+
+// steam-page-click.js and page-bridge.js can't share a file (one runs in the page's own context), so this is what
+// keeps their lists of events, answers and attributes the same: every event PageBridge can send gets an answer
+test( 'steam-page-click.js answers every event page-bridge.js can send, named after the press, and ignores what is not an element', async( { page } ) =>
+{
+	await OpenWithContentScript( page, { url: URL, html: SteamStorePage() } );
+	const { EVENTS, ATTRIBUTES } = SHARED.PageBridge;
+	const AnswerEvent = ( answer, id ) => SHARED.PageBridge.AnswerEvent( answer, id );
+
+	// Nothing here can really be done (no Steam functions, no menus), so every answer is "unavailable", which is still an
+	// answer. The ones that wait for a menu are given 50 ms. The button's own event is the one that does something.
+	const answers = await page.evaluate( async( { events, attributes, names } ) =>
+	{
+		const results = {};
+
+		for( const event of events )
+		{
+			const id = `press-${event.replace( /\W/g, '' )}`;
+			const element = document.createElement( 'div' );
+			element.dataset.dsAppid = '123';
+			document.body.append( element );
+			const heard = [];
+
+			for( const answer of names )
+			{
+				document.addEventListener( `hotkeys-steamdb:${answer}:${id}`, () => heard.push( answer ) );
+			}
+
+			element.dataset[ attributes.press ] = id;
+			element.dataset[ attributes.wait ] = '50';
+			element.dispatchEvent( new CustomEvent( event, { bubbles: true } ) );
+			await new Promise( ( resolve ) => setTimeout( resolve, 150 ) );
+			results[ event ] = heard;
+		}
+
+		// An event on something that isn't an element is nobody's press: no answer, no error
+		const heard = [];
+		document.addEventListener( 'hotkeys-steamdb:done:undefined', () => heard.push( 'done' ) );
+		document.dispatchEvent( new CustomEvent( events[ 0 ] ) );
+		results.nonElement = heard;
+		return results;
+	}, { events: EVENTS, attributes: ATTRIBUTES, names: SHARED.PageBridge.ANSWERS } );
+
+	for( const event of EVENTS )
+	{
+		expect( answers[ event ], `${event} gets one answer` ).toHaveLength( 1 );
+		expect( SHARED.PageBridge.ANSWERS ).toContain( answers[ event ][ 0 ] );
+	}
+
+	expect( answers.nonElement ).toEqual( [] );
+	expect( AnswerEvent( 'done', 'x' ) ).toBe( 'hotkeys-steamdb:done:x' );
 } );
 
 // Say an old tab after an update, or an event renamed on one side only. It used to flash blue and say "done".
@@ -121,14 +169,6 @@ test( 'Q is left alone: you\'re already on the store page', async( { page } ) =>
 	// Nothing flashes: 1.10.0 flashed the Wishlist button amber here, as if wishlisting had failed
 	await expect.poll( () => KeyResults( page ) ).toEqual( [ 'store not-here' ] );
 	await expect( page.locator( '.queue_actions_ctn [style*="outline"]' ) ).toHaveCount( 0 );
-} );
-
-test( 'signed out: there are no buttons, so keys are left alone', async( { page } ) =>
-{
-	await OpenWithContentScript( page, { url: URL, html: SteamStorePage( { signedIn: false } ) } );
-	await page.keyboard.press( 'KeyW' );
-
-	expect( await KeysSeenByPage( page ) ).toEqual( [ 'KeyW' ] );
 } );
 
 test( 'keys are ignored while typing in Steam\'s search box', async( { page } ) =>

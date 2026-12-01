@@ -1,0 +1,325 @@
+'use strict';
+
+// Needs: NormalizeSettings, SameSettings, CloneDefaults, ExtApi and LOG_PREFIX from shared.js
+//
+// Everything kept in extension storage: the settings (SettingsStore) and the last few key presses for bug reports
+// (KeyLog). Used by content.js, options.js and diagnostics.js. Loaded after shared.js. Both go through Changed, so a
+// change is one read, one edit and one write, in turn, and only written if it changed something.
+//
+// Only KeyLog and SettingsStore are shared. Everything else stays inside, because in Firefox all content scripts
+// share one global space.
+
+var { KeyLog, SettingsStore } = ( () =>
+{
+	/**
+	 * Runs storage changes one after another: each read, change and write finishes before the next one reads, so two
+	 * changes close together can't both start from the same old value and lose one. Each store keeps its own. A failed
+	 * change rejects for its caller and doesn't stop the ones after it.
+	 * Only within one page: the popup and a settings tab each have their own, but every change re-reads right before
+	 * it writes, so they'd have to land within the same moment to overlap. Not worth asking background.js every time.
+	 * @returns {<T>( task: () => Promise<T> ) => Promise<T>}
+	 */
+	const InTurn = () =>
+	{
+		let queue = Promise.resolve();
+
+		return ( task ) =>
+		{
+			const run = queue.then( task );
+			queue = run.catch( () => {} );
+			return run;
+		};
+	};
+
+	/**
+	 * One read, change and write against storage, in turn (see InTurn): read gives what's stored now, edit gives what
+	 * it should become, and write is only called when that isn't the same (same( before, after )). Skipping writes that
+	 * change nothing keeps well clear of the browser's limit on how often sync may be written, and means no other tab
+	 * is woken for nothing. Gives back whether anything was written.
+	 * @template T
+	 * @param {( task: () => Promise<boolean> ) => Promise<boolean>} turn
+	 * @param {{read: () => Promise<T>, edit: ( before: T ) => T, same: ( before: T, after: T ) => boolean, write: ( after: T ) => Promise<void>}} steps
+	 * @returns {Promise<boolean>}
+	 */
+	const Changed = ( turn, { read, edit, same, write } ) => turn( async() =>
+	{
+		const before = await read();
+		const after = edit( before );
+
+		if( same( before, after ) )
+		{
+			return false;
+		}
+
+		await write( after );
+		return true;
+	} );
+
+	/**
+	 * The last few shortcut presses and what became of each, for bug reports. Kept in this browser's local extension
+	 * storage, never synced, and never with links or game ids: only when, which site, which action and the result
+	 * ("done" or a short reason). The settings page's About tab copies them out.
+	 *
+	 * Start( { action, site } ) begins one press and gives back its record: record( result ) writes it (and one quiet
+	 * console line, shown with the console's "Verbose" level), settle( result ) corrects it later. read() and clear()
+	 * are for the About tab.
+	 *
+	 * One press is one record. When something fails after the press was sent (no answer from the extension, or Steam's
+	 * page couldn't do it), that same record is settled with the reason instead of a second one being added. A run of
+	 * shortcut keys pressed while typing in a text box becomes one "typing" record, so typing a search can't push the
+	 * press you want to report out of the list.
+	 * @typedef {{id: string, time: string, site: 'steam'|'steamdb', action: string, result: string}} KeyRecord
+	 *   result is one of KEY_RESULTS
+	 */
+	const KeyLog = ( () =>
+	{
+		const KEY = 'recentKeys';
+		const MAX = 10;
+
+		// Results that say the same thing every time, so a run of them on one site is one record: the first, saying
+		// when the run started. Typing a search can't push out the press you wanted to report. For not-here the key
+		// matters (W, E and R on a SteamDB popup without the SteamDB extension are three different questions), so its runs
+		// are per key too.
+		const RUNS = new Set( [ 'typing', 'steam-off', 'not-here' ] );
+		const RUNS_PER_KEY = new Set( [ 'not-here' ] );
+
+		/**
+		 * The list after adding a record. A record that only continues a run leaves the list as it was, the very same
+		 * list, so add can tell there's nothing to write.
+		 * @param {KeyRecord[]} recent @param {KeyRecord} record @returns {KeyRecord[]}
+		 */
+		const AddTo = ( recent, record ) =>
+		{
+			const last = recent.at( -1 );
+
+			const sameKey = !RUNS_PER_KEY.has( record.result ) || last?.action === record.action;
+
+			if( RUNS.has( record.result ) && last?.result === record.result && last.site === record.site && sameKey )
+			{
+				return recent;
+			}
+
+			return [ ...recent, record ].slice( -MAX );
+		};
+
+		/**
+		 * The list after settling one record with what finally happened. Gone already (pushed out): the very same list,
+		 * so nothing is written.
+		 * @param {KeyRecord[]} recent @param {string} id @param {string} result @returns {KeyRecord[]}
+		 */
+		const SettleIn = ( recent, id, result ) => recent.some( ( record ) => record.id === id )
+			? recent.map( ( record ) => record.id === id ? { ...record, result } : record )
+			: recent;
+
+		// One change at a time, so a press and its late failure can't overwrite each other
+		const inTurn = InTurn();
+
+		/**
+		 * Applies one change in turn, after the ones before it have landed, and writes only if the list changed. A record
+		 * that only continues a run, or settles one that's gone, gives back the same list, so nothing is written and no
+		 * other tab is woken.
+		 */
+		const Change = ( change ) => Changed( inTurn, {
+			read: async() => ( await ExtApi.storage.local.get( KEY ) )[ KEY ] ?? [],
+			edit: change,
+			same: ( before, after ) => before === after,
+			write: ( after ) => ExtApi.storage.local.set( { [ KEY ]: after } ),
+		} ).catch( () =>
+		{
+			// In a tab left open while the extension updated, storage can't be reached. Not worth more than this.
+		} );
+
+		/** @param {KeyRecord} record */
+		const add = ( record ) => Change( ( recent ) => AddTo( recent, record ) );
+
+		/** @param {string} id @param {string} result */
+		const settle = ( id, result ) => Change( ( recent ) => SettleIn( recent, id, result ) );
+
+		// Each press's record gets an id, so a failure that comes back later settles that record instead of adding one
+		let started = 0;
+
+		/**
+		 * Begins one press that was one of your shortcuts. record( result ) says what became of it: "done", or why
+		 * nothing happened. settle( result ) is for an answer that comes back after it was recorded: the same record
+		 * gets it. Both give back a promise that's done once the change is stored.
+		 * @param {{action: string, site: 'steam'|'steamdb'}} press
+		 */
+		const Start = ( { action, site } ) =>
+		{
+			const id = `${Date.now().toString( 36 )}-${++started}`;
+
+			return {
+				id,
+				record: ( result ) =>
+				{
+					console.debug( `${LOG_PREFIX} ${action} on ${site}: ${result}` );
+					return add( { id, time: new Date().toISOString(), site, action, result } );
+				},
+				settle: ( result ) =>
+				{
+					console.debug( `${LOG_PREFIX} ${action}: ${result} after all` );
+					return settle( id, result );
+				},
+			};
+		};
+
+		/** @returns {Promise<KeyRecord[]>} oldest first */
+		const read = async() => ( await ExtApi.storage.local.get( KEY ) )[ KEY ] ?? [];
+
+		const clear = () => inTurn( () => ExtApi.storage.local.remove( KEY ) );
+
+		return { Start, read, clear };
+	} )();
+
+	/**
+	 * The settings store: the only thing that reads or writes settings. content.js, options.js and diagnostics.js talk to it,
+	 * nothing else keeps its own copy as the truth.
+	 *
+	 * - read(): the settings and whether sync is on, straight from storage; throws if they can't be read (for diagnostics)
+	 * - update( change ): reads what's stored now, lets change edit it, and writes it back only if something changed.
+	 *   Never writes after a failed read, so a read error can't replace your settings with the defaults.
+	 * - watch( callback ): calls back now and after every change with the newest settings and whether sync is on.
+	 *   When reading fails, it hands over the defaults, so keys still work, plus why the read failed.
+	 * - setSync( on, keep ): turns sync on or off, see below
+	 */
+	const SettingsStore = ( () =>
+	{
+		// Every read-change-write here goes in turn, so two quick changes (two switches flipped one after the other)
+		// can't both start from the same settings and undo one another
+		const inTurn = InTurn();
+
+		// Whether settings sync between browsers. This choice itself is stored locally, so each browser decides for itself.
+		const IsSyncOn = async() => ( await ExtApi.storage.local.get( 'syncSettings' ) ).syncSettings !== false;
+
+		// Straight from storage. Throws if that fails; each caller decides what a failure means.
+		/** @returns {Promise<{settings: Settings, syncOn: boolean}>} */
+		const Read = async() =>
+		{
+			const syncOn = await IsSyncOn();
+			const { settings } = await ExtApi.storage[ syncOn ? 'sync' : 'local' ].get( 'settings' );
+
+			return { settings: NormalizeSettings( settings ), syncOn };
+		};
+
+		/**
+		 * change gets a copy of the stored settings to edit, or returns whole new settings (Reset returns the defaults).
+		 * Labels count as a change, so re-recording the same key on another keyboard layout still saves the new label.
+		 * @param {( settings: Settings ) => Settings|void} change
+		 * @returns {Promise<boolean>} whether anything was written
+		 */
+		const update = ( change ) => Changed( inTurn, {
+			read: Read,
+			edit: ( { settings, syncOn } ) =>
+			{
+				const copy = JSON.parse( JSON.stringify( settings ) );
+				return { settings: NormalizeSettings( change( copy ) ?? copy ), syncOn };
+			},
+			same: ( before, after ) => JSON.stringify( before.settings ) === JSON.stringify( after.settings ),
+			write: ( { settings, syncOn } ) => ExtApi.storage[ syncOn ? 'sync' : 'local' ].set( { settings } ),
+		} );
+
+		/**
+		 * Two changes close together (turning sync on writes to both storage areas) start two reads, which can finish
+		 * in either order. Each read is numbered, and an answer older than one already passed on is dropped.
+		 * readError is '' when the read worked. Otherwise settings are the defaults and aren't yours, which the settings
+		 * page has to say instead of showing them.
+		 * @param {( settings: Settings, syncOn: boolean, readError: string ) => void} callback
+		 */
+		const watch = ( callback ) =>
+		{
+			let started = 0;
+			let delivered = 0;
+
+			const Refresh = async() =>
+			{
+				const mine = ++started;
+				let result;
+
+				try
+				{
+					result = await Read();
+				}
+				catch( error )
+				{
+					console.error( LOG_PREFIX, 'Failed to load settings', error );
+					result = { settings: CloneDefaults(), syncOn: true, readError: error instanceof Error ? error.message : String( error ) };
+				}
+
+				if( mine < delivered )
+				{
+					return;
+				}
+
+				delivered = mine;
+				callback( result.settings, result.syncOn, result.readError ?? '' );
+			};
+
+			// Settings live in sync or local storage depending on the sync switch, so react to both
+			ExtApi.storage.onChanged.addListener( ( changes ) =>
+			{
+				if( changes.settings || changes.syncSettings )
+				{
+					Refresh();
+				}
+			} );
+
+			Refresh();
+		};
+
+		/**
+		 * Turns sync on or off, working from what's stored in this browser.
+		 *
+		 * Off: this browser keeps its current settings, now stored locally. Returns 'kept'.
+		 *
+		 * On: nothing is overwritten without asking.
+		 * - Nothing synced yet: this browser's settings become the synced ones ('uploaded').
+		 * - Synced settings are the same as this browser's: sync just turns on ('same').
+		 * - They differ: sync stays off and this returns 'conflict', so the settings page can ask which to keep.
+		 *   Call again with keep = 'this' (upload this browser's, 'uploaded') or 'synced' (switch to those, 'adopted').
+		 *
+		 * @param {boolean} enabled @param {'this'|'synced'} [keep]
+		 * @returns {Promise<'kept'|'uploaded'|'same'|'adopted'|'conflict'>}
+		 */
+		const setSync = ( enabled, keep ) => inTurn( async() =>
+		{
+			const { settings } = await Read();
+
+			if( !enabled )
+			{
+				await ExtApi.storage.local.set( { syncSettings: false, settings } );
+				return 'kept';
+			}
+
+			const { settings: synced } = await ExtApi.storage.sync.get( 'settings' );
+			const hasSynced = !!synced && typeof synced === 'object';
+			const same = hasSynced && SameSettings( synced, settings );
+
+			if( hasSynced && !same && !keep )
+			{
+				return 'conflict';
+			}
+
+			// Upload first, then switch over. The other way round, open tabs react to the switch and could read
+			// the synced settings for a moment before this browser's have arrived there.
+			const upload = !hasSynced || keep === 'this';
+
+			if( upload )
+			{
+				await ExtApi.storage.sync.set( { settings } );
+			}
+
+			await ExtApi.storage.local.set( { syncSettings: true } );
+
+			if( upload )
+			{
+				return 'uploaded';
+			}
+
+			return same ? 'same' : 'adopted';
+		} );
+
+		return { read: Read, update, watch, setSync };
+	} )();
+
+	return { KeyLog, SettingsStore };
+} )();

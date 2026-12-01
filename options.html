@@ -22,8 +22,8 @@
 			<h2 id="welcome-heading">Thanks for installing</h2>
 			<p>Hover over a game on steamdb.info or the Steam store and press <kbd>Q</kbd> to open its store page.</p>
 			<p class="muted small">If a key does nothing in a tab that was open before installing, reload that tab.</p>
-			<p class="muted small">On SteamDB, Wishlist, Follow and Ignore need the <a href="https://github.com/SteamDatabase/BrowserExtension" target="_blank" rel="noopener noreferrer">SteamDB extension</a> and your Steam account linked to SteamDB. On the Steam store they need you to be signed in.</p>
-			<button type="button" id="welcome-close" class="icon-button welcome-close" aria-label="Close the welcome" title="Close">&times;</button>
+			<p class="muted small">Wishlist, Follow and Ignore need the <a href="https://github.com/SteamDatabase/BrowserExtension" target="_blank" rel="noopener noreferrer">SteamDB extension</a> on steamdb.info, with your Steam account linked to SteamDB. On the Steam store they need you to be signed in.</p>
+			<button type="button" id="welcome-close" class="icon-button welcome-close" aria-label="Close the welcome" title="Close the welcome">&times;</button>
 		</section>
 		<p id="unreadable" class="unreadable" role="alert" hidden></p>
 		<div role="tabpanel" id="panel-shortcuts" aria-labelledby="tab-shortcuts">
@@ -34,7 +34,7 @@
 			</section>
 
 			<section aria-labelledby="options-heading">
-				<h2 id="options-heading">Options</h2>
+				<h2 id="options-heading">More settings</h2>
 				<div class="toggles">
 					<label class="toggle">
 						<input type="checkbox" role="switch" id="store-in-background" data-setting="storeInBackground" aria-describedby="store-in-background-note">
@@ -54,15 +54,15 @@
 						<input type="checkbox" role="switch" id="custom-cooldown" data-setting="customCooldown" aria-describedby="custom-cooldown-note" aria-controls="cooldown-setting">
 						<span>
 							<span class="toggle-title">Change the cooldown</span>
-							<span id="custom-cooldown-note" class="toggle-note muted small">After Wishlist, Follow or either Ignore, those keys wait a moment before they work again, so Steam doesn't start turning requests down. While this is off, it's <span id="cooldown-default">0.5 seconds</span>.</span>
+							<span id="custom-cooldown-note" class="toggle-note muted small">After Wishlist, Follow or either Ignore, those keys wait a moment before they work again, so Steam doesn't start refusing requests. While this is off, it's <span id="cooldown-default">0.5 seconds</span>.</span>
 						</span>
 					</label>
-					<div id="cooldown-setting" class="cooldown" hidden>
-						<div class="cooldown-row">
-							<label for="cooldown">Cooldown for Wishlist, Follow and Ignore</label>
-							<output id="cooldown-value" class="cooldown-value" for="cooldown" aria-hidden="true"></output>
+					<div id="cooldown-setting" class="slider-setting" hidden>
+						<div class="slider-row">
+							<label for="cooldown">Cooldown</label>
+							<output id="cooldown-value" class="slider-value" for="cooldown" aria-hidden="true"></output>
 						</div>
-						<input type="range" id="cooldown" data-setting="steamCooldownMs" aria-describedby="cooldown-note">
+						<input type="range" id="cooldown" title="How long Wishlist, Follow and Ignore wait before they work again" data-setting="steamCooldownMs" aria-describedby="cooldown-note">
 						<p id="cooldown-note" class="muted small">Store has its own <span id="store-cooldown">1-second</span> cooldown, so a double press doesn't open two tabs. Set it too short and Steam may refuse requests for a while.</p>
 					</div>
 					<label class="toggle">
@@ -76,10 +76,10 @@
 				<div id="sync-choice" class="panel notice sync-choice" role="group" aria-labelledby="sync-choice-text" hidden>
 					<p id="sync-choice-text">Your synced settings are different from this browser's. Which ones do you want to keep?</p>
 					<div class="sync-choice-buttons">
-						<button type="button" id="sync-keep-this" class="btn-steam">Use this browser's</button>
-						<button type="button" id="sync-keep-synced" class="btn-steam">Use synced</button>
+						<button type="button" id="sync-keep-this" class="btn-steam" title="Replace the synced settings with this browser's">Use this browser's</button>
+						<button type="button" id="sync-keep-synced" class="btn-steam" title="Replace this browser's settings with the synced ones">Use synced</button>
 					</div>
-					<p class="muted small">The other ones are replaced. Sync stays off until you choose.</p>
+					<p class="muted small">The other ones are replaced. Sync turns on once you pick.</p>
 				</div>
 			</section>
 
@@ -103,8 +103,8 @@
 				<div class="panel">
 					<p>If a shortcut does nothing, copy these details into your bug report. They show which shortcuts are active and why your last few shortcut presses did or didn't work. They stay on this computer until you paste them somewhere; nothing is sent anywhere.</p>
 					<div class="report-buttons">
-						<button type="button" id="copy-details" class="btn-steam">Copy details for a bug report</button>
-						<button type="button" id="clear-details" class="btn-steam">Clear the key presses</button>
+						<button type="button" id="copy-details" class="btn-steam" title="Copies your shortcuts, settings and last few key presses, ready to paste into a bug report">Copy details for a bug report</button>
+						<button type="button" id="clear-details" class="btn-steam" title="Deletes the last 10 key presses saved for bug reports">Clear the key presses</button>
 					</div>
 					<textarea id="details" class="details" rows="12" readonly hidden aria-label="Details for a bug report"></textarea>
 				</div>
@@ -165,6 +165,8 @@
 	</template>
 
 	<script src="shared.js"></script>
+	<script src="rulebook.js"></script>
+	<script src="store.js"></script>
 	<script src="settings-page.js"></script>
 	<script src="diagnostics.js"></script>
 	<script src="tabs.js"></script>

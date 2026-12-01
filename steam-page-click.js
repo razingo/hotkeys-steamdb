@@ -7,7 +7,8 @@
 // It's only needed for what the page alone can do: clicking javascript: links and calling Steam's own functions.
 // Everything that can be decided from the page's markup is decided by hover-target.js before the event is sent.
 //
-// Events from content.js: hotkeys-steamdb:click, :toggle-wishlist, :toggle-ignore, :capsule-wishlist and :capsule-ignore.
+// Events from content.js: hotkeys-steamdb:click, :toggle-wishlist, :toggle-ignore, :capsule-wishlist and :capsule-ignore
+// (HANDLERS at the bottom).
 // The action is part of the name because extra event data from the extension needs special handling in Firefox.
 // Every event gets an answer on the same element: hotkeys-steamdb:done:<press id> once it's done, or
 // hotkeys-steamdb:unavailable:<press id> when it can't be done within the time content.js gives it (data-hotkeys-wait).
@@ -40,9 +41,9 @@ const IsVisible = ( el ) => el.checkVisibility( { checkOpacity: true, checkVisib
  */
 const PressOf = ( el ) => el instanceof HTMLElement ? { el, id: el.dataset.hotkeysPress, wait: Number( el.dataset.hotkeysWait ) } : null;
 
-// Tells content.js what became of the press, so its flash and the bug report details say what really happened
-const ReportDone = ( press ) => press.el.dispatchEvent( new CustomEvent( `hotkeys-steamdb:done:${press.id}`, { bubbles: true } ) );
-const ReportUnavailable = ( press ) => press.el.dispatchEvent( new CustomEvent( `hotkeys-steamdb:unavailable:${press.id}`, { bubbles: true } ) );
+// Tells content.js what became of the press ('done' or 'unavailable'), so its flash and the bug report details say
+// what really happened
+const Report = ( press, answer ) => press.el.dispatchEvent( new CustomEvent( `hotkeys-steamdb:${answer}:${press.id}`, { bubbles: true } ) );
 
 // Menu options have no ids or classes of their own, so they're picked by their text, in each language we have
 // real Steam pages of. English: "Add to wishlist", "Remove from wishlist", "Ignore Game", "Remove from ignore list".
@@ -73,7 +74,7 @@ const PickMenuOption = async( open, selector, label, press ) =>
 		if( option )
 		{
 			option.click();
-			ReportDone( press );
+			Report( press, 'done' );
 			return;
 		}
 
@@ -81,21 +82,21 @@ const PickMenuOption = async( open, selector, label, press ) =>
 	}
 
 	document.dispatchEvent( new KeyboardEvent( 'keydown', { key: 'Escape', code: 'Escape', bubbles: true } ) );
-	ReportUnavailable( press );
+	Report( press, 'unavailable' );
 };
 
 // Steam's "Add to your wishlist" button on game pages is a link to javascript:AddToWishlist(...).
 // Browsers don't run javascript: links clicked from an extension's content script, but they do from here.
-document.addEventListener( 'hotkeys-steamdb:click', ( e ) =>
+const ClickButton = ( target ) =>
 {
-	const press = PressOf( e.target );
+	const press = PressOf( target );
 
 	if( press )
 	{
 		press.el.click();
-		ReportDone( press );
+		Report( press, 'done' );
 	}
-} );
+};
 
 // A game in Steam's older store sections (data-ds-appid): store list rows, recommendation rows and boxes.
 // Uses the same functions as Steam's own options menu (GDynamicStore), so it adds or removes depending on
@@ -126,7 +127,7 @@ const ToggleDynamicItem = ( target, kind ) =>
 		}
 		else
 		{
-			ReportUnavailable( press );
+			Report( press, 'unavailable' );
 		}
 
 		return;
@@ -153,11 +154,8 @@ const ToggleDynamicItem = ( target, kind ) =>
 	}
 
 	Redecorate();
-	ReportDone( press );
+	Report( press, 'done' );
 };
-
-document.addEventListener( 'hotkeys-steamdb:toggle-wishlist', ( e ) => ToggleDynamicItem( e.target, 'wishlist' ) );
-document.addEventListener( 'hotkeys-steamdb:toggle-ignore', ( e ) => ToggleDynamicItem( e.target, 'ignore' ) );
 
 // Steam's newer capsules (Discounts & Events, the Personal Calendar, ...). The event comes to the capsule's "..." button,
 // which hover-target.js already found. Its menu has "Add to wishlist" / "Remove from wishlist",
@@ -172,7 +170,19 @@ const PickFromCapsuleMenu = ( menuButton, label ) =>
 	}
 };
 
-document.addEventListener( 'hotkeys-steamdb:capsule-wishlist', ( e ) => PickFromCapsuleMenu( e.target, MENU_LABELS.wishlist ) );
-document.addEventListener( 'hotkeys-steamdb:capsule-ignore', ( e ) => PickFromCapsuleMenu( e.target, MENU_LABELS.ignore ) );
+// Every event content.js can send, named after what's done (PageBridge.EVENTS in page-bridge.js has the same list,
+// and tests/steam-store.spec.js sends each one and checks it gets an answer)
+const HANDLERS = {
+	'click': ClickButton,
+	'toggle-wishlist': ( target ) => ToggleDynamicItem( target, 'wishlist' ),
+	'toggle-ignore': ( target ) => ToggleDynamicItem( target, 'ignore' ),
+	'capsule-wishlist': ( target ) => PickFromCapsuleMenu( target, MENU_LABELS.wishlist ),
+	'capsule-ignore': ( target ) => PickFromCapsuleMenu( target, MENU_LABELS.ignore ),
+};
+
+for( const [ name, handle ] of Object.entries( HANDLERS ) )
+{
+	document.addEventListener( `hotkeys-steamdb:${name}`, ( e ) => handle( e.target ) );
+}
 
 } )();

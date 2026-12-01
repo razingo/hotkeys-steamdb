@@ -160,7 +160,7 @@ test( 'installing in Chrome adds the scripts to steamdb.info and Steam store tab
 	expect( await page.evaluate( () => window.__injected ) ).toEqual( [] );
 
 	await page.evaluate( () => window.__installedListeners.forEach( ( listener ) => listener( { reason: 'install' } ) ) );
-	const files = [ 'shared.js', 'hover-target.js', 'page-bridge.js', 'key-press.js', 'content.js' ];
+	const files = [ 'shared.js', 'rulebook.js', 'store.js', 'hover-target.js', 'page-bridge.js', 'key-press.js', 'content.js' ];
 
 	await expect.poll( () => page.evaluate( () => window.__injected ) ).toEqual( [
 		{ target: { tabId: 1 }, files, world: 'ISOLATED' },

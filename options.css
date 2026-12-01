@@ -44,6 +44,9 @@
 	--hover-to: #3a7bab;
 
 	--danger-dim: rgba(255, 123, 107, 0.08);
+
+	/* A setting's row under the mouse. Subtle, but enough to see which one will answer a click. */
+	--row-hover: rgba(255, 255, 255, 0.05);
 	--mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
 }
 
@@ -197,10 +200,11 @@ strong {
 
 .row-text {
 	display: flex;
-	flex: 1;
+	flex: 1 1 140px;
 	flex-direction: column;
 	min-width: 0;
 }
+
 
 /* A shortcut's or an option's name: the same colour in both lists */
 .row-name,
@@ -248,7 +252,8 @@ textarea:focus-visible {
 
 /* Keycap */
 .key {
-	min-width: 100px;
+	/* Wide enough for "Press a key…", so the box doesn't grow while a key is being recorded */
+	min-width: 120px;
 	padding: 5px 10px;
 	background: linear-gradient(to bottom, var(--key-top) 0%, var(--key-bg) 100%);
 	border: 1px solid var(--key-border);
@@ -378,11 +383,23 @@ kbd {
 
 /* The whole row is clickable, so the whole row answers the mouse */
 .toggle:hover:not(:has( input:disabled )) {
-	background: rgba(255, 255, 255, 0.03);
+	background: var(--row-hover);
 }
 
 .toggle:hover input[role="switch"]:not(:checked):enabled {
 	border-color: var(--muted);
+}
+
+/* The ring is blue, and so is a switch that's on, so it turns white there */
+.toggle input[role="switch"]:checked:focus-visible {
+	outline-color: var(--text-strong);
+}
+
+/* The switch's knobs only slide after the page is up. Without this, every switch visibly slid into place each time
+   the popup opened, when options.js ticked them. options.js adds .ready a moment after the first draw. */
+body:not(.ready) .toggle input[role="switch"],
+body:not(.ready) .toggle input[role="switch"]::before {
+	transition: none;
 }
 
 /* High contrast mode (e.g. Windows contrast themes) drops our colours, so draw the switch with system colours */
@@ -418,7 +435,7 @@ kbd {
 
 /* The options are one list, like the shortcuts above them, with a line between options */
 .toggle + .toggle,
-.cooldown + .toggle {
+.slider-setting + .toggle {
 	border-top: 1px solid var(--panel-border);
 }
 
@@ -427,9 +444,9 @@ kbd {
 	margin-top: 2px;
 }
 
-/* The cooldown slider, shown under its switch while that's on. No line between them: they're one option, so they
+/* A slider, shown under the switch it needs (the cooldown one) while that's on. No line between them: they're one option, so they
    also light up and dim together. */
-.cooldown {
+.slider-setting {
 	display: flex;
 	flex-direction: column;
 	gap: 6px;
@@ -437,29 +454,29 @@ kbd {
 }
 
 /* display: flex above would show it even while it's hidden */
-.cooldown[hidden] {
+.slider-setting[hidden] {
 	display: none;
 }
 
-.toggle:hover:not(:has( input:disabled )):has( + .cooldown:not([hidden]) ),
-.toggle:hover:not(:has( input:disabled )) + .cooldown,
-.cooldown:hover:not(:has( input:disabled )),
-.toggle:has( + .cooldown:hover:not(:has( input:disabled )) ) {
-	background: rgba(255, 255, 255, 0.03);
+.toggle:hover:not(:has( input:disabled )):has( + .slider-setting:not([hidden]) ),
+.toggle:hover:not(:has( input:disabled )) + .slider-setting,
+.slider-setting:hover:not(:has( input:disabled )),
+.toggle:has( + .slider-setting:hover:not(:has( input:disabled )) ) {
+	background: var(--row-hover);
 }
 
-.cooldown:has( input:disabled ) {
+.slider-setting:has( input:disabled ) {
 	opacity: 0.5;
 }
 
-.cooldown-row {
+.slider-row {
 	display: flex;
 	align-items: baseline;
 	justify-content: space-between;
 	gap: 8px;
 }
 
-.cooldown-value {
+.slider-value {
 	flex-shrink: 0;
 	color: var(--text-strong);
 	font-variant-numeric: tabular-nums;
@@ -468,7 +485,7 @@ kbd {
 
 /* The slider, drawn like the switch above it: a keycap-coloured track, blue up to the knob, and a white knob.
    options.js keeps --fill at the knob's place, because Chrome has no part for the blue bit (Firefox does). */
-.cooldown input[type="range"] {
+.slider-setting input[type="range"] {
 	--fill: 50%;
 	appearance: none;
 	width: 100%;
@@ -480,32 +497,32 @@ kbd {
 	cursor: pointer;
 }
 
-.cooldown input[type="range"]:disabled {
+.slider-setting input[type="range"]:disabled {
 	cursor: default;
 }
 
-.cooldown input[type="range"]::-webkit-slider-runnable-track {
+.slider-setting input[type="range"]::-webkit-slider-runnable-track {
 	height: 6px;
 	background: linear-gradient(to right, var(--accent) var(--fill), var(--key-bg) var(--fill));
 	border: 1px solid var(--key-border);
 	border-radius: var(--radius);
 }
 
-.cooldown input[type="range"]::-moz-range-track {
+.slider-setting input[type="range"]::-moz-range-track {
 	height: 4px;
 	background: var(--key-bg);
 	border: 1px solid var(--key-border);
 	border-radius: var(--radius);
 }
 
-.cooldown input[type="range"]::-moz-range-progress {
+.slider-setting input[type="range"]::-moz-range-progress {
 	height: 4px;
 	background: var(--accent);
 	border-radius: var(--radius);
 }
 
 /* The same knob as the switch's, when it's on */
-.cooldown input[type="range"]::-webkit-slider-thumb {
+.slider-setting input[type="range"]::-webkit-slider-thumb {
 	appearance: none;
 	width: 14px;
 	height: 14px;
@@ -518,7 +535,7 @@ kbd {
 	box-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
 }
 
-.cooldown input[type="range"]::-moz-range-thumb {
+.slider-setting input[type="range"]::-moz-range-thumb {
 	width: 14px;
 	height: 14px;
 	background: var(--text-strong);
@@ -527,41 +544,58 @@ kbd {
 	box-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
 }
 
-.cooldown input[type="range"]:enabled:hover::-webkit-slider-runnable-track {
+.slider-setting input[type="range"]:enabled:hover::-webkit-slider-runnable-track {
 	border-color: var(--muted);
 }
 
-.cooldown input[type="range"]:enabled:hover::-moz-range-track {
+.slider-setting input[type="range"]:enabled:hover::-moz-range-track {
 	border-color: var(--muted);
+}
+
+/* Focus shows as a ring round the knob instead of a box round the whole width of the slider */
+.slider-setting input[type="range"]:focus-visible {
+	outline: none;
+}
+
+.slider-setting input[type="range"]:focus-visible::-webkit-slider-thumb {
+	box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent);
+}
+
+.slider-setting input[type="range"]:focus-visible::-moz-range-thumb {
+	box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent);
 }
 
 @media (forced-colors: active) {
-	.cooldown input[type="range"]::-webkit-slider-runnable-track {
+	.slider-setting input[type="range"]:focus-visible {
+		outline: 2px solid Highlight;
+	}
+
+	.slider-setting input[type="range"]::-webkit-slider-runnable-track {
 		background: linear-gradient(to right, Highlight var(--fill), Canvas var(--fill));
 		border-color: CanvasText;
 	}
 
-	.cooldown input[type="range"]::-moz-range-track {
+	.slider-setting input[type="range"]::-moz-range-track {
 		background: Canvas;
 		border-color: CanvasText;
 	}
 
-	.cooldown input[type="range"]::-moz-range-progress {
+	.slider-setting input[type="range"]::-moz-range-progress {
 		background: Highlight;
 	}
 
-	.cooldown input[type="range"]::-webkit-slider-thumb {
+	.slider-setting input[type="range"]::-webkit-slider-thumb {
 		background: CanvasText;
 	}
 
-	.cooldown input[type="range"]::-moz-range-thumb {
+	.slider-setting input[type="range"]::-moz-range-thumb {
 		background: CanvasText;
 	}
 }
 
 /* Asked when sync is turned back on and the synced settings differ from this browser's */
 .sync-choice {
-	margin-top: 6px;
+	margin-top: 8px;
 }
 
 .sync-choice-buttons {
@@ -599,8 +633,9 @@ kbd {
 	white-space: nowrap;
 }
 
-/* Reset waiting for its second click */
-.btn-steam.confirm {
+/* Reset waiting for its second click. Also with the mouse still over it, which is where it is after the first click. */
+.btn-steam.confirm,
+.btn-steam.confirm:enabled:hover {
 	background: var(--warning);
 	color: var(--bg);
 }
@@ -610,7 +645,8 @@ kbd {
 .status {
 	position: sticky;
 	bottom: 0;
-	margin: 12px calc(-1 * var(--gutter)) 0;
+	/* The shadow above reaches about 20px up, so the last button isn't left under it */
+	margin: 20px calc(-1 * var(--gutter)) 0;
 	padding: 8px var(--gutter);
 	border-top: 1px solid var(--edge);
 	background: var(--bg-top);
@@ -664,6 +700,12 @@ kbd {
 
 .welcome h2 {
 	margin-top: 0;
+
+	/* A greeting, not one of the small grey section labels */
+	color: var(--text-strong);
+	font-size: 14px;
+	letter-spacing: 0;
+	text-transform: none;
 }
 
 .welcome p {

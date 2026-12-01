@@ -2,6 +2,31 @@
 
 What changed in each version. The newest is at the top.
 
+## 1.11.8
+
+### Changed
+
+- The settings page opens still: the switches no longer slide into place each time the popup opens.
+- The cooldown slider is labelled just "Cooldown", has a tooltip, and its focus shows as a ring round the knob. The focus ring on a switch that's on is white, so you can see it.
+- Wording: the sync question says "Sync turns on once you pick", the section is "More settings" (and "Settings:" in the bug report details), a warning says it "does Follow instead", every refusal ends "Pick another key.", and the copy hint names only your system's key. Every button now has a tooltip, including the key buttons, Copy, Clear and the two sync choices.
+- The README is for people using the extension. How the code is put together moved to `docs/ARCHITECTURE.md`.
+
+### Fixed
+
+- A refused key's red message no longer stays on its row after you've moved on to another one, and a warning on a saved key shows once, on its row, instead of twice. Screen readers still hear it after "Saved".
+- The Reset button turns amber on the first click even while the mouse is still on it.
+- The key box no longer grows while it waits for a key, the status bar's shadow no longer covers the last button, and the shortcut text wraps before the controls squeeze it at narrow widths.
+- A leftover screenshot script (`tests/zz-shot.spec.js`) that slipped into 1.11.7 is gone, and a check now fails if any tracked file has a path from someone's own computer in it.
+
+### For developers
+
+- `shared.js` is split by job: `rulebook.js` (key rules, platform, `ActionForKey`) and `store.js` (`SettingsStore` and `KeyLog`, both on one `Changed` helper) are new. `shared.js` keeps the facts and is the only script `background.js` loads. The result sentences moved to `diagnostics.js`, and helpers only one place used are private.
+- `PageBridge.Follow` takes an answer at any time, so `content.js` no longer holds early answers. `StoreRequest` and `IsStoreRequest` make and recognise the open-store message.
+- `KeyLog.Start( { action, site } )` returns a press with `record` and `settle`, replacing the ids and console lines in `content.js`. `DecidePress.AfterWait` and `DecidePress.FLASH` are new.
+- `SettingsPage` returns one `change` effect (plain data, applied by `ApplyChange`), and the status fade and an error's end come in as `status-timeout` and `pointer` events. `PageView`, `SettingsView` and `SliderView` say what everything shows, and any slider in `SETTINGS` is wired from its entry.
+- The hover target finders all return `{ appid, actions, game }` through `PressButtons( how, buttons, about )`, with a `Shown( root, selector )` helper. `steam-page-click.js` answers through one `Report` and a table of events, and a page test sends it every event `PageBridge` knows.
+- Tests that need no page run once in Node (`LoadScripts` and `NodePage` in `tests/helpers.js`) instead of in two browsers. `shared.spec.js` became `rulebook.spec.js` and `key-log.spec.js`, the mock-page helpers are in `helpers.js`, three end-to-end tests that repeated a finder test are gone, and the flash colours, timings and shortcut lists are read from the scripts instead of their text.
+
 ## 1.11.7
 
 ### Changed

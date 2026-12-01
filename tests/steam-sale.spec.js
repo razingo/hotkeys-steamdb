@@ -2,13 +2,10 @@
 'use strict';
 
 const { test, expect } = require( '@playwright/test' );
-const { OpenWithContentScript, PAST_COOLDOWN_MS } = require( './helpers' );
+const { OpenWithContentScript, PAST_COOLDOWN_MS, Clicks, KeysSeenByPage } = require( './helpers' );
 const { SteamSalePage } = require( './pages/steam-sale' );
 
 const URL = 'https://store.steampowered.com/specials?snr=1_4_4_';
-
-const Clicks = ( page ) => page.evaluate( () => window.clicks );
-const KeysSeenByPage = ( page ) => page.evaluate( () => window.keysSeenByPage );
 
 test( 'W presses the hovered tile\'s wishlist button, and again to remove', async( { page } ) =>
 {
@@ -43,12 +40,3 @@ test( 'R is left alone: sale tiles have no Ignore', async( { page } ) =>
 	expect( await KeysSeenByPage( page ) ).toEqual( [ 'KeyR' ] );
 } );
 
-test( 'signed out: tiles have no wishlist button, so W is left alone', async( { page } ) =>
-{
-	await OpenWithContentScript( page, { url: URL, html: SteamSalePage( { signedIn: false } ) } );
-	await page.hover( '.tile[data-app="1111"] img' );
-	await page.keyboard.press( 'KeyW' );
-
-	expect( ( await Clicks( page ) ).wishlist ).toEqual( [] );
-	expect( await KeysSeenByPage( page ) ).toEqual( [ 'KeyW' ] );
-} );

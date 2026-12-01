@@ -5,19 +5,12 @@
 // It doesn't touch the page, so it runs here in Node. steam-front.spec.js and steam-store.spec.js check that
 // content.js and steam-page-click.js carry it out.
 
-const fs = require( 'node:fs' );
-const path = require( 'node:path' );
-const vm = require( 'node:vm' );
 const { test, expect } = require( '@playwright/test' );
-const { BUILT } = require( './helpers' );
+const { LoadScripts } = require( './helpers' );
 
 test.skip( ( { browserName } ) => browserName !== 'chromium', 'No browser needed, runs once' );
 
-const sandbox = {};
-vm.createContext( sandbox );
-vm.runInContext( fs.readFileSync( path.join( BUILT, 'page-bridge.js' ), 'utf8' ), sandbox );
-
-const { PageBridge } = sandbox;
+const { PageBridge } = LoadScripts( [ 'page-bridge.js' ] );
 
 /** Runs the events from the start and collects every step */
 const Run = ( ...events ) =>
@@ -194,4 +187,23 @@ test( 'each way of doing something in Steam\'s page has its own event, and a com
 	expect( PageBridge.EventFor( 'page-click', 'wishlist' ) ).toBe( 'hotkeys-steamdb:click' );
 	expect( PageBridge.EventFor( 'capsule', 'ignore' ) ).toBe( 'hotkeys-steamdb:capsule-ignore' );
 	expect( PageBridge.EventFor( 'capsule', 'ignoreElsewhere' ) ).toBeUndefined();
+} );
+
+// Buttons and list rows answer while the event is still being sent, before content.js knows it was sent
+test( 'an answer that comes while sending is kept and counts once sent, and only the first one', () =>
+{
+	const seen = [];
+	const follow = PageBridge.Follow( PageBridge.Step, {
+		flash: ( ok ) => seen.push( ok ? 'blue' : 'amber' ),
+		settle: ( result ) => seen.push( result ),
+		setTimer: () => 0,
+		clearTimer: () => {},
+	} );
+
+	expect( follow.Apply( { answer: 'done' } ) ).toEqual( { phase: 'sending' } );
+	follow.Apply( { answer: 'unavailable' } );
+	expect( seen ).toEqual( [] );
+
+	expect( follow.Apply( { sent: true } ) ).toEqual( { phase: 'answered', record: 'done', flash: true, stop: true } );
+	expect( seen ).toEqual( [ 'blue' ] );
 } );

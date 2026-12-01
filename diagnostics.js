@@ -1,13 +1,37 @@
 'use strict';
 
-// Needs: SettingsStore, KeyLog, KEY_RESULTS, SHORTCUT_ACTIONS, SETTINGS, JudgeSettings, FormatShortcut, PLATFORM and
-// ExtApi from shared.js
+// Needs: SHORTCUT_ACTIONS, SETTINGS and ExtApi from shared.js; JudgeSettings, FormatShortcut and PLATFORM from
+// rulebook.js; SettingsStore and KeyLog from store.js
 //
-// The details the About tab copies for a bug report. Loaded only by options.html, after shared.js.
+// The details the About tab copies for a bug report. Loaded only by options.html, after shared.js, rulebook.js and
+// store.js.
 //
 // It gathers its own facts straight from storage and the browser, rather than from what the settings page shows,
 // because a bug report is exactly when something may have gone wrong: if the settings can't be read, the report
 // says so instead of showing the defaults as if they were yours. Nothing here is sent anywhere; you paste it yourself.
+
+/**
+ * Every result a key record can have, and what it means in plain words, for the bug report details. key-press.js
+ * (DecidePress.RESULTS, with typing and composing passed through from KeyGate) and page-bridge.js
+ * (PageBridge.RESULTS) list the ones they make, and tests/package.spec.js checks those lists match this one exactly.
+ * Only the bug report uses the sentences, so they live here and Steam pages never load them.
+ */
+var KEY_RESULTS = {
+	'done': 'it worked',
+	'typing': 'you were typing in a text box, so the key was left to the page',
+	'composing': 'you were typing an accent or in another language, so the key was left to the page',
+	'steam-off': '"Also on the Steam store" is turned off',
+	'no-target': 'nothing under the mouse',
+	'not-here': 'the game here has no button for this. On SteamDB, Wishlist, Follow and Ignore need the SteamDB extension; Ignore: played elsewhere only works on Steam game pages',
+	'cooldown': 'too soon after the one before (the cooldown, which you can change in the settings)',
+	'not-a-store-link': 'the link is not a Steam store page',
+	'no-listener': 'this page has nothing that shortcut can press',
+	'waiting': 'sent, but the tab was closed or reloaded before an answer came',
+	'page-unavailable': 'Steam\'s page could not do it: the button or menu option was not there',
+	'no-answer': 'no answer in time',
+	'extension-said-no': 'the extension would not open it',
+	'opened-directly': 'opened without the extension\'s help, in a tab left open while it updated',
+};
 
 /**
  * The browser's name and main version, from its user agent. Edge, Opera and Vivaldi also say "Chrome" in theirs,
@@ -52,7 +76,7 @@ var BugReportDetails = ( { version, browser, platform, syncOn, settings, recent,
 				const { verdict, reason } = verdicts[ id ];
 				return `  ${name}: ${shortcut ? FormatShortcut( shortcut, platform ) : 'off'}${verdict === 'ok' ? '' : ` (${verdict}: ${reason})`}`;
 			} ),
-			'Options:',
+			'Settings:',
 			...SETTINGS.map( ( { id, kind, onlyWith } ) =>
 			{
 				const value = kind === 'switch' ? ( settings[ id ] ? 'on' : 'off' ) : settings[ id ];

@@ -1,13 +1,12 @@
 // @ts-check
 'use strict';
 
-// shared.js: the shortcut rulebook and the browser-shortcut list, DetectPlatform and KeyLog's record rules, plus
-// KeyGate from key-press.js, which puts the rulebook to work on each key press.
+// rulebook.js: the shortcut rulebook and the browser-shortcut list, DetectPlatform, plus KeyGate from key-press.js,
+// which puts the rulebook to work on each key press.
 // Most rulebook tests pass the OS and browser in, so all six get checked on any machine.
 
-const path = require( 'node:path' );
 const { test, expect } = require( '@playwright/test' );
-const { BUILT } = require( './helpers' );
+const { NodePage } = require( './helpers' );
 
 /**
  * A full shortcut from a short one. `mod: true` means Cmd on a Mac and Ctrl elsewhere, like the browsers do.
@@ -26,14 +25,14 @@ const BUILD = `window.Build = ( s, platform ) =>
 	return full;
 };`;
 
-test.beforeEach( async( { page } ) =>
+test.skip( ( { browserName } ) => browserName !== 'chromium', 'No browser needed, runs once' );
+
+// The rulebook doesn't touch a page, so it runs in Node with a page-like evaluate (helpers.js), fresh for each test
+const SCRIPTS = [ 'shared.js', 'rulebook.js', 'page-bridge.js', 'key-press.js' ];
+let page;
+test.beforeEach( () =>
 {
-	await page.route( 'https://extension.test/', ( route ) => route.fulfill( { contentType: 'text/html', body: '<!doctype html><title>test</title>' } ) );
-	await page.goto( 'https://extension.test/' );
-	await page.addScriptTag( { path: path.join( BUILT, 'shared.js' ) } );
-	await page.addScriptTag( { path: path.join( BUILT, 'page-bridge.js' ) } );
-	await page.addScriptTag( { path: path.join( BUILT, 'key-press.js' ) } );
-	await page.addScriptTag( { content: BUILD } );
+	page = NodePage( SCRIPTS, { code: [ BUILD ] } );
 } );
 
 const PLATFORMS = {
@@ -92,7 +91,7 @@ const TABLE = [
 
 for( const [ name, shortcut, reasons ] of TABLE )
 {
-	test( `${name} on every OS and browser`, async( { page } ) =>
+	test( `${name} on every OS and browser`, async() =>
 	{
 		const got = [];
 
@@ -105,7 +104,7 @@ for( const [ name, shortcut, reasons ] of TABLE )
 	} );
 }
 
-test( 'keys that are taken everywhere say what they do in each browser', async( { page } ) =>
+test( 'keys that are taken everywhere say what they do in each browser', async() =>
 {
 	for( const [ name, platform ] of Object.entries( PLATFORMS ) )
 	{
@@ -117,7 +116,7 @@ test( 'keys that are taken everywhere say what they do in each browser', async( 
 	}
 } );
 
-test( 'warnings use the Mac\'s own meanings on a Mac, and the Windows ones elsewhere', async( { page } ) =>
+test( 'warnings use the Mac\'s own meanings on a Mac, and the Windows ones elsewhere', async() =>
 {
 	const mac = PLATFORMS[ 'Chrome on a Mac' ];
 	const windows = PLATFORMS[ 'Chrome on Windows' ];
@@ -131,7 +130,7 @@ test( 'warnings use the Mac\'s own meanings on a Mac, and the Windows ones elsew
 	expect( await Clash( page, { code: 'KeyJ', mod: true }, mac ) ).toBeNull();
 } );
 
-test( 'refuses Tab and Shift + Tab, which are needed to move around pages', async( { page } ) =>
+test( 'refuses Tab and Shift + Tab, which are needed to move around pages', async() =>
 {
 	for( const platform of Object.values( PLATFORMS ) )
 	{
@@ -143,12 +142,12 @@ test( 'refuses Tab and Shift + Tab, which are needed to move around pages', asyn
 	}
 } );
 
-test( 'refuses a key without a key code', async( { page } ) =>
+test( 'refuses a key without a key code', async() =>
 {
 	expect( await Judge( page, { code: '' }, PLATFORMS[ 'Chrome on Windows' ] ) ).toMatchObject( { verdict: 'refused', reason: 'no-code' } );
 } );
 
-test( 'refuses a key that wins for another action, and names that action', async( { page } ) =>
+test( 'refuses a key that wins for another action, and names that action', async() =>
 {
 	const others = [ { name: 'Store', shortcut: { code: 'KeyQ' } }, { name: 'Follow', shortcut: { code: 'KeyE' } } ];
 	const judged = await Judge( page, { code: 'KeyQ' }, PLATFORMS[ 'Chrome on Linux' ], others );
@@ -159,18 +158,18 @@ test( 'refuses a key that wins for another action, and names that action', async
 	expect( await Judge( page, { code: 'KeyQ', shift: true }, PLATFORMS[ 'Chrome on Linux' ], others ) ).toMatchObject( { verdict: 'ok' } );
 } );
 
-test( 'a browser-clash warning says which action takes over', async( { page } ) =>
+test( 'a browser-clash warning says which action takes over', async() =>
 {
 	const judged = await Judge( page, { code: 'KeyF', mod: true }, PLATFORMS[ 'Chrome on Windows' ] );
 
 	expect( judged ).toEqual( {
 		verdict: 'warned',
 		reason: 'browser-clash',
-		message: 'Ctrl + F is also the browser\'s shortcut to find in the page. On SteamDB popups and the Steam store, it will do Wishlist instead.',
+		message: 'Ctrl + F is also the browser\'s shortcut to find in the page. On SteamDB popups and the Steam store, it does Wishlist instead.',
 	} );
 } );
 
-test( 'a turned-off shortcut and the default keys are fine everywhere', async( { page } ) =>
+test( 'a turned-off shortcut and the default keys are fine everywhere', async() =>
 {
 	for( const [ name, platform ] of Object.entries( PLATFORMS ) )
 	{
@@ -181,7 +180,7 @@ test( 'a turned-off shortcut and the default keys are fine everywhere', async( {
 	}
 } );
 
-test( 'works out the OS and browser from what the browser reports', async( { page } ) =>
+test( 'works out the OS and browser from what the browser reports', async() =>
 {
 	const Detect = ( nav ) => page.evaluate( ( nav ) => DetectPlatform( nav ), nav );
 	const firefox = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0) Gecko/20100101 Firefox/140.0';
@@ -195,13 +194,11 @@ test( 'works out the OS and browser from what the browser reports', async( { pag
 	expect( await Detect( { platform: '', userAgent: firefox } ) ).toEqual( PLATFORMS[ 'Firefox on Windows' ] );
 } );
 
-// Neither this PC nor GitHub runs a Mac, so the page pretends to be one. shared.js reads the platform as it loads,
+// Neither this PC nor GitHub runs a Mac, so the scripts are told they're on one. rulebook.js reads the platform as it loads,
 // and this checks that the rulebook uses that by default when nothing is passed in.
-test( 'by default the rulebook judges for the computer it runs on', async( { page } ) =>
+test( 'by default the rulebook judges for the computer it runs on', async() =>
 {
-	await page.addInitScript( () => Object.defineProperty( Navigator.prototype, 'platform', { get: () => 'MacIntel' } ) );
-	await page.goto( 'https://extension.test/' );
-	await page.addScriptTag( { path: path.join( BUILT, 'shared.js' ) } );
+	page = NodePage( SCRIPTS, { navigator: { platform: 'MacIntel', userAgent: '' } } );
 
 	const result = await page.evaluate( () => ( {
 		mac: PLATFORM.mac,
@@ -214,7 +211,7 @@ test( 'by default the rulebook judges for the computer it runs on', async( { pag
 
 // Messages name the keys for the OS they were judged for, not the machine running this, so the table above
 // can check wording for every OS too
-test( 'messages name keys the way the judged OS does: Cmd and Option on a Mac, Win and Alt elsewhere', async( { page } ) =>
+test( 'messages name keys the way the judged OS does: Cmd and Option on a Mac, Win and Alt elsewhere', async() =>
 {
 	const cmdH = await Judge( page, { code: 'KeyH', mod: true }, PLATFORMS[ 'Chrome on a Mac' ] );
 	const optionLeft = await Judge( page, { code: 'ArrowLeft', alt: true, mod: true }, PLATFORMS[ 'Chrome on a Mac' ] );
@@ -225,7 +222,7 @@ test( 'messages name keys the way the judged OS does: Cmd and Option on a Mac, W
 	expect( winK.message ).toMatch( /^Win \+ K uses the Windows key/ );
 } );
 
-// Who wins a shared key, decided only in shared.js. The shortcuts here are the defaults (Q W E R T) with changes.
+// Who wins a shared key, decided only in rulebook.js. The shortcuts here are the defaults (Q W E R T) with changes.
 const WithKeys = ( changes ) => `( () =>
 {
 	const shortcuts = JSON.parse( JSON.stringify( DEFAULT_SETTINGS.shortcuts ) );
@@ -233,7 +230,7 @@ const WithKeys = ( changes ) => `( () =>
 	return shortcuts;
 } )()`;
 
-test( 'JudgeSettings: with two actions on one key, only the later one is refused, naming the one that wins', async( { page } ) =>
+test( 'JudgeSettings: with two actions on one key, only the later one is refused, naming the one that wins', async() =>
 {
 	// Ignore moved to W, which Wishlist (earlier in the list) already has
 	const verdicts = await page.evaluate( `JudgeSettings( ${WithKeys( { ignore: { code: 'KeyW', label: 'W', ctrl: false, alt: false, shift: false, meta: false } } )}, ${JSON.stringify( PLATFORMS[ 'Chrome on Windows' ] )} )` );
@@ -243,7 +240,7 @@ test( 'JudgeSettings: with two actions on one key, only the later one is refused
 	expect( Object.keys( verdicts ) ).toEqual( [ 'store', 'wishlist', 'follow', 'ignore', 'ignoreElsewhere' ] );
 } );
 
-test( 'JudgeSettings: the defaults are fine on every OS and browser', async( { page } ) =>
+test( 'JudgeSettings: the defaults are fine on every OS and browser', async() =>
 {
 	for( const [ name, platform ] of Object.entries( PLATFORMS ) )
 	{
@@ -252,7 +249,7 @@ test( 'JudgeSettings: the defaults are fine on every OS and browser', async( { p
 	}
 } );
 
-test( 'JudgeNewKey: a new key is refused if any other action has it, earlier or later in the list', async( { page } ) =>
+test( 'JudgeNewKey: a new key is refused if any other action has it, earlier or later in the list', async() =>
 {
 	const Judge = ( id, code ) => page.evaluate( `JudgeNewKey( '${id}', { code: '${code}', label: '${code.slice( 3 )}', ctrl: false, alt: false, shift: false, meta: false }, DEFAULT_SETTINGS.shortcuts )` );
 
@@ -265,7 +262,7 @@ test( 'JudgeNewKey: a new key is refused if any other action has it, earlier or 
 	expect( await Judge( 'wishlist', 'KeyG' ) ).toMatchObject( { verdict: 'ok' } );
 } );
 
-test( 'ActionForKey: a shortcut the rulebook refuses does nothing, a warned one still works', async( { page } ) =>
+test( 'ActionForKey: a shortcut the rulebook refuses does nothing, a warned one still works', async() =>
 {
 	const Press = ( shortcuts, event, platform ) => page.evaluate( `ActionForKey( ${JSON.stringify( event )}, ${shortcuts}, JudgeSettings( ${shortcuts}, ${JSON.stringify( platform )} ) )` );
 	const shiftTab = { code: 'Tab', label: 'Tab', ctrl: false, alt: false, shift: true, meta: false };
@@ -278,7 +275,7 @@ test( 'ActionForKey: a shortcut the rulebook refuses does nothing, a warned one 
 	expect( await Press( WithKeys( { store: winK } ), Event( winK ), PLATFORMS[ 'Chrome on Windows' ] ) ).toBe( 'store' );
 } );
 
-test( 'ActionForKey: the first action in the list wins a shared key, and a turned-off one matches nothing', async( { page } ) =>
+test( 'ActionForKey: the first action in the list wins a shared key, and a turned-off one matches nothing', async() =>
 {
 	const Press = ( shortcuts, code ) => page.evaluate( `ActionForKey( { code: '${code}', ctrlKey: false, altKey: false, shiftKey: false, metaKey: false }, ${shortcuts} )` );
 	const w = { code: 'KeyW', label: 'W', ctrl: false, alt: false, shift: false, meta: false };
@@ -290,7 +287,7 @@ test( 'ActionForKey: the first action in the list wins a shared key, and a turne
 } );
 
 // The key gate: should a key press count, and as which action
-test( 'KeyGate: only text boxes count as typing, so a focused checkbox or button doesn\'t block shortcuts', async( { page } ) =>
+test( 'KeyGate: only text boxes count as typing, so a focused checkbox or button doesn\'t block shortcuts', async() =>
 {
 	const Gate = ( focus, key = {} ) => page.evaluate( ( [ focus, key ] ) => KeyGate(
 		{ code: 'KeyW', ctrlKey: false, altKey: false, shiftKey: false, metaKey: false, ...key },
@@ -324,7 +321,7 @@ test( 'KeyGate: only text boxes count as typing, so a focused checkbox or button
 	}
 } );
 
-test( 'KeyGate: repeats, composing and keys that aren\'t shortcuts are skipped, each with its reason', async( { page } ) =>
+test( 'KeyGate: repeats, composing and keys that aren\'t shortcuts are skipped, each with its reason', async() =>
 {
 	const Gate = ( key, shortcuts = 'DEFAULT_SETTINGS.shortcuts' ) => page.evaluate( `KeyGate(
 		${JSON.stringify( { code: 'KeyW', ctrlKey: false, altKey: false, shiftKey: false, metaKey: false, ...key } )},
@@ -339,82 +336,4 @@ test( 'KeyGate: repeats, composing and keys that aren\'t shortcuts are skipped, 
 	// A refused shortcut is no shortcut at all: Shift + Tab, saved before 1.5.4
 	const shiftTab = { code: 'Tab', label: 'Tab', ctrl: false, alt: false, shift: true, meta: false };
 	expect( await Gate( { code: 'Tab', shiftKey: true }, WithKeys( { store: shiftTab } ) ) ).toEqual( { skip: 'no-shortcut' } );
-} );
-
-// KeyLog's rules for the bug report records, on plain lists
-test.describe( 'KeyLog records', () =>
-{
-	const Rec = ( id, action, result, site = 'steam' ) => ( { id, time: '2026-12-01T10:00:00.000Z', site, action, result } );
-
-	test( 'a run of typing is one record, so typing a search can\'t push a failed press out', async( { page } ) =>
-	{
-		const recent = await page.evaluate( ( records ) => records.reduce( KeyLog.AddTo, [] ), [
-			Rec( '1', 'wishlist', 'no-target' ),
-			...[ 'store', 'wishlist', 'follow', 'ignore', 'store', 'wishlist', 'follow', 'ignore', 'store', 'wishlist', 'follow', 'ignore' ].map( ( action, i ) => Rec( `t${i}`, action, 'typing' ) ),
-		] );
-
-		// The run's first record, saying when it started
-		expect( recent.map( ( r ) => `${r.action} ${r.result}` ) ).toEqual( [ 'wishlist no-target', 'store typing' ] );
-	} );
-
-	test( 'a run of steam-off presses is one record too, and continuing a run leaves the very same list', async( { page } ) =>
-	{
-		const [ recent, unchanged ] = await page.evaluate( ( records ) =>
-		{
-			const list = records.reduce( KeyLog.AddTo, [] );
-			return [ list, KeyLog.AddTo( list, records.at( -1 ) ) === list ];
-		}, [ Rec( '1', 'wishlist', 'steam-off' ), Rec( '2', 'ignore', 'steam-off' ), Rec( '3', 'store', 'steam-off', 'steamdb' ) ] );
-
-		expect( recent.map( ( r ) => r.id ) ).toEqual( [ '1', '3' ] );
-		expect( unchanged ).toBe( true );
-	} );
-
-	test( 'typing on another site, or after another press, starts a new record', async( { page } ) =>
-	{
-		const recent = await page.evaluate( ( records ) => records.reduce( KeyLog.AddTo, [] ), [
-			Rec( '1', 'store', 'typing' ),
-			Rec( '2', 'store', 'typing', 'steamdb' ),
-			Rec( '3', 'wishlist', 'done' ),
-			Rec( '4', 'store', 'typing' ),
-		] );
-
-		expect( recent.map( ( r ) => r.id ) ).toEqual( [ '1', '2', '3', '4' ] );
-	} );
-
-	test( 'only the last 10 are kept', async( { page } ) =>
-	{
-		const recent = await page.evaluate( ( records ) => records.reduce( KeyLog.AddTo, [] ), Array.from( { length: 14 }, ( _, i ) => Rec( `${i}`, 'store', 'done' ) ) );
-
-		expect( recent.map( ( r ) => r.id ) ).toEqual( [ '4', '5', '6', '7', '8', '9', '10', '11', '12', '13' ] );
-	} );
-
-	test( 'a press that fails later is settled in its own record, and a record that\'s gone stays gone', async( { page } ) =>
-	{
-		const [ settled, missing ] = await page.evaluate( ( records ) => [
-			KeyLog.SettleIn( records, 'b', 'page-unavailable' ),
-			KeyLog.SettleIn( records, 'z', 'no-answer' ),
-		], [ Rec( 'a', 'store', 'done' ), Rec( 'b', 'wishlist', 'done' ) ] );
-
-		expect( settled.map( ( r ) => `${r.action} ${r.result}` ) ).toEqual( [ 'store done', 'wishlist page-unavailable' ] );
-		expect( missing.map( ( r ) => r.result ) ).toEqual( [ 'done', 'done' ] );
-
-		// The very same list, so KeyLog writes nothing
-		expect( await page.evaluate( () =>
-		{
-			const records = [ { id: 'a', result: 'done' } ];
-			return KeyLog.SettleIn( records, 'z', 'no-answer' ) === records;
-		} ) ).toBe( true );
-	} );
-
-	// W, E and R on a SteamDB popup without the SteamDB extension are three different questions; R five times is one
-	test( 'a run of not-here presses is one record per key', async( { page } ) =>
-	{
-		const Rec = ( id, action ) => ( { id, time: '2026-12-01T10:00:00.000Z', site: 'steamdb', action, result: 'not-here' } );
-		const recent = await page.evaluate( ( records ) => records.reduce( KeyLog.AddTo, [] ), [
-			...[ 1, 2, 3, 4, 5 ].map( ( i ) => Rec( `r${i}`, 'ignore' ) ),
-			Rec( 'w', 'wishlist' ), Rec( 'e', 'follow' ), Rec( 'r', 'ignore' ),
-		] );
-
-		expect( recent.map( ( r ) => r.id ) ).toEqual( [ 'r1', 'w', 'e', 'r' ] );
-	} );
 } );

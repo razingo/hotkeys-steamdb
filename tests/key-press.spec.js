@@ -5,23 +5,12 @@
 // It doesn't touch the page, so it runs here in Node with plain objects standing in for the page's elements.
 // The page tests (steamdb.spec.js, steam-*.spec.js) check that content.js carries the plans out.
 
-const fs = require( 'node:fs' );
-const path = require( 'node:path' );
-const vm = require( 'node:vm' );
 const { test, expect } = require( '@playwright/test' );
-const { BUILT } = require( './helpers' );
+const { LoadScripts } = require( './helpers' );
 
 test.skip( ( { browserName } ) => browserName !== 'chromium', 'No browser needed, runs once' );
 
-const sandbox = { navigator: { platform: '', userAgent: '' }, console, URL };
-vm.createContext( sandbox );
-
-for( const file of [ 'shared.js', 'page-bridge.js', 'key-press.js' ] )
-{
-	vm.runInContext( fs.readFileSync( path.join( BUILT, file ), 'utf8' ), sandbox );
-}
-
-const { DecidePress, CooldownsOf, NormalizeSettings } = sandbox;
+const { DecidePress, CooldownsOf, NormalizeSettings } = LoadScripts( [ 'shared.js', 'rulebook.js', 'page-bridge.js', 'key-press.js' ] );
 
 // Stand-ins for the elements the hover target points at
 const button = { name: 'button' };
@@ -99,6 +88,23 @@ test( 'on SteamDB, no popup a moment after there was one: the key is kept and wa
 	expect( Decide( { action: 'store' }, { site: 'steam', target: NOTHING, popupSeenAt: justNow } ) ).toEqual( { action: 'store', result: 'no-target', prevent: false } );
 } );
 
+// Once the popup is back, the press is decided again. "Still nothing" keeps waiting; any other answer is carried out.
+test( 'after waiting for the popup, any answer but nothing under the mouse is carried out', () =>
+{
+	const waiting = Decide( { action: 'store' }, { target: NOTHING, popupSeenAt: 9900 } );
+	const { AfterWait } = DecidePress;
+
+	expect( AfterWait( waiting, Decide( { action: 'store' }, { target: NOTHING, popupSeenAt: 9900 } ) ) ).toBeNull();
+	expect( AfterWait( waiting, Decide( { action: 'store' }, { target: NOTHING } ) ) ).toBeNull();
+	expect( AfterWait( waiting, null ) ).toBeNull();
+
+	// The popup is back
+	expect( AfterWait( waiting, Decide( { action: 'store' } ) ) ).toMatchObject( { result: null, run: { open: STORE_LINK } } );
+
+	// Back, but it can't do this here: carried out as not-here, flashing amber, not left to time out
+	expect( AfterWait( waiting, Decide( { action: 'follow' } ) ) ).toMatchObject( { result: 'not-here' } );
+} );
+
 // Say SteamDB without the SteamDB extension: its popup only has Store
 test( 'a game without a button for this action: not-here, the game flashes amber, and the key is still left to the page', () =>
 {
@@ -154,7 +160,7 @@ test( 'on Steam each way of doing it is sent as its own event, and flashes only 
 	expect( Sent( 'ignoreElsewhere' ) ).toEqual( { action: 'ignoreElsewhere', result: 'no-listener', prevent: true, flash: { element: game, ok: false } } );
 } );
 
-test( 'Wishlist, Follow and both Ignores share a half second cooldown, Store has its own', () =>
+test( 'Wishlist, Follow and both Ignores share a cooldown, Store has its own', () =>
 {
 	const target = Target( {
 		store: { how: 'open', href: STORE_LINK, flash: button },
@@ -173,7 +179,7 @@ test( 'Wishlist, Follow and both Ignores share a half second cooldown, Store has
 	expect( Decide( { action: 'wishlist' }, { target, lastUsed, now: 10100 } ) ).toMatchObject( { result: 'done', cooldown: 'steam-request' } );
 } );
 
-test( 'the Steam cooldown is your own only while "Change the cooldown" is on; Store keeps its one second', () =>
+test( 'the Steam cooldown is your own only while "Change the cooldown" is on; Store keeps its own', () =>
 {
 	const yours = NormalizeSettings( { customCooldown: true, steamCooldownMs: 1500 } );
 	const off = NormalizeSettings( { customCooldown: false, steamCooldownMs: 1500 } );
