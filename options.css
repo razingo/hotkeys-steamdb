@@ -62,7 +62,10 @@ body {
 	font: 14px/1.45 "Motiva Sans", "Segoe UI", Arial, Helvetica, sans-serif;
 }
 
-.visually-hidden {
+/* Heard by screen readers but not drawn. The status line uses it too, when it only repeats what's on the screen
+   (a refused key's own row). */
+.visually-hidden,
+.status.spoken-only {
 	position: absolute;
 	width: 1px;
 	height: 1px;
@@ -334,7 +337,8 @@ kbd {
 	flex: 1;
 }
 
-/* On/off switch: a checkbox with role="switch", drawn as a track with a sliding knob, placed after the text */
+/* On/off switch: a checkbox with role="switch", drawn as a track with a sliding knob, placed after the text.
+   The knob is 14px with 2px around it, so it slides 36 - 2 * 1 (border) - 2 * 2 - 14 = 16px. */
 .toggle input[role="switch"] {
 	appearance: none;
 	position: relative;
@@ -412,13 +416,9 @@ kbd {
 	}
 }
 
-/* The options are one list, like the shortcuts above them */
-.toggles {
-	display: flex;
-	flex-direction: column;
-}
-
-.toggle + .toggle {
+/* The options are one list, like the shortcuts above them, with a line between options */
+.toggle + .toggle,
+.cooldown + .toggle {
 	border-top: 1px solid var(--panel-border);
 }
 
@@ -427,13 +427,29 @@ kbd {
 	margin-top: 2px;
 }
 
-/* The cooldown slider, shown under its switch while that's on. No line between them, they're one option. */
+/* The cooldown slider, shown under its switch while that's on. No line between them: they're one option, so they
+   also light up and dim together. */
 .cooldown {
-	padding: 0 12px 10px;
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	padding: 2px 12px 12px;
 }
 
-.cooldown + .toggle {
-	border-top: 1px solid var(--panel-border);
+/* display: flex above would show it even while it's hidden */
+.cooldown[hidden] {
+	display: none;
+}
+
+.toggle:hover:not(:has( input:disabled )):has( + .cooldown:not([hidden]) ),
+.toggle:hover:not(:has( input:disabled )) + .cooldown,
+.cooldown:hover:not(:has( input:disabled )),
+.toggle:has( + .cooldown:hover:not(:has( input:disabled )) ) {
+	background: rgba(255, 255, 255, 0.03);
+}
+
+.cooldown:has( input:disabled ) {
+	opacity: 0.5;
 }
 
 .cooldown-row {
@@ -450,20 +466,97 @@ kbd {
 	white-space: nowrap;
 }
 
+/* The slider, drawn like the switch above it: a keycap-coloured track, blue up to the knob, and a white knob.
+   options.js keeps --fill at the knob's place, because Chrome has no part for the blue bit (Firefox does). */
 .cooldown input[type="range"] {
+	--fill: 50%;
+	appearance: none;
 	width: 100%;
-	margin: 6px 0 4px;
-	accent-color: var(--accent);
+
+	/* Tall enough for the knob, so it isn't cut off and is easy to grab */
+	height: 18px;
+	margin: 0;
+	background: none;
 	cursor: pointer;
 }
 
 .cooldown input[type="range"]:disabled {
-	opacity: 0.5;
 	cursor: default;
 }
 
-.cooldown p {
-	margin: 0;
+.cooldown input[type="range"]::-webkit-slider-runnable-track {
+	height: 6px;
+	background: linear-gradient(to right, var(--accent) var(--fill), var(--key-bg) var(--fill));
+	border: 1px solid var(--key-border);
+	border-radius: var(--radius);
+}
+
+.cooldown input[type="range"]::-moz-range-track {
+	height: 4px;
+	background: var(--key-bg);
+	border: 1px solid var(--key-border);
+	border-radius: var(--radius);
+}
+
+.cooldown input[type="range"]::-moz-range-progress {
+	height: 4px;
+	background: var(--accent);
+	border-radius: var(--radius);
+}
+
+/* The same knob as the switch's, when it's on */
+.cooldown input[type="range"]::-webkit-slider-thumb {
+	appearance: none;
+	width: 14px;
+	height: 14px;
+
+	/* Centred on the 4px inside of the track */
+	margin-top: -5px;
+	background: var(--text-strong);
+	border: none;
+	border-radius: 50%;
+	box-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+}
+
+.cooldown input[type="range"]::-moz-range-thumb {
+	width: 14px;
+	height: 14px;
+	background: var(--text-strong);
+	border: none;
+	border-radius: 50%;
+	box-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+}
+
+.cooldown input[type="range"]:enabled:hover::-webkit-slider-runnable-track {
+	border-color: var(--muted);
+}
+
+.cooldown input[type="range"]:enabled:hover::-moz-range-track {
+	border-color: var(--muted);
+}
+
+@media (forced-colors: active) {
+	.cooldown input[type="range"]::-webkit-slider-runnable-track {
+		background: linear-gradient(to right, Highlight var(--fill), Canvas var(--fill));
+		border-color: CanvasText;
+	}
+
+	.cooldown input[type="range"]::-moz-range-track {
+		background: Canvas;
+		border-color: CanvasText;
+	}
+
+	.cooldown input[type="range"]::-moz-range-progress {
+		background: Highlight;
+	}
+
+	.cooldown input[type="range"]::-webkit-slider-thumb {
+		background: CanvasText;
+	}
+
+	.cooldown input[type="range"]::-moz-range-thumb {
+		background: CanvasText;
+	}
 }
 
 /* Asked when sync is turned back on and the synced settings differ from this browser's */
@@ -485,20 +578,25 @@ kbd {
 	margin-top: 18px;
 }
 
-/* Steam's dark blue button */
+/* Steam's dark blue button, also the footer's GitHub link */
+.btn-steam,
+.btn-github {
+	background: var(--accent-dim);
+	color: var(--accent);
+}
+
+.btn-steam:enabled:hover,
+.btn-github:hover {
+	background: linear-gradient(-60deg, var(--hover-from) 5%, var(--hover-to) 95%);
+	color: var(--text-strong);
+}
+
 .btn-steam {
 	flex-shrink: 0;
 	padding: 6px 14px;
-	background: var(--accent-dim);
 	border: none;
 	border-radius: var(--radius);
-	color: var(--accent);
 	white-space: nowrap;
-}
-
-.btn-steam:enabled:hover {
-	background: linear-gradient(-60deg, var(--hover-from) 5%, var(--hover-to) 95%);
-	color: var(--text-strong);
 }
 
 /* Reset waiting for its second click */
@@ -531,18 +629,12 @@ kbd {
 	box-shadow: none;
 }
 
-/* Heard by screen readers but not drawn, when it only repeats what's on the screen (a refused key's own row) */
+/* Without the look it has when it's drawn */
 .status.spoken-only {
-	position: absolute;
-	width: 1px;
-	height: 1px;
 	margin: 0;
 	padding: 0;
-	overflow: hidden;
 	border: 0;
 	box-shadow: none;
-	clip-path: inset(50%);
-	white-space: nowrap;
 }
 
 /* An error stays until your next click or key press */
@@ -558,10 +650,15 @@ kbd {
 	cursor: default;
 }
 
-/* Shown once, after installing (options.html?welcome). A notice like the others, with room for its × */
+/* The two notices above a tab's content: the welcome and the unreadable settings */
+.welcome,
+.unreadable {
+	margin: 16px 0 12px;
+}
+
+/* Shown once, after installing (options.html?welcome). A notice like the others, with room for its × (28px and a gap) */
 .welcome {
 	position: relative;
-	margin: 16px 0 12px;
 	padding-right: 36px;
 }
 
@@ -581,7 +678,6 @@ kbd {
 
 /* The settings couldn't be read: above the tabs' content, on every tab, until a read works. A notice in red. */
 .unreadable {
-	margin: 16px 0 12px;
 	padding: 10px 12px;
 	background: var(--danger-dim);
 	border-left: 3px solid var(--danger);
@@ -652,13 +748,3 @@ a:hover {
 	color: var(--text-strong);
 }
 
-/* Steam's dark blue secondary button, next to the green one, like .btn-steam */
-.btn-github {
-	background: var(--accent-dim);
-	color: var(--accent);
-}
-
-.btn-github:hover {
-	background: linear-gradient(-60deg, var(--hover-from) 5%, var(--hover-to) 95%);
-	color: var(--text-strong);
-}

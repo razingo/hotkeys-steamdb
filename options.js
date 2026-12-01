@@ -35,6 +35,7 @@
 	const ShowCooldown = ( ms ) =>
 	{
 		cooldown.value = String( ms );
+		cooldown.style.setProperty( '--fill', `${( ms - STEAM_COOLDOWN.min ) / ( STEAM_COOLDOWN.max - STEAM_COOLDOWN.min ) * 100}%` );
 		cooldown.setAttribute( 'aria-valuetext', SecondsText( ms ) );
 		cooldownValue.textContent = SecondsText( ms );
 	};
