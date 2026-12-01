@@ -210,7 +210,8 @@ button {
 
 a:focus-visible,
 button:focus-visible,
-input:focus-visible {
+input:focus-visible,
+textarea:focus-visible {
 	outline: 2px solid var(--accent);
 	outline-offset: 2px;
 }
@@ -229,14 +230,29 @@ input:focus-visible {
 	text-align: center;
 }
 
-.key:hover {
+/* Only while it can be clicked: a locked key (settings couldn't be read) stays still */
+.key:enabled:hover {
 	background: linear-gradient(to bottom, #47596b 0%, #3a4a5b 100%);
 }
 
+/* Pressed down, like a key */
+.key:enabled:active {
+	transform: translateY(1px);
+	box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 1px 0 var(--key-border);
+}
+
+/* Off: an empty slot rather than a keycap, so it can't be mistaken for a locked key */
 .key.off {
-	color: var(--muted);
+	background: transparent;
+	border-style: dashed;
+	border-color: var(--muted);
+	box-shadow: none;
+	color: var(--text);
 	font-family: inherit;
-	font-style: italic;
+}
+
+.key.off:enabled:hover {
+	background: var(--accent-dim);
 }
 
 .key.recording {
@@ -327,7 +343,12 @@ kbd {
 	transform: translateX(16px);
 }
 
-.toggle:hover input[role="switch"]:not(:checked) {
+/* The whole row is clickable, so the whole row answers the mouse */
+.toggle:hover:not(:has( input:disabled )) {
+	background: rgba(255, 255, 255, 0.03);
+}
+
+.toggle:hover input[role="switch"]:not(:checked):enabled {
 	border-color: var(--muted);
 }
 
@@ -355,6 +376,10 @@ kbd {
 	.toggle input[role="switch"],
 	.toggle input[role="switch"]::before {
 		transition: none;
+	}
+
+	.key:enabled:active {
+		transform: none;
 	}
 }
 
@@ -403,7 +428,7 @@ kbd {
 	white-space: nowrap;
 }
 
-.btn-steam:hover {
+.btn-steam:enabled:hover {
 	background: linear-gradient(-60deg, #417a9b 5%, #67c1f5 95%);
 	color: #fff;
 }

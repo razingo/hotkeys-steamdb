@@ -633,3 +633,13 @@ test( 'opened any other way, there is no welcome', async( { page } ) =>
 
 	await expect( page.locator( '#welcome' ) ).toBeHidden();
 } );
+
+// An "Off" shortcut and a locked one (settings couldn't be read) used to look almost the same: a greyed keycap
+test( 'an Off shortcut looks like an empty slot, not like a locked keycap', async( { page } ) =>
+{
+	await OpenOptionsPage( page, { sync: { settings: SettingsWith( { shortcuts: { follow: null } } ) } } );
+
+	await expect( KeyButton( page, 'Follow' ) ).toHaveCSS( 'border-top-style', 'dashed' );
+	await expect( KeyButton( page, 'Follow' ) ).toHaveCSS( 'font-style', 'normal' );
+	await expect( KeyButton( page, 'Wishlist' ) ).toHaveCSS( 'border-top-style', 'solid' );
+} );
