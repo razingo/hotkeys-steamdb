@@ -2,6 +2,23 @@
 
 What changed in each version. The newest is at the top.
 
+## 1.8.1
+
+### Fixed
+
+- The bug report details: each shortcut press is now one entry. A press that failed a moment later used to show up twice, first as done. And typing a search no longer fills the list, so the press you wanted to report stays in it.
+- When your settings can't be read, the bug report details now say so, instead of listing the default shortcuts as if they were yours. They also name Opera, Vivaldi and Brave, which used to show as Chrome, and say the times are in UTC.
+- The settings page's messages now show on every tab: on the About tab, "Copied" and "Copying was blocked" weren't visible or read out. Errors such as "Could not save" stay until your next click or key press instead of vanishing after two seconds.
+- Turning a shortcut off with × from the keyboard keeps focus on that row. Reset's first click says what it's waiting for, so screen reader users know.
+- On a game's page, hovering that same game in a list on the page no longer takes Follow and "Played on Another Platform" away from the page's own buttons.
+
+### For developers
+
+- `content.js` works each press out in one function and records it once; `KeyLog.settle` updates the same record when something fails later.
+- New `diagnostics.js` gathers the bug report details itself, from `SettingsStore.read` and `KeyLog.read`.
+- `.github/workflows/release.yml` makes the GitHub release when a `v*` tag is pushed: it checks the tag against the version, runs the tests and attaches the ZIP it built. This is the first release made that way.
+- Every hover target layout says which game it's about, and one rule leaves the page's own game to the page's buttons.
+
 ## 1.8.0
 
 ### New
