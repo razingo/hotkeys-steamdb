@@ -259,3 +259,35 @@ test.describe( 'Steam sale page', () =>
 		expect( Object.keys( await Target( page ) ) ).toEqual( [ 'store' ] );
 	} );
 } );
+
+// The element flashed amber when a key has no button on this game. Named by each layout, never guessed.
+test( 'each layout says which element is the game, and a game page says none', async( { page } ) =>
+{
+	const Game = () => page.evaluate( () =>
+	{
+		const game = FindHoverTarget()?.game;
+		return game === undefined ? 'none' : game.dataset.dsAppid ? `game ${game.dataset.dsAppid}` : game.textContent.trim() || game.getAttribute( 'href' );
+	} );
+
+	await OpenWithContentScript( page, { url: STEAMDB, html: SteamDbPage() } );
+	expect( await Game() ).toBe( 'Store' );
+
+	await OpenWithContentScript( page, { url: STORE_FRONT, html: SteamListPage() } );
+	await page.hover( '[data-ds-appid="222"]' );
+	expect( await Game() ).toBe( 'game 222' );
+
+	await OpenWithContentScript( page, { url: STORE_FRONT, html: SteamFrontPage() } );
+	await page.hover( 'a[href*="/app/444/"]' );
+	expect( await Game() ).toBe( 'https://store.steampowered.com/app/444/Doom/' );
+	// An older box: its link to the game
+	await page.hover( '.older-title' );
+	expect( await Game() ).toBe( 'Visit Product Page' );
+
+	await OpenWithContentScript( page, { url: SALE, html: SteamSalePage() } );
+	await page.hover( '.tile[data-app="2222"] img' );
+	expect( await Game() ).toBe( 'https://store.steampowered.com/app/2222/Lysfanga?snr=1_2300_4' );
+
+	// The whole page is the game, so Q there flashes nothing
+	await OpenWithContentScript( page, { url: GAME_PAGE, html: SteamStorePage() } );
+	expect( await Game() ).toBe( 'none' );
+} );

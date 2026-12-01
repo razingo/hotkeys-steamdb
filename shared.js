@@ -107,7 +107,7 @@ var KEY_RESULTS = {
 	'composing': 'you were typing an accent or in another language, so the key was left to the page',
 	'steam-off': '"Also on the Steam store" is turned off',
 	'no-target': 'nothing under the mouse',
-	'not-here': 'the game under the mouse has no button for this here. On SteamDB, Wishlist, Follow and Ignore need the SteamDB extension',
+	'not-here': 'the game here has no button for this. On SteamDB, Wishlist, Follow and Ignore need the SteamDB extension',
 	'cooldown': 'too soon after the one before (one-second cooldown)',
 	'not-a-store-link': 'the link is not a Steam store page',
 	'no-listener': 'nothing on this page can do it this way',
@@ -125,7 +125,7 @@ var KeyLog = ( () =>
 
 	// Results that say the same thing every time, so a run of them on one site is one record: the first, saying
 	// when the run started. Typing a search can't push out the press you wanted to report.
-	const RUNS = new Set( [ 'typing', 'steam-off' ] );
+	const RUNS = new Set( [ 'typing', 'steam-off', 'not-here' ] );
 
 	/**
 	 * The list after adding a record. A record that only continues a run leaves the list as it was, the very same

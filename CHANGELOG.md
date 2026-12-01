@@ -2,6 +2,23 @@
 
 What changed in each version. The newest is at the top.
 
+## 1.11.0
+
+### Added
+
+- In Chrome, the shortcuts now work in steamdb.info and Steam store tabs that were already open when you installed, without reloading them. Firefox already did this. It needs a new permission, "scripting", used only right after a fresh install; it gives no access to other sites. The welcome now says to press Q, and to reload a tab only if a key still does nothing.
+
+### Fixed
+
+- Pressing Q on a Steam game page (or W on a game you own) flashed the Wishlist or Follow button amber, as if that had failed. 1.10.0's "no button here" flash picked the first button it found as the game; now each part of a page says which element is the game, and a game page, where the whole page is the game, flashes nothing.
+- A run of "not-here" presses is one entry in the bug report details, like typing, so they can't push more useful entries out.
+
+### For developers
+
+- `FindHoverTarget` returns the element that is the game (`game`), named by each layout. `DecidePress` flashes that for not-here.
+- background.js adds the manifest's content scripts to open tabs on install, Chrome only. content.js and steam-page-click.js run once per page even if added twice.
+- New tests: each layout's game element, Q on a game page, injecting on install and not on update or in Firefox, and a second copy of content.js.
+
 ## 1.10.0
 
 ### Added

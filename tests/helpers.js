@@ -24,13 +24,15 @@ const BUILT = path.join( ROOT, 'dist', 'extension' );
  * and are also kept in window.__sentMessages. Tabs it opens end up in window.__createdTabs, as it asked for them
  * (the tab the message came from is id 7 at position 3). window.__writes counts storage writes.
  * With contextInvalidated, sendMessage throws like it does in a tab that was open while the extension updated.
- * With replyLost, background.js gets the message but its answer never arrives.
+ * With replyLost, background.js gets the message but its answer never arrives. With firefox, runtime has
+ * getBrowserInfo like Firefox's does. tabs.query answers with window.__openTabs, and scripting.executeScript calls
+ * are kept in window.__injected.
  * Tests can also make storage misbehave while the page runs:
  * - window.__failReads = true makes every read fail, window.__failWrites = true every write and removal
  * - window.__readDelays = [ ms, ... ] holds back the next reads' answers (read now, answered later), one per read in order
  * window.__settingsReads counts reads of the settings whose answer has been handed over and acted on, so tests can
  * wait for the scripts to have their settings instead of waiting a fixed time.
- * @param {{sync?: object, local?: object, contextInvalidated?: boolean, replyLost?: boolean}} storage
+ * @param {{sync?: object, local?: object, contextInvalidated?: boolean, replyLost?: boolean, firefox?: boolean}} storage
  */
 const InstallFakeExtensionApi = ( storage ) =>
 {
@@ -122,6 +124,8 @@ const InstallFakeExtensionApi = ( storage ) =>
 	window.__createdTabs = [];
 	window.__writes = 0;
 	window.__installedListeners = [];
+	window.__injected = [];
+	window.__openTabs = [];
 	window.__settingsReads = 0;
 
 	const messageListeners = [];
@@ -165,10 +169,20 @@ const InstallFakeExtensionApi = ( storage ) =>
 			},
 			onMessage: { addListener: ( listener ) => messageListeners.push( listener ) },
 			onInstalled: { addListener: ( listener ) => window.__installedListeners.push( listener ) },
-			getManifest: () => ( { version: 'test' } ),
+			// The real manifest's content scripts, so background.js adds the real files on install
+			getManifest: () => ( { version: 'test', content_scripts: storage.contentScripts ?? [] } ),
 			getURL: ( file ) => `https://extension.test/${file}`,
+			...( storage.firefox && { getBrowserInfo: async() => ( { name: 'Firefox' } ) } ),
+		},
+		scripting: {
+			executeScript: async( options ) =>
+			{
+				window.__injected.push( options );
+				return [];
+			},
 		},
 		tabs: {
+			query: async( { url } ) => window.__openTabs.filter( ( tab ) => url.some( ( pattern ) => tab.url.startsWith( pattern.replace( '*', '' ) ) ) ),
 			create: async( options ) =>
 			{
 				window.__createdTabs.push( options );
@@ -200,7 +214,7 @@ const OpenWithContentScript = async( page, { url, html, storage = {} } ) =>
 	// A pretend clock that runs normally, so tests can skip ahead past the cooldown with page.clock.runFor
 	// instead of waiting for it. The content scripts' cooldown reads the page's clock, so this covers it.
 	await page.clock.install();
-	await page.addInitScript( InstallFakeExtensionApi, storage );
+	await page.addInitScript( InstallFakeExtensionApi, { ...storage, contentScripts: JSON.parse( fs.readFileSync( path.join( BUILT, 'manifest.json' ), 'utf8' ) ).content_scripts } );
 	await page.route( url, ( route ) => route.fulfill( { contentType: 'text/html', body: html } ) );
 	await page.goto( url );
 

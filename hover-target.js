@@ -27,7 +27,9 @@
  *  - toggle: Steam's own wishlist and ignore functions, for games in Steam's older store sections
  *  - capsule: the option in the ... menu of one of Steam's newer capsules (element is that ... button)
  * @typedef {{how: 'open', href: string, flash: HTMLElement} | {how: 'click'|'page-click'|'toggle'|'capsule', element: HTMLElement, flash: HTMLElement}} HoverAction
- * @typedef {{actions: Record<string, HoverAction>}} HoverTarget
+ * @typedef {{actions: Record<string, HoverAction>, game?: HTMLElement}} HoverTarget
+ *   game: the element that is the game, flashed amber when a key has no button on it here. Each layout says which
+ *   it is (the popup's Store button, a list row, the game's link). A game page has none: the whole page is the game.
  */
 
 /** @type {() => HoverTarget|null} */
@@ -188,7 +190,8 @@ var FindHoverTarget = ( () =>
 
 			if( found )
 			{
-				return PressButtons( found );
+				const target = PressButtons( found );
+				return target && { ...target, game: found.store };
 			}
 		}
 
@@ -227,7 +230,7 @@ var FindHoverTarget = ( () =>
 			actions.store = { how: 'open', href: link.href, flash: link };
 		}
 
-		return { appid, actions };
+		return { appid, actions, game: item };
 	};
 
 	// 2. A box under the mouse with its own Wishlist / Ignore buttons and no data-ds-appid, such as an older front
@@ -268,7 +271,7 @@ var FindHoverTarget = ( () =>
 		}
 
 		const target = PressButtons( { store: gameLink, wishlist: wishlist[ 0 ], follow: Labelled( 'follow' )[ 0 ], ignore: Labelled( 'ignore' )[ 0 ] } );
-		return target && { appid: AppIdOf( gameLink ), ...target };
+		return target && { appid: AppIdOf( gameLink ), game: gameLink, ...target };
 	} );
 
 	// Steam's newer capsules (Discounts & Events, the Personal Calendar, ...) are links marked "Focusable".
@@ -329,6 +332,7 @@ var FindHoverTarget = ( () =>
 		{
 			return {
 				appid,
+				game: link,
 				actions: {
 					store: { how: 'open', href: link.href, flash: link },
 					wishlist: { how: 'capsule', element: menuButton, flash: link },
@@ -338,7 +342,7 @@ var FindHoverTarget = ( () =>
 		}
 
 		const target = PressButtons( { store: link, wishlist: TileWishlistButton( link ) ?? undefined } );
-		return target && { appid, ...target };
+		return target && { appid, game: link, ...target };
 	};
 
 	// 4. Wishlist, Follow and Ignore on a Steam game page (store.steampowered.com/app/...), in the box under the
@@ -387,13 +391,13 @@ var FindHoverTarget = ( () =>
 					continue;
 				}
 
-				return { actions: target.actions };
+				return { actions: target.actions, game: target.game };
 			}
 
 			return null;
 		}
 
 		const target = SteamDbPopup();
-		return target && { actions: target.actions };
+		return target && { actions: target.actions, game: target.game };
 	};
 } )();

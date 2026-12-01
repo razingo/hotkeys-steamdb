@@ -630,7 +630,8 @@ test( 'opened after installing, the page welcomes you and says to reload open ta
 	const welcome = page.getByRole( 'region', { name: 'Thanks for installing' } );
 
 	await expect( welcome ).toBeVisible();
-	await expect( welcome ).toContainText( 'Reload any steamdb.info or Steam store tabs that were already open' );
+	await expect( welcome ).toContainText( 'Hover over a game on steamdb.info or the Steam store and press Q' );
+	await expect( welcome ).toContainText( 'If a key does nothing in a tab that was open before installing, reload that tab' );
 	await expect( welcome.getByRole( 'link', { name: 'SteamDB extension' } ) ).toHaveAttribute( 'href', 'https://github.com/SteamDatabase/BrowserExtension' );
 
 	await page.getByRole( 'button', { name: 'Close the welcome' } ).click();

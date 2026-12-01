@@ -9,13 +9,36 @@ if( typeof importScripts === 'function' )
 	importScripts( 'shared.js' );
 }
 
-// On a fresh install, opens the settings page with a short welcome. The browser doesn't add the extension to tabs
-// that were already open, so the welcome says to reload them; without it, the first Q on the SteamDB tab you came
-// from does nothing. Only on install, never on updates.
+/**
+ * Adds the extension's scripts to steamdb.info and Steam store tabs that were already open, so the first Q works in
+ * the tab you installed from. Chrome only adds content scripts to pages loaded after installing; Firefox adds them to
+ * open tabs by itself, so it's left alone there (it has getBrowserInfo, Chrome doesn't). The files are the manifest's
+ * own list, so they can't drift. A tab that can't take them (discarded, or an error page) is skipped.
+ */
+const AddToOpenTabs = async() =>
+{
+	if( !ExtApi.scripting || typeof ExtApi.runtime.getBrowserInfo === 'function' )
+	{
+		return;
+	}
+
+	for( const { matches, js, world = 'ISOLATED' } of ExtApi.runtime.getManifest().content_scripts )
+	{
+		for( const tab of await ExtApi.tabs.query( { url: matches } ) )
+		{
+			ExtApi.scripting.executeScript( { target: { tabId: tab.id }, files: js, world } ).catch( () => {} );
+		}
+	}
+};
+
+// On a fresh install: the scripts go into tabs that were already open, and the settings page opens with a short
+// welcome. Only on install, never on updates: after an update the old copy keeps running in open tabs, and adding the
+// new one next to it would make one key press count twice.
 ExtApi.runtime.onInstalled.addListener( ( { reason } ) =>
 {
 	if( reason === 'install' )
 	{
+		AddToOpenTabs();
 		ExtApi.tabs.create( { url: ExtApi.runtime.getURL( 'options.html?welcome' ) } );
 	}
 } );

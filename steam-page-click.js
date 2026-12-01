@@ -16,9 +16,17 @@
 //
 // Pages could send these events themselves, but they can already do all of this on their own, so it gives them nothing new.
 
-// Wrapped so nothing is added to the page's own global variables
+// Wrapped so nothing is added to the page's own global variables, except the one mark that it's running here
 ( () =>
 {
+
+// Added once only: on a fresh install background.js adds this file to Steam tabs that were already open
+if( window.__popupHotkeysPageClick )
+{
+	return;
+}
+
+window.__popupHotkeysPageClick = true;
 
 const Wait = ( ms ) => new Promise( ( resolve ) => setTimeout( resolve, ms ) );
 
