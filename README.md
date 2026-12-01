@@ -93,19 +93,19 @@ Click the extension's toolbar icon, or open its **Options** from the extensions 
 - **Also on the Steam store:** turn the shortcuts on Steam's own pages on or off.
 - **Sync settings between your browsers:** on by default, using your browser's sync when that's turned on. Turn it off to keep this browser's shortcuts to itself; the setting is per browser. When you turn it back on and the synced settings differ from this browser's, it asks which ones to keep.
 - **Reset to defaults** restores Q / W / E / R / T and the options above, except sync. It asks for a second click first.
-- The **About** tab and the buttons at the bottom link to this repository and to Buy Me a Coffee.
+- The **About** tab and the buttons at the bottom link to this repository and to Buy Me a Coffee. The About tab also has **Copy details for a bug report**, see Troubleshooting.
 
 Settings save immediately and apply to open tabs without reloading.
 
 ## Privacy
 
-The extension collects no data and sends no requests of its own. On Steam's pages it only presses Steam's own buttons and menus, or calls the functions Steam's own menus use, so Steam receives exactly the requests it would get if you clicked. Your shortcut settings are stored with your browser's extension storage.
+The extension collects no data and sends no requests of its own. On Steam's pages it only presses Steam's own buttons and menus, or calls the functions Steam's own menus use, so Steam receives exactly the requests it would get if you clicked. Your shortcut settings are stored with your browser's extension storage. So are your last 10 shortcut presses and what came of them (when, on which of the two sites, which shortcut, and the result, with no links or games), only in this browser and never synced, for the bug report details on the About tab. **Clear the key presses** there deletes them.
 
 Permissions:
 
 | Permission | Why |
 |------------|-----|
-| `storage` | Save your shortcut settings |
+| `storage` | Save your shortcut settings, and your last 10 shortcut presses for bug reports (this browser only) |
 | Content script on `https://steamdb.info/*` | Listen for the shortcuts on SteamDB pages |
 | Content script on `https://store.steampowered.com/*` | Listen for the shortcuts on Steam store pages |
 
@@ -193,7 +193,7 @@ The tests run the extension's scripts in Chromium and Firefox on mock SteamDB an
 
 **"Extension error … is not valid JSON" on SteamDB.** This message comes from the SteamDB extension: Steam answered a Wishlist, Follow or Ignore request with an error page. It usually means Steam is temporarily blocking requests (too many in a short time, a VPN, or Steam maintenance). Wait a few minutes and try again. Clicking the button with the mouse gives the same error.
 
-**A key does nothing.** Make sure you're on steamdb.info with the popup open, or on the Steam store with the mouse over a game (or on a game's page) while signed in to Steam, and that you're not typing in a text field. Not every part of the store offers every action: sale pages have no Ignore, and the Follow and "Played on Another Platform" keys only work on game pages. If only <kbd>Q</kbd> works, check that your Steam account is linked to SteamDB and the SteamDB extension is installed (see Requirements). If it still doesn't work, the site may have changed its buttons; please open an issue.
+**A key does nothing.** Make sure you're on steamdb.info with the popup open, or on the Steam store with the mouse over a game (or on a game's page) while signed in to Steam, and that you're not typing in a text field. Not every part of the store offers every action: sale pages have no Ignore, and the Follow and "Played on Another Platform" keys only work on game pages. If only <kbd>Q</kbd> works, check that your Steam account is linked to SteamDB and the SteamDB extension is installed (see Requirements). If it still doesn't work, the site may have changed its buttons; please open an issue. In the settings, the **About** tab's **Copy details for a bug report** button gives you text to paste into it: which shortcuts are active and why your last few shortcut presses did or didn't work. It stays on your computer until you paste it.
 
 **Something works with the mouse but not with a key after updating.** Refresh the Steam tab. Steam pages keep the previous version of the extension's page script until they're reloaded.
 

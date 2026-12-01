@@ -10,6 +10,7 @@ body:
         - **On steamdb.info:** the game popup is open. Wishlist, Follow and Ignore also need the [SteamDB extension](https://github.com/SteamDatabase/BrowserExtension) and your Steam account linked to SteamDB (**Sign in** on steamdb.info).
         - **On the Steam store:** you're signed in to Steam, the mouse is over a game (or you're on a game's page), and "Also on the Steam store" is on in the settings. Not every part of the store has every action, see [Shortcuts](https://github.com/razingo/hotkeys-steamdb#shortcuts).
         - **Right after updating the extension:** refresh the page first.
+        - **Details from the extension help a lot:** in the extension's settings, open the **About** tab and click **Copy details for a bug report**, then paste them below. They show which shortcuts are active and why your last few presses did or didn't work.
         - "Extension error … is not valid JSON" comes from the SteamDB extension, not this one. See [Troubleshooting](https://github.com/razingo/hotkeys-steamdb#troubleshooting).
 
   - type: dropdown
@@ -19,8 +20,12 @@ body:
       options:
         - steamdb.info
         - A Steam store game page
-        - The Steam store front page
-        - Another Steam store page (search, sale page, ...)
+        - "Steam front page: a list row (the tabs like New & Trending)"
+        - "Steam front page: a recommendation box"
+        - "Steam front page: a capsule (Discounts & Events, the Calendar)"
+        - A tile on a Steam sale page (Specials and the like)
+        - Steam search results or another store list
+        - Somewhere else on the Steam store
         - The extension's settings
     validations:
       required: true
@@ -44,7 +49,7 @@ body:
     id: what-happened
     attributes:
       label: What happened?
-      description: What you did, what you expected, and what happened instead. If you're on the Steam store, say which section the game was in (for example Discounts & Events).
+      description: What you did, what you expected, and what happened instead. Did the game flash amber, or nothing at all?
       placeholder: I hovered over a game on SteamDB's Trending page and pressed W. Nothing happened.
     validations:
       required: true
@@ -91,6 +96,18 @@ body:
     validations:
       required: true
 
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options:
+        - Windows
+        - macOS
+        - Linux
+        - Other
+    validations:
+      required: true
+
   - type: input
     id: browser-version
     attributes:
@@ -105,6 +122,13 @@ body:
       placeholder: 1.7.6
     validations:
       required: true
+
+  - type: textarea
+    id: details
+    attributes:
+      label: Details from the extension
+      description: In the extension's settings, open the About tab and click "Copy details for a bug report", then paste them here.
+      render: text
 
   - type: textarea
     id: screenshots

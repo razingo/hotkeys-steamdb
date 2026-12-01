@@ -27,6 +27,9 @@
 	/** The settings as the store last reported them, to put back on screen when a change couldn't be saved */
 	let stored = null;
 
+	/** Whether sync is on, as the store last said, for the bug report details */
+	let syncOn = true;
+
 	/** Everything else the page keeps track of (settings-page.js) */
 	let page = SETTINGS_PAGE_START;
 
@@ -245,10 +248,47 @@
 	// Shows the stored settings, and keeps them current when they change in another window (the popup and the
 	// settings tab both open) or on another computer through sync. That includes while a key is being recorded:
 	// the other rows update, and the row being recorded keeps waiting for its key.
-	SettingsStore.watch( ( latest, syncOn ) =>
+	SettingsStore.watch( ( latest, on ) =>
 	{
 		settings = latest;
 		stored = latest;
-		Dispatch( { type: 'stored', syncOn } );
+		syncOn = on;
+		Dispatch( { type: 'stored', syncOn: on } );
+	} );
+
+	// The About tab's bug report details. Shown in the box too, so they can be copied by hand if the clipboard says no.
+	const details = /** @type {HTMLTextAreaElement} */ ( document.getElementById( 'details' ) );
+
+	document.getElementById( 'copy-details' ).addEventListener( 'click', async() =>
+	{
+		const text = BugReportDetails( {
+			version: ExtApi.runtime.getManifest().version,
+			userAgent: navigator.userAgent,
+			platform: PLATFORM,
+			syncOn,
+			settings: stored ?? CloneDefaults(),
+			recent: await KeyLog.read(),
+		} );
+
+		details.value = text;
+		details.hidden = false;
+
+		try
+		{
+			await navigator.clipboard.writeText( text );
+			ShowStatus( 'Copied. Paste it into your bug report.' );
+		}
+		catch
+		{
+			details.select();
+			ShowStatus( 'Copying was blocked here. The text below is selected, so press Ctrl + C (Cmd + C on a Mac).' );
+		}
+	} );
+
+	document.getElementById( 'clear-details' ).addEventListener( 'click', async() =>
+	{
+		await KeyLog.clear();
+		details.hidden = true;
+		ShowStatus( 'Cleared the key presses' );
 	} );
 } )();

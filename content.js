@@ -1,6 +1,7 @@
 'use strict';
 
-// Uses SHORTCUT_ACTIONS, SettingsStore, JudgeSettings, KeyGate, IsSteamStoreLink and ExtApi from shared.js, and FindHoverTarget from hover-target.js
+// Uses SHORTCUT_ACTIONS, SettingsStore, JudgeSettings, KeyGate, ActionForKey, KeyLog, LOG_PREFIX, IsSteamStoreLink
+// and ExtApi from shared.js, and FindHoverTarget from hover-target.js
 //
 // Runs on steamdb.info (buttons in the game popup) and on the Steam store: game pages, the front page,
 // store lists, recommendations and sale pages. hover-target.js finds what's under the mouse and how each
@@ -19,6 +20,20 @@
 		settings = latest;
 		verdicts = JudgeSettings( latest.shortcuts );
 	} );
+
+	// Only for the records: the hover target knows the site too, but there may not be one
+	const SiteHere = () => location.hostname === 'steamdb.info' ? 'steamdb' : 'steam';
+
+	/**
+	 * Notes what became of a key press that was one of your shortcuts: "done", or why nothing happened. One quiet
+	 * console line (shown with the console's "Verbose" level) and one record for the About tab's bug report details.
+	 * @param {string} action @param {'steam'|'steamdb'} site @param {string} result
+	 */
+	const Note = ( action, site, result ) =>
+	{
+		console.debug( `${LOG_PREFIX} ${action} on ${site}: ${result}` );
+		KeyLog.add( { time: new Date().toISOString(), site, action, result } );
+	};
 
 	/** What has focus, as plain facts for KeyGate */
 	const FocusOf = ( el ) => el instanceof HTMLElement
@@ -74,9 +89,9 @@
 		return true;
 	};
 
-	// Which element was flashed for each one sent to steam-page-click.js. When it answers "unavailable",
-	// the amber flash goes where the green one was: for a capsule that's the game, not its "..." button.
-	/** @type {WeakMap<HTMLElement, HTMLElement>} */
+	// What was sent to steam-page-click.js, by the element it went to. When it answers "unavailable", the amber flash
+	// goes where the green one was (for a capsule that's the game, not its "..." button), and it's noted for that action.
+	/** @type {WeakMap<HTMLElement, {flash: HTMLElement, action: string}>} */
 	const sentTo = new WeakMap();
 
 	// Every event steam-page-click.js listens for, by how an action is done (and which action, where it matters).
@@ -97,24 +112,27 @@
 		// A combination nobody listens for would quietly do nothing, so say so instead
 		if( !name )
 		{
-			console.warn( `[Popup Hotkeys for SteamDB] steam-page-click.js can't do ${action} by ${how}` );
+			console.warn( `${LOG_PREFIX} steam-page-click.js can't do ${action} by ${how}` );
 			Flash( flash, FLASH_NOTHING_DONE );
-			return;
+			Note( action, 'steam', 'no-listener' );
+			return false;
 		}
 
-		sentTo.set( element, flash );
+		sentTo.set( element, { flash, action } );
 		element.dispatchEvent( new CustomEvent( name, { bubbles: true } ) );
+		return true;
 	};
 
 	// Only ever answers something this script sent, so on SteamDB, where nothing is sent, it never fires
 	document.addEventListener( 'hotkeys-steamdb:unavailable', ( e ) =>
 	{
-		const flash = e.target instanceof HTMLElement && sentTo.get( e.target );
+		const sent = e.target instanceof HTMLElement && sentTo.get( e.target );
 
 		// Only for something this script sent, so the page can't make anything else flash
-		if( flash )
+		if( sent )
 		{
-			Flash( flash, FLASH_NOTHING_DONE );
+			Flash( sent.flash, FLASH_NOTHING_DONE );
+			Note( sent.action, 'steam', 'page-unavailable' );
 		}
 	} );
 
@@ -127,16 +145,21 @@
 	 * - The extension gone: after an update, tabs that were already open keep running the old copy of this script,
 	 *   which can't reach the extension any more, and sending throws right away (Chrome; Firefox stops old scripts).
 	 *   Then the page opens directly. A page can only open tabs in front, so "background tab" can't apply there.
-	 * @param {string} href @param {HTMLElement} flash
+	 * Returns false when it's already clear nothing will open.
+	 * @param {string} href @param {HTMLElement} flash @param {'steam'|'steamdb'} site
 	 */
-	const OpenStore = ( href, flash ) =>
+	const OpenStore = ( href, flash, site ) =>
 	{
-		const NothingOpened = () => Flash( flash, FLASH_NOTHING_DONE );
+		const NothingOpened = ( reason ) =>
+		{
+			Flash( flash, FLASH_NOTHING_DONE );
+			Note( 'store', site, reason );
+		};
 
 		if( !IsSteamStoreLink( href ) )
 		{
-			NothingOpened();
-			return;
+			NothingOpened( 'not-a-store-link' );
+			return false;
 		}
 
 		let answer;
@@ -148,16 +171,19 @@
 		catch
 		{
 			window.open( href, '_blank', 'noopener' );
-			return;
+			Note( 'store', site, 'opened-directly' );
+			return false;
 		}
 
 		Promise.resolve( answer ).then( ( response ) =>
 		{
 			if( !response?.success )
 			{
-				NothingOpened();
+				NothingOpened( 'extension-said-no' );
 			}
-		}, NothingOpened );
+		}, () => NothingOpened( 'no-answer' ) );
+
+		return true;
 	};
 
 	document.addEventListener( 'keydown', ( e ) =>
@@ -172,15 +198,25 @@
 
 		if( !( 'action' in decision ) )
 		{
+			// Only noted when it was one of your shortcuts. Repeats and other keys never are.
+			const typed = ( decision.skip === 'typing' || decision.skip === 'composing' ) && ActionForKey( e, settings.shortcuts, verdicts );
+
+			if( typed )
+			{
+				Note( typed, SiteHere(), decision.skip );
+			}
+
 			return;
 		}
 
 		const { action } = decision;
 
 		const target = FindHoverTarget();
+		const site = target?.site ?? SiteHere();
 
-		if( target?.site === 'steam' && !settings.steamStorePages )
+		if( site === 'steam' && !settings.steamStorePages )
 		{
+			Note( action, site, 'steam-off' );
 			return;
 		}
 
@@ -190,6 +226,7 @@
 
 		if( !todo )
 		{
+			Note( action, site, 'no-target' );
 			return;
 		}
 
@@ -200,15 +237,18 @@
 		{
 			// Too soon after the previous one: ignore the press, with an amber flash so it's clear why
 			Flash( todo.flash, FLASH_NOTHING_DONE );
+			Note( action, site, 'cooldown' );
 			return;
 		}
 
 		Flash( todo.flash );
 
+		let sent = true;
+
 		switch( todo.how )
 		{
 			case 'open':
-				OpenStore( todo.href, todo.flash );
+				sent = OpenStore( todo.href, todo.flash, site );
 				break;
 
 			// On SteamDB
@@ -219,8 +259,14 @@
 			// On Steam: a button, a game in Steam's older store sections (Steam's own functions), or one of
 			// Steam's newer capsules (sent to its "..." button, steam-page-click.js picks from its menu)
 			default:
-				SendToPage( todo.how, action, todo.element, todo.flash );
+				sent = SendToPage( todo.how, action, todo.element, todo.flash );
 				break;
+		}
+
+		// Sent on its way. If it fails later (no answer, or Steam's page couldn't do it), that's noted too.
+		if( sent )
+		{
+			Note( action, site, 'done' );
 		}
 	}, true );
 } )();

@@ -59,6 +59,46 @@ var DEFAULT_SETTINGS = {
 
 var ExtApi = globalThis.browser ?? globalThis.chrome;
 
+// Every line the extension writes to the console starts with this
+var LOG_PREFIX = '[Popup Hotkeys for SteamDB]';
+
+/**
+ * The last few key presses the extension acted on or skipped after recognising a shortcut, and why, for bug reports.
+ * Kept in this browser's local extension storage, never synced, and never with links or game ids: only when, which
+ * site, which action and the result ("done" or a short reason). The settings page's About tab copies them out.
+ * @typedef {{time: string, site: 'steam'|'steamdb', action: string, result: string}} KeyRecord
+ */
+var KeyLog = ( () =>
+{
+	const KEY = 'recentKeys';
+	const MAX = 10;
+
+	// One write at a time, so two records in quick succession (a press and its follow-up) can't overwrite each other
+	let queue = Promise.resolve();
+
+	/** @param {KeyRecord} record */
+	const add = ( record ) =>
+	{
+		queue = queue.then( async() =>
+		{
+			const { [ KEY ]: recent = [] } = await ExtApi.storage.local.get( KEY );
+			await ExtApi.storage.local.set( { [ KEY ]: [ ...recent, record ].slice( -MAX ) } );
+		} ).catch( () =>
+		{
+			// In a tab left open while the extension updated, storage can't be reached. Not worth more than this.
+		} );
+
+		return queue;
+	};
+
+	/** @returns {Promise<KeyRecord[]>} oldest first */
+	const read = async() => ( await ExtApi.storage.local.get( KEY ) )[ KEY ] ?? [];
+
+	const clear = () => ExtApi.storage.local.remove( KEY );
+
+	return { add, read, clear };
+} )();
+
 /**
  * Whether a link may be opened by the Store shortcut: only pages on the Steam store, over https.
  * content.js checks it before asking for a tab (and before its own fallback), and background.js checks it again.
@@ -174,7 +214,6 @@ var SameSettings = ( a, b ) =>
  */
 var SettingsStore = ( () =>
 {
-	const LOG_PREFIX = '[Popup Hotkeys for SteamDB]';
 
 	// Whether settings sync between browsers. This choice itself is stored locally, so each browser decides for itself.
 	const IsSyncOn = async() => ( await ExtApi.storage.local.get( 'syncSettings' ) ).syncSettings !== false;

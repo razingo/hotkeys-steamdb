@@ -72,6 +72,22 @@ const InstallFakeExtensionApi = ( storage ) =>
 				listener( changes, name );
 			}
 		},
+		remove: async( keys ) =>
+		{
+			window.__writes++;
+			const changes = {};
+
+			for( const key of typeof keys === 'string' ? [ keys ] : keys )
+			{
+				changes[ key ] = { oldValue: clone( data[ name ][ key ] ) };
+				delete data[ name ][ key ];
+			}
+
+			for( const listener of listeners )
+			{
+				listener( changes, name );
+			}
+		},
 	} );
 
 	window.__storage = data;
