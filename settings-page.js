@@ -1,11 +1,12 @@
 'use strict';
 
-// Needs: SHORTCUT_ACTIONS, SETTINGS, PLATFORM, ShortcutFromEvent, ModifierNames,
+// Needs: SHORTCUT_ACTIONS, SETTINGS, PLATFORM, ModifierNames,
 // FormatShortcut, JudgeSettings and JudgeNewKey from shared.js
 //
 // Everything the settings page decides, as plain functions, so tests can feed them events and check what comes
 // out without a page or timing. Loaded only by options.html, after shared.js and before options.js.
 //
+// - ShortcutFromEvent: a key press as a shortcut, named the way the rows show it
 // - RecordKey: what happens while a shortcut row waits for a new key (the key recorder)
 // - SettingsPage: every event on the page, the recorder's included, with the sync switch, Reset and the status line
 // - RowView: what each shortcut row shows and what a screen reader hears for it
@@ -29,6 +30,82 @@
  * @typedef {{save: string, shortcut: Shortcut} | {turnOff: string} | null} RecorderEffect
  * @typedef {{verdict: 'ok'|'warned'|'refused', reason: string, message: string}} RecorderVerdict what the rulebook said about a key just pressed
  */
+
+// Keys that only change other keys. Holding just these isn't a shortcut yet.
+var MODIFIER_KEYS = new Set( [ 'Control', 'Alt', 'AltGraph', 'Shift', 'Meta', 'OS', 'CapsLock', 'Fn' ] );
+
+/**
+ * Human readable name for the key itself, independent of keyboard layout where possible.
+ * @param {KeyboardEvent} e
+ */
+var KeyLabel = ( e ) =>
+{
+	if( /^Key[A-Z]$/.test( e.code ) )
+	{
+		return e.code.slice( 3 );
+	}
+
+	if( /^Digit\d$/.test( e.code ) )
+	{
+		return e.code.slice( 5 );
+	}
+
+	if( /^Numpad\d$/.test( e.code ) )
+	{
+		return `Num ${e.code.slice( 6 )}`;
+	}
+
+	if( e.key === ' ' )
+	{
+		return 'Space';
+	}
+
+	// Dead keys (^ and ´ on a German keyboard, ' and ` on US International) don't type anything by themselves,
+	// so the browser calls them "Dead". Name them after the key at that spot on a US keyboard instead.
+	if( ( e.key === 'Dead' || e.key === 'Unidentified' ) && Object.hasOwn( PUNCTUATION_KEYS, e.code ) )
+	{
+		return PUNCTUATION_KEYS[ e.code ];
+	}
+
+	return e.key.length === 1 ? e.key.toUpperCase() : e.key;
+};
+
+/** What the punctuation keys type on a US keyboard, by their position */
+var PUNCTUATION_KEYS = {
+	Backquote: '`',
+	Minus: '-',
+	Equal: '=',
+	BracketLeft: '[',
+	BracketRight: ']',
+	Backslash: '\\',
+	IntlBackslash: '\\',
+	Semicolon: ';',
+	Quote: '\'',
+	Comma: ',',
+	Period: '.',
+	Slash: '/',
+};
+
+/**
+ * @param {KeyboardEvent} e
+ * @returns {Shortcut|null} null when only modifiers are held
+ */
+var ShortcutFromEvent = ( e ) =>
+{
+	if( MODIFIER_KEYS.has( e.key ) )
+	{
+		return null;
+	}
+
+	return {
+		code: e.code,
+		label: KeyLabel( e ),
+		ctrl: e.ctrlKey,
+		alt: e.altKey,
+		shift: e.shiftKey,
+		meta: e.metaKey,
+	};
+};
 
 /** @type {RecorderState} */
 var RECORDER_START = { waiting: null, preview: null, refused: {}, held: null };

@@ -246,8 +246,6 @@ var IsSteamStoreLink = ( url ) =>
 	}
 };
 
-var MODIFIER_KEYS = new Set( [ 'Control', 'Alt', 'AltGraph', 'Shift', 'Meta', 'OS', 'CapsLock', 'Fn' ] );
-
 /**
  * The OS and browser the shortcut rules are judged for. Normally the one this runs in,
  * but tests pass their own so every OS and browser gets checked on any machine.
@@ -485,79 +483,6 @@ var SettingsStore = ( () =>
 
 	return { read: Read, update, watch, setSync };
 } )();
-
-/**
- * Human readable name for the key itself, independent of keyboard layout where possible.
- * @param {KeyboardEvent} e
- */
-var KeyLabel = ( e ) =>
-{
-	if( /^Key[A-Z]$/.test( e.code ) )
-	{
-		return e.code.slice( 3 );
-	}
-
-	if( /^Digit\d$/.test( e.code ) )
-	{
-		return e.code.slice( 5 );
-	}
-
-	if( /^Numpad\d$/.test( e.code ) )
-	{
-		return `Num ${e.code.slice( 6 )}`;
-	}
-
-	if( e.key === ' ' )
-	{
-		return 'Space';
-	}
-
-	// Dead keys (^ and ´ on a German keyboard, ' and ` on US International) don't type anything by themselves,
-	// so the browser calls them "Dead". Name them after the key at that spot on a US keyboard instead.
-	if( ( e.key === 'Dead' || e.key === 'Unidentified' ) && Object.hasOwn( PUNCTUATION_KEYS, e.code ) )
-	{
-		return PUNCTUATION_KEYS[ e.code ];
-	}
-
-	return e.key.length === 1 ? e.key.toUpperCase() : e.key;
-};
-
-/** What the punctuation keys type on a US keyboard, by their position */
-var PUNCTUATION_KEYS = {
-	Backquote: '`',
-	Minus: '-',
-	Equal: '=',
-	BracketLeft: '[',
-	BracketRight: ']',
-	Backslash: '\\',
-	IntlBackslash: '\\',
-	Semicolon: ';',
-	Quote: '\'',
-	Comma: ',',
-	Period: '.',
-	Slash: '/',
-};
-
-/**
- * @param {KeyboardEvent} e
- * @returns {Shortcut|null} null when only modifiers are held
- */
-var ShortcutFromEvent = ( e ) =>
-{
-	if( MODIFIER_KEYS.has( e.key ) )
-	{
-		return null;
-	}
-
-	return {
-		code: e.code,
-		label: KeyLabel( e ),
-		ctrl: e.ctrlKey,
-		alt: e.altKey,
-		shift: e.shiftKey,
-		meta: e.metaKey,
-	};
-};
 
 /**
  * The modifier keys' names, the way the given OS calls them (this computer's by default)
@@ -866,57 +791,6 @@ var JudgeNewKey = ( id, shortcut, shortcuts, platform = PLATFORM ) =>
  */
 var ActionForKey = ( e, shortcuts, verdicts = JudgeSettings( shortcuts ) ) =>
 	SHORTCUT_ACTIONS.find( ( { id } ) => verdicts[ id ].verdict !== 'refused' && EventMatches( e, shortcuts[ id ] ) )?.id;
-
-// Input types you type into. Focus on any other input, like a checkbox, a button or a slider, doesn't block shortcuts.
-var TYPING_INPUTS = new Set( [ 'text', 'search', 'email', 'url', 'tel', 'password', 'number', 'date', 'datetime-local', 'month', 'time', 'week' ] );
-
-/**
- * Whether what has focus takes typing: text boxes, editable areas, and selects (typing a letter picks an option)
- * @param {{tag: string, type?: string, editable?: boolean}} focus tag is the element's lower-case name
- */
-var IsTyping = ( focus ) => !!focus.editable ||
-	focus.tag === 'textarea' ||
-	focus.tag === 'select' ||
-	( focus.tag === 'input' && TYPING_INPUTS.has( ( focus.type || 'text' ).toLowerCase() ) );
-
-/**
- * The key gate: should this key press count, and as which action? The cheap checks come first, so typing in a
- * search box costs almost nothing. Returns { action } or { skip: reason }, the reason being one short word:
- * repeat, composing, typing or no-shortcut. For composing and typing it also gives the action when the key was
- * one of your shortcuts, so the press can be recorded. (key-press.js decides the rest, such as steam-off.)
- * @param {{code: string, ctrlKey: boolean, altKey: boolean, shiftKey: boolean, metaKey: boolean, repeat?: boolean, isComposing?: boolean}} key
- *        a KeyboardEvent works
- * @param {{focus: {tag: string, type?: string, editable?: boolean}, shortcuts: Record<string, Shortcut|null>, verdicts: Record<string, {verdict: string}>}} context
- * @returns {{action: string} | {skip: string, action?: string}}
- */
-var KeyGate = ( key, { focus, shortcuts, verdicts } ) =>
-{
-	if( key.repeat )
-	{
-		return { skip: 'repeat' };
-	}
-
-	const Shortcut = () => ActionForKey( /** @type {KeyboardEvent} */ ( key ), shortcuts, verdicts );
-	const Skip = ( skip ) =>
-	{
-		const action = Shortcut();
-		return action ? { skip, action } : { skip };
-	};
-
-	// Typing an accent or using an input method for another language
-	if( key.isComposing )
-	{
-		return Skip( 'composing' );
-	}
-
-	if( IsTyping( focus ) )
-	{
-		return Skip( 'typing' );
-	}
-
-	const action = Shortcut();
-	return action ? { action } : { skip: 'no-shortcut' };
-};
 
 /** @param {KeyboardEvent} e @param {Shortcut|null} s */
 var EventMatches = ( e, s ) => !!s &&

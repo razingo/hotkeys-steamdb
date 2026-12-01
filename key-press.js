@@ -1,13 +1,68 @@
 'use strict';
 
-// Needs: SHORTCUT_ACTIONS and IsSteamStoreLink from shared.js; PageBridge from page-bridge.js
+// Needs: SHORTCUT_ACTIONS, ActionForKey and IsSteamStoreLink from shared.js; PageBridge from page-bridge.js
 //
-// What one shortcut press does, worked out without touching the page. Loaded after page-bridge.js, before
-// content.js. content.js listens for the keys and carries out what DecidePress says: keep the
-// key from the page, flash, open, click or send, and record the result.
+// What one key press does, worked out without touching the page: KeyGate says whether it counts and as which
+// shortcut, then DecidePress what to do with it. Loaded after page-bridge.js, before content.js. content.js listens
+// for the keys and carries out what DecidePress says: keep the key from the page, flash, open, click or send, and
+// record the result.
 //
-// Only DecidePress is shared. Everything else stays inside, because in Firefox all content scripts share one
-// global space.
+// Only KeyGate and DecidePress are shared. Everything else stays inside, because in Firefox all content scripts
+// share one global space.
+
+/**
+ * The key gate: should this key press count, and as which action? The cheap checks come first, so typing in a
+ * search box costs almost nothing. Returns { action } or { skip: reason }, the reason being one short word:
+ * repeat, composing, typing or no-shortcut. For composing and typing it also gives the action when the key was
+ * one of your shortcuts, so the press can be recorded. (DecidePress decides the rest, such as steam-off.)
+ * @param {{code: string, ctrlKey: boolean, altKey: boolean, shiftKey: boolean, metaKey: boolean, repeat?: boolean, isComposing?: boolean}} key
+ *        a KeyboardEvent works
+ * @param {{focus: {tag: string, type?: string, editable?: boolean}, shortcuts: Record<string, Shortcut|null>, verdicts: Record<string, {verdict: string}>}} context
+ * @returns {{action: string} | {skip: string, action?: string}}
+ */
+var KeyGate = ( () =>
+{
+	// Input types you type into. Focus on any other input, like a checkbox, a button or a slider, doesn't block shortcuts.
+	const TYPING_INPUTS = new Set( [ 'text', 'search', 'email', 'url', 'tel', 'password', 'number', 'date', 'datetime-local', 'month', 'time', 'week' ] );
+
+	/**
+	 * Whether what has focus takes typing: text boxes, editable areas, and selects (typing a letter picks an option)
+	 * @param {{tag: string, type?: string, editable?: boolean}} focus tag is the element's lower-case name
+	 */
+	const IsTyping = ( focus ) => !!focus.editable ||
+		focus.tag === 'textarea' ||
+		focus.tag === 'select' ||
+		( focus.tag === 'input' && TYPING_INPUTS.has( ( focus.type || 'text' ).toLowerCase() ) );
+
+	return ( key, { focus, shortcuts, verdicts } ) =>
+	{
+		if( key.repeat )
+		{
+			return { skip: 'repeat' };
+		}
+
+		const Shortcut = () => ActionForKey( /** @type {KeyboardEvent} */ ( key ), shortcuts, verdicts );
+		const Skip = ( skip ) =>
+		{
+			const action = Shortcut();
+			return action ? { skip, action } : { skip };
+		};
+
+		// Typing an accent or using an input method for another language
+		if( key.isComposing )
+		{
+			return Skip( 'composing' );
+		}
+
+		if( IsTyping( focus ) )
+		{
+			return Skip( 'typing' );
+		}
+
+		const action = Shortcut();
+		return action ? { action } : { skip: 'no-shortcut' };
+	};
+} )();
 
 /**
  * What content.js should do with one key press.

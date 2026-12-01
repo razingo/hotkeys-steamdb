@@ -346,11 +346,11 @@ test( 'hover-target.js shares only FindHoverTarget', () =>
 	expect( shared ).toEqual( [ 'FindHoverTarget' ] );
 } );
 
-test( 'key-press.js shares only DecidePress', () =>
+test( 'key-press.js shares only KeyGate and DecidePress', () =>
 {
 	const shared = [ ...Read( 'key-press.js' ).matchAll( /^var (\w+)/gm ) ].map( ( match ) => match[ 1 ] );
 
-	expect( shared ).toEqual( [ 'DecidePress' ] );
+	expect( shared ).toEqual( [ 'KeyGate', 'DecidePress' ] );
 } );
 
 test( 'page-bridge.js shares only PageBridge', () =>

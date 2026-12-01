@@ -1,7 +1,8 @@
 // @ts-check
 'use strict';
 
-// shared.js: the shortcut rulebook and the browser-shortcut list, DetectPlatform, KeyGate and KeyLog's record rules.
+// shared.js: the shortcut rulebook and the browser-shortcut list, DetectPlatform and KeyLog's record rules, plus
+// KeyGate from key-press.js, which puts the rulebook to work on each key press.
 // Most rulebook tests pass the OS and browser in, so all six get checked on any machine.
 
 const path = require( 'node:path' );
@@ -30,6 +31,8 @@ test.beforeEach( async( { page } ) =>
 	await page.route( 'https://extension.test/', ( route ) => route.fulfill( { contentType: 'text/html', body: '<!doctype html><title>test</title>' } ) );
 	await page.goto( 'https://extension.test/' );
 	await page.addScriptTag( { path: path.join( BUILT, 'shared.js' ) } );
+	await page.addScriptTag( { path: path.join( BUILT, 'page-bridge.js' ) } );
+	await page.addScriptTag( { path: path.join( BUILT, 'key-press.js' ) } );
 	await page.addScriptTag( { content: BUILD } );
 } );
 
