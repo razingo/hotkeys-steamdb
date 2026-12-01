@@ -32,7 +32,11 @@
  *   it is (the popup's Store button, a list row, the game's link). A game page has none: the whole page is the game.
  */
 
-/** @type {() => HoverTarget|null} */
+/**
+ * What's under the mouse on this site, and how each shortcut works there. content.js says which site it is, so this
+ * doesn't read the address to find out (the game page's own address is still read, to tell which game the page is).
+ * @type {( site: 'steam'|'steamdb' ) => HoverTarget|null}
+ */
 var FindHoverTarget = ( () =>
 {
 	// Most buttons are found by their label, so this survives class name changes on the sites. The game page is the
@@ -72,7 +76,6 @@ var FindHoverTarget = ( () =>
 	const STEAM_CLICKABLE = `${CLICKABLE}, [class*="btn"]`;
 
 	const STEAM_GAME_LINK = /^https:\/\/store\.steampowered\.com\/app\/(\d+)/;
-	const IS_STEAM_STORE = location.hostname === 'store.steampowered.com';
 
 	// A fully transparent element doesn't count as shown. Every browser the manifest allows has checkVisibility.
 	const IsVisible = ( el ) => el.checkVisibility( { checkOpacity: true, checkVisibilityCSS: true } );
@@ -375,9 +378,9 @@ var FindHoverTarget = ( () =>
 
 	const STEAM_LAYOUTS = [ OlderStoreSection, BoxWithButtons, OtherGameLink, GamePage ];
 
-	return () =>
+	return ( site ) =>
 	{
-		if( IS_STEAM_STORE )
+		if( site === 'steam' )
 		{
 			const hovered = [ ...document.querySelectorAll( ':hover' ) ].pop();
 			const pageAppId = PageAppId();

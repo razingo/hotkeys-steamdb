@@ -14,6 +14,9 @@ const { SteamListPage } = require( './pages/steam-list' );
 const { SteamFrontPage } = require( './pages/steam-front' );
 const { SteamSalePage } = require( './pages/steam-sale' );
 
+/** Which site the page is on, as FindHoverTarget wants to be told */
+const SiteOf = ( page ) => new URL( page.url() ).hostname === 'steamdb.info' ? 'steamdb' : 'steam';
+
 const STEAMDB = 'https://steamdb.info/charts/';
 const STORE_FRONT = 'https://store.steampowered.com/';
 const GAME_PAGE = 'https://store.steampowered.com/app/730/CounterStrike_2/';
@@ -23,9 +26,9 @@ const SALE = 'https://store.steampowered.com/specials?snr=1_4_4_';
  * The hover target in a form that's easy to compare: for each action, how it's done, the link it opens,
  * and the element it uses and flashes, named by their text, Steam app ID or link
  */
-const Target = ( page ) => page.evaluate( () =>
+const Target = ( page ) => page.evaluate( ( site ) =>
 {
-	const target = FindHoverTarget();
+	const target = FindHoverTarget( site );
 
 	if( !target )
 	{
@@ -55,7 +58,7 @@ const Target = ( page ) => page.evaluate( () =>
 		...( todo.how === 'open' ? { href: todo.href } : { element: Name( todo.element ) } ),
 		flash: Name( todo.flash ),
 	} ] ) );
-} );
+}, SiteOf( page ) );
 
 test.describe( 'SteamDB popup', () =>
 {
@@ -264,11 +267,11 @@ test.describe( 'Steam sale page', () =>
 // The element flashed amber when a key has no button on this game. Named by each layout, never guessed.
 test( 'each layout says which element is the game, and a game page says none', async( { page } ) =>
 {
-	const Game = () => page.evaluate( () =>
+	const Game = () => page.evaluate( ( site ) =>
 	{
-		const game = FindHoverTarget()?.game;
+		const game = FindHoverTarget( site )?.game;
 		return game === undefined ? 'none' : game.dataset.dsAppid ? `game ${game.dataset.dsAppid}` : game.textContent.trim() || game.getAttribute( 'href' );
-	} );
+	}, SiteOf( page ) );
 
 	await OpenWithContentScript( page, { url: STEAMDB, html: SteamDbPage() } );
 	expect( await Game() ).toBe( 'Store' );

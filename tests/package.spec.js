@@ -372,6 +372,12 @@ test( 'every content script helper declares its top-level names with var, so Fir
 } );
 
 // Everything else in hover-target.js stays inside it, so it can't clash with names in the page or other scripts
+// content.js says which site it is (FindHoverTarget( site )), so the finders can be tested on any mock page
+test( 'hover-target.js is told the site and never reads the address bar for it', () =>
+{
+	expect( Read( 'hover-target.js' ) ).not.toMatch( /location\.hostname/ );
+} );
+
 test( 'hover-target.js shares only FindHoverTarget', () =>
 {
 	const shared = SharedNames( 'hover-target.js' );

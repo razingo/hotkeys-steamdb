@@ -16,7 +16,7 @@ const Fixture = ( name ) => fs.readFileSync( path.join( __dirname, 'fixtures', n
 /** The hover target's actions, by how each is done */
 const Target = ( page ) => page.evaluate( () =>
 {
-	const target = FindHoverTarget();
+	const target = FindHoverTarget( 'steam' );
 	return target && { ...Object.fromEntries( Object.entries( target.actions ).map( ( [ action, todo ] ) => [ action, todo.how === 'open' ? `open ${todo.href}` : todo.how ] ) ) };
 } );
 
@@ -73,7 +73,7 @@ test( 'a game page: Follow, Ignore and "Played on Another Platform" are its own 
 
 	expect( await Target( page ) ).toEqual( { follow: 'page-click', ignore: 'page-click', ignoreElsewhere: 'page-click' } );
 
-	const pressed = await page.evaluate( () => Object.fromEntries( Object.entries( FindHoverTarget().actions ).map( ( [ action, todo ] ) => [ action, todo.element.id || todo.element.textContent.trim() ] ) ) );
+	const pressed = await page.evaluate( () => Object.fromEntries( Object.entries( FindHoverTarget( 'steam' ).actions ).map( ( [ action, todo ] ) => [ action, todo.element.id || todo.element.textContent.trim() ] ) ) );
 	expect( pressed ).toEqual( { follow: 'Follow', ignore: 'Ignore', ignoreElsewhere: 'queue_ignore_menu_option_owned_elsewhere' } );
 } );
 
@@ -81,7 +81,7 @@ test( 'the same game page with Steam in Polish: the same buttons, found by the s
 {
 	await OpenWithContentScript( page, { url: 'https://store.steampowered.com/app/730/CounterStrike_2/', html: Fixture( 'steam-game-polish-real.html' ) } );
 
-	const pressed = await page.evaluate( () => Object.fromEntries( Object.entries( FindHoverTarget().actions ).map( ( [ action, todo ] ) => [ action, `${todo.how} ${todo.element.id || todo.element.textContent.trim()}` ] ) ) );
+	const pressed = await page.evaluate( () => Object.fromEntries( Object.entries( FindHoverTarget( 'steam' ).actions ).map( ( [ action, todo ] ) => [ action, `${todo.how} ${todo.element.id || todo.element.textContent.trim()}` ] ) ) );
 	expect( pressed ).toEqual( { follow: 'page-click Obserwuj', ignore: 'page-click Ignoruj', ignoreElsewhere: 'page-click queue_ignore_menu_option_owned_elsewhere' } );
 } );
 
@@ -97,5 +97,5 @@ test( 'a sale page tile: Store opens it, and Wishlist is its own button, found b
 
 	// In another language the button says something else, but it's still the button
 	await page.evaluate( () => document.querySelector( '.WishlistButtonText' ).textContent = '★' );
-	expect( await page.evaluate( () => FindHoverTarget().actions.wishlist.element.classList.contains( 'WishlistButton' ) ) ).toBe( true );
+	expect( await page.evaluate( () => FindHoverTarget( 'steam' ).actions.wishlist.element.classList.contains( 'WishlistButton' ) ) ).toBe( true );
 } );

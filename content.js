@@ -195,7 +195,7 @@
 		press.record( plan.run ? Run( plan, press ) : plan.result );
 	};
 
-	const session = PressSession( { site: SITE, findTarget: FindHoverTarget } );
+	const session = PressSession( { site: SITE, findTarget: () => FindHoverTarget( SITE ) } );
 
 	/**
 	 * Tells the session when the page changes, for a press that's waiting on a popup being redrawn. The page is
