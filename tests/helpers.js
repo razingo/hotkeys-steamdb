@@ -279,17 +279,23 @@ const OpenOptionsPage = async( page, storage = {}, search = '' ) =>
 /** A plain key shortcut, as the extension stores it */
 const Key = ( letter, modifiers = {} ) => ( { code: `Key${letter}`, label: letter, ctrl: false, alt: false, shift: false, meta: false, ...modifiers } );
 
-// The extension's own defaults, read by running shared.js here, so the tests can't drift from them
+// The extension's own defaults and timings, read by running its plain scripts here, so the tests can't drift from them
 const SHARED = ( () =>
 {
-	const sandbox = { navigator: { platform: '', userAgent: '' }, console };
-	vm.runInNewContext( fs.readFileSync( path.join( ROOT, 'shared.js' ), 'utf8' ), sandbox );
+	const sandbox = { navigator: { platform: '', userAgent: '' }, console, URL };
+	vm.createContext( sandbox );
+
+	for( const file of [ 'shared.js', 'page-bridge.js', 'key-press.js' ] )
+	{
+		vm.runInContext( fs.readFileSync( path.join( ROOT, file ), 'utf8' ), sandbox );
+	}
+
 	return sandbox;
 } )();
 
 /**
- * Settings as the extension stores them: the defaults, with the given shortcuts and options changed
- * @param {{shortcuts?: object, storeInBackground?: boolean, steamStorePages?: boolean}} [changes]
+ * Settings as the extension stores them: the defaults, with the given shortcuts and settings changed
+ * @param {{shortcuts?: object, storeInBackground?: boolean, steamStorePages?: boolean, customCooldown?: boolean, steamCooldownMs?: number}} [changes]
  */
 const SettingsWith = ( { shortcuts = {}, ...options } = {} ) =>
 {
@@ -351,7 +357,8 @@ ${output}` );
 	throw new Error( 'This needs PowerShell: pwsh, or Windows PowerShell on Windows' );
 };
 
-// The flash colours, read from content.js so the tests can't drift from it, as the browser reports them
+// The flash colours, read from content.js so the tests can't drift from it, as the browser reports them. content.js
+// keeps everything inside, so these are read from its text.
 const Rgb = ( hex ) => `rgb(${[ 1, 3, 5 ].map( ( i ) => parseInt( hex.slice( i, i + 2 ), 16 ) ).join( ', ' )})`;
 const FlashColour = ( name ) => Rgb( fs.readFileSync( path.join( ROOT, 'content.js' ), 'utf8' ).match( new RegExp( `const ${name} = '(#[0-9a-f]{6})'` ) )[ 1 ] );
 const FLASH = { done: FlashColour( 'FLASH_OK' ), nothingDone: FlashColour( 'FLASH_NOTHING_DONE' ) };
@@ -359,13 +366,14 @@ const FLASH = { done: FlashColour( 'FLASH_OK' ), nothingDone: FlashColour( 'FLAS
 // How long a flash stays on, also read from content.js
 const FLASH_MS = Number( fs.readFileSync( path.join( ROOT, 'content.js' ), 'utf8' ).match( /const FLASH_MS = (\d+);/ )[ 1 ] );
 
-// From the extension itself: the longest cooldown (Store's, the Steam one is shorter by default), and how long
-// content.js waits for Steam's page to answer. A little past the cooldown, to skip any of them with the pretend clock.
-const COOLDOWN_MS = Number( fs.readFileSync( path.join( ROOT, 'shared.js' ), 'utf8' ).match( /var STORE_COOLDOWN_MS = (\d+);/ )[ 1 ] );
-const PAST_COOLDOWN_MS = COOLDOWN_MS + 100;
-const ANSWER_MS = Number( fs.readFileSync( path.join( ROOT, 'page-bridge.js' ), 'utf8' ).match( /const ANSWER_MS = (\d+);/ )[ 1 ] );
+// From the extension itself. A little past the longest default cooldown (Store's, the Steam one is shorter), to skip
+// any of them with the pretend clock. How long content.js waits for Steam's page to answer, and on SteamDB for a
+// popup that's being redrawn.
+const PAST_COOLDOWN_MS = Math.max( ...Object.values( SHARED.CooldownsOf( SHARED.DEFAULT_SETTINGS ) ) ) + 100;
+const ANSWER_MS = SHARED.PageBridge.ANSWER_MS;
+const POPUP_WAIT_MS = SHARED.DecidePress.POPUP_WAIT_MS;
 
 /** What was recorded for the About tab's bug report details: "<action> <result>" for each shortcut press, oldest first */
 const KeyResults = ( page ) => page.evaluate( () => ( window.__storage.local.recentKeys ?? [] ).map( ( record ) => `${record.action} ${record.result}` ) );
 
-module.exports = { ROOT, BUILT, KeyResults, FLASH, FLASH_MS, PAST_COOLDOWN_MS, ANSWER_MS, SettingsReads, SettingsDelivered, RunPowerShell, InstallFakeExtensionApi, OpenWithContentScript, OpenOptionsPage, Key, SettingsWith, ExtensionFiles };
+module.exports = { ROOT, BUILT, KeyResults, FLASH, FLASH_MS, PAST_COOLDOWN_MS, ANSWER_MS, POPUP_WAIT_MS, SettingsReads, SettingsDelivered, RunPowerShell, InstallFakeExtensionApi, OpenWithContentScript, OpenOptionsPage, Key, SettingsWith, ExtensionFiles };

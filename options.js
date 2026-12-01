@@ -1,11 +1,12 @@
 'use strict';
 
-// Needs: SettingsStore, KeyLog, CloneDefaults, SHORTCUT_ACTIONS, STEAM_COOLDOWN, ValidCooldown and ExtApi from shared.js; SettingsPage, RowView,
-// SETTINGS_PAGE_START and UNREADABLE_MESSAGE from settings-page.js; BugReportText from diagnostics.js
+// Needs: SettingsStore, KeyLog, CloneDefaults, SHORTCUT_ACTIONS, STEAM_COOLDOWN, STORE_COOLDOWN_MS, ValidCooldown and
+// ExtApi from shared.js; SettingsPage, RowView, SettingsView, SecondsText, SETTINGS_PAGE_START and UNREADABLE_MESSAGE
+// from settings-page.js; BugReportText from diagnostics.js
 //
 // The settings page and toolbar popup. settings-page.js decides everything on the page, and diagnostics.js gathers
 // the About tab's bug report details. This file only turns page events into SettingsPage events, carries out the
-// effects it asks for, puts RowView on the page, and does the clipboard.
+// effects it asks for, puts RowView and SettingsView on the page, and does the clipboard.
 
 ( () =>
 {
@@ -18,24 +19,29 @@
 	const unreadable = document.getElementById( 'unreadable' );
 	const RESET_LABEL = resetButton.textContent;
 
-	// One checkbox per on/off option, marked with data-option="<its id in OPTIONS>" in options.html
-	const optionBoxes = /** @type {HTMLInputElement[]} */ ( [ ...document.querySelectorAll( 'input[data-option]' ) ] );
+	// One switch per on/off setting, marked with data-setting="<its id in SETTINGS>" in options.html
+	const switches = /** @type {HTMLInputElement[]} */ ( [ ...document.querySelectorAll( 'input[type="checkbox"][data-setting]' ) ] );
 
-	// The cooldown slider, shown while "Change the cooldown" is on. Its range comes from shared.js.
+	// The cooldown slider, shown while "Change the cooldown" is on. Its range and the numbers in the notes come from
+	// shared.js, so the page can't say something the code doesn't do.
 	const cooldownSetting = document.getElementById( 'cooldown-setting' );
 	const cooldown = /** @type {HTMLInputElement} */ ( document.getElementById( 'cooldown' ) );
 	const cooldownValue = document.getElementById( 'cooldown-value' );
 	Object.assign( cooldown, { min: STEAM_COOLDOWN.min, max: STEAM_COOLDOWN.max, step: STEAM_COOLDOWN.step } );
+	document.getElementById( 'cooldown-default' ).textContent = SecondsText( STEAM_COOLDOWN.default );
+	document.getElementById( 'store-cooldown' ).textContent = SecondsText( STORE_COOLDOWN_MS, true );
 
-	// 500 reads as "0.5 seconds", 1000 as "1 second"
-	const Seconds = ( ms ) => `${ms / 1000} ${ms === 1000 ? 'second' : 'seconds'}`;
-
+	/** The number next to the slider, and what a screen reader says for it (the number itself is hidden from them) */
 	const ShowCooldown = ( ms ) =>
 	{
 		cooldown.value = String( ms );
-		cooldown.setAttribute( 'aria-valuetext', Seconds( ms ) );
-		cooldownValue.textContent = Seconds( ms );
+		cooldown.style.setProperty( '--fill', `${( ms - STEAM_COOLDOWN.min ) / ( STEAM_COOLDOWN.max - STEAM_COOLDOWN.min ) * 100}%` );
+		cooldown.setAttribute( 'aria-valuetext', SecondsText( ms ) );
+		cooldownValue.textContent = SecondsText( ms );
 	};
+
+	// While the slider is held, a settings update (from the save just made, say) mustn't pull it back under the pointer
+	let dragging = false;
 
 	/**
 	 * What the page shows. SettingsStore.watch at the bottom fills it in and keeps it current, also while a key
@@ -52,6 +58,9 @@
 
 	let resetTimer = 0;
 	let statusTimer = 0;
+
+	/** A slider move waiting to be saved */
+	let cooldownTimer = 0;
 
 	/** @type {Record<string, {key: HTMLButtonElement, clear: HTMLButtonElement, error: HTMLElement, warning: HTMLElement}>} */
 	const rows = {};
@@ -126,19 +135,19 @@
 			warning.hidden = !row.warning;
 		}
 
-		for( const box of optionBoxes )
+		const shown = SettingsView( page, settings );
+
+		for( const box of switches )
 		{
-			box.checked = settings[ box.dataset.option ];
-			box.disabled = locked;
+			Object.assign( box, shown.switches[ box.dataset.setting ] );
 		}
 
-		cooldownSetting.hidden = !settings.customCooldown;
-		cooldown.disabled = locked;
+		cooldownSetting.hidden = shown.cooldown.hidden;
+		cooldown.disabled = shown.cooldown.disabled;
 
-		// Not while it's being dragged, or a settings update from elsewhere would yank it back
-		if( document.activeElement !== cooldown || !cooldown.matches( ':active' ) )
+		if( !dragging && !cooldownTimer )
 		{
-			ShowCooldown( settings.steamCooldownMs );
+			ShowCooldown( shown.cooldown.value );
 		}
 	};
 
@@ -201,18 +210,11 @@
 					s.shortcuts[ effect.save ] = effect.shortcut;
 				} );
 			}
-			else if( 'setOption' in effect )
+			else if( 'set' in effect )
 			{
 				Change( ( s ) =>
 				{
-					s[ effect.setOption.id ] = effect.setOption.on;
-				} );
-			}
-			else if( 'setCooldown' in effect )
-			{
-				Change( ( s ) =>
-				{
-					s.steamCooldownMs = effect.setCooldown;
+					s[ effect.set.id ] = effect.set.value;
 				} );
 			}
 			else if( 'copyDetails' in effect )
@@ -310,14 +312,43 @@
 
 	document.addEventListener( 'keyup', ( e ) => Dispatch( e ) );
 
-	for( const box of optionBoxes )
+	for( const box of switches )
 	{
-		box.addEventListener( 'change', () => Dispatch( { type: 'option', id: box.dataset.option, on: box.checked } ) );
+		box.addEventListener( 'change', () => Dispatch( { type: 'set', id: box.dataset.setting, value: box.checked } ) );
 	}
 
-	// The number follows the slider as it moves; it's saved once it's let go (or after each arrow key)
-	cooldown.addEventListener( 'input', () => ShowCooldown( ValidCooldown( Number( cooldown.value ) ) ) );
-	cooldown.addEventListener( 'change', () => Dispatch( { type: 'cooldown', ms: ValidCooldown( Number( cooldown.value ) ) } ) );
+	// The number follows the slider as it moves. It's saved once it's let go, or COOLDOWN_SAVE_MS after the last
+	// move (arrow keys, or holding it still), so a drag or a run of arrow presses is one save and one "Saved".
+	const COOLDOWN_SAVE_MS = 400;
+
+	const SaveCooldown = () =>
+	{
+		clearTimeout( cooldownTimer );
+		cooldownTimer = 0;
+		Dispatch( { type: 'set', id: cooldown.dataset.setting, value: ValidCooldown( Number( cooldown.value ) ) } );
+	};
+
+	cooldown.addEventListener( 'pointerdown', () => dragging = true );
+	cooldown.addEventListener( 'input', () =>
+	{
+		ShowCooldown( ValidCooldown( Number( cooldown.value ) ) );
+		clearTimeout( cooldownTimer );
+		cooldownTimer = setTimeout( SaveCooldown, COOLDOWN_SAVE_MS );
+	} );
+
+	// Let go, or moved away from: saved straight away if it hasn't been
+	for( const type of [ 'pointerup', 'pointercancel', 'blur' ] )
+	{
+		cooldown.addEventListener( type, () =>
+		{
+			dragging = false;
+
+			if( cooldownTimer )
+			{
+				SaveCooldown();
+			}
+		} );
+	}
 
 	syncSettings.addEventListener( 'change', () => Dispatch( { type: 'sync-switch', on: syncSettings.checked } ) );
 	document.getElementById( 'sync-keep-this' ).addEventListener( 'click', () => Dispatch( { type: 'sync-answer', keep: 'this' } ) );

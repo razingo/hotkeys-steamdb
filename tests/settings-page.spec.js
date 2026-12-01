@@ -51,9 +51,9 @@ test.describe( 'settings that couldn\'t be read', () =>
 		expect( effects ).toEqual( [] );
 	} );
 
-	test( 'the options are locked too, but the bug report details can still be copied and cleared', async( { page } ) =>
+	test( 'the switches and the slider are locked too, but the bug report details can still be copied and cleared', async( { page } ) =>
 	{
-		const { effects } = await Feed( page, [ Unreadable, { type: 'option', id: 'storeInBackground', on: false }, { type: 'details-copy' }, { type: 'details-clear' } ] );
+		const { effects } = await Feed( page, [ Unreadable, { type: 'set', id: 'storeInBackground', value: false }, { type: 'set', id: 'steamCooldownMs', value: 800 }, { type: 'details-copy' }, { type: 'details-clear' } ] );
 
 		expect( effects ).toEqual( [ { copyDetails: true }, { clearDetails: true } ] );
 	} );
@@ -138,7 +138,7 @@ test.describe( 'Reset', () =>
 	{
 		const once = await Feed( page, [ { type: 'reset-click' } ] );
 		// The first click also says what it's waiting for, so a screen reader user knows
-		expect( once.effects ).toEqual( [ { armReset: 4000 }, { status: 'Click Reset again within 4 seconds to put back the default shortcuts and options' } ] );
+		expect( once.effects ).toEqual( [ { armReset: 4000 }, { status: 'Click Reset again within 4 seconds to put back the default shortcuts and settings' } ] );
 		expect( once.state.resetArmed ).toBe( true );
 
 		const twice = await Feed( page, [ { type: 'reset-click' }, { type: 'reset-click' } ] );
@@ -211,11 +211,11 @@ test.describe( 'with the key recorder', () =>
 		expect( effects ).toEqual( [ { status: 'Press the new shortcut for Ignore, or Esc to cancel' }, { status: '' } ] );
 	} );
 
-	test( 'an option is saved through the page too', async( { page } ) =>
+	test( 'a switch or the cooldown slider is saved through the page too', async( { page } ) =>
 	{
-		const { effects } = await FeedAll( page, [ { type: 'option', id: 'storeInBackground', on: false } ] );
+		const { effects } = await FeedAll( page, [ { type: 'set', id: 'storeInBackground', value: false }, { type: 'set', id: 'steamCooldownMs', value: 800 } ] );
 
-		expect( effects ).toEqual( [ { setOption: { id: 'storeInBackground', on: false } } ] );
+		expect( effects ).toEqual( [ { set: { id: 'storeInBackground', value: false } }, { set: { id: 'steamCooldownMs', value: 800 } } ] );
 	} );
 
 	test( 'a key saved with a warning says the warning along with "Saved"', async( { page } ) =>
@@ -274,4 +274,43 @@ test( 'the About tab\'s buttons say what happened, and a blocked copy is an erro
 	expect( ( await Feed( page, [ { type: 'details-copied' } ] ) ).effects ).toEqual( [ { status: 'Copied. Paste it into your bug report.' } ] );
 	expect( ( await Feed( page, [ { type: 'details-copy-blocked' } ] ) ).effects[ 0 ] ).toMatchObject( { error: true } );
 	expect( ( await Feed( page, [ { type: 'details-cleared' } ] ) ).effects ).toEqual( [ { status: 'Cleared the key presses' } ] );
+} );
+
+test.describe( 'the switches and the cooldown slider', () =>
+{
+	test( 'the slider shows only while "Change the cooldown" is on, with its number in words', async( { page } ) =>
+	{
+		const views = await page.evaluate( () => [
+			SettingsView( SETTINGS_PAGE_START, NormalizeSettings( {} ) ),
+			SettingsView( SETTINGS_PAGE_START, NormalizeSettings( { customCooldown: true, steamCooldownMs: 1500 } ) ),
+		] );
+
+		expect( views[ 0 ] ).toEqual( {
+			switches: {
+				storeInBackground: { checked: true, disabled: false },
+				steamStorePages: { checked: true, disabled: false },
+				customCooldown: { checked: false, disabled: false },
+			},
+			cooldown: { hidden: true, disabled: false, value: 500, text: '0.5 seconds' },
+		} );
+		expect( views[ 1 ].cooldown ).toEqual( { hidden: false, disabled: false, value: 1500, text: '1.5 seconds' } );
+	} );
+
+	test( 'everything is locked while the settings couldn\'t be read', async( { page } ) =>
+	{
+		const view = await page.evaluate( () =>
+		{
+			const { state } = SettingsPage( SETTINGS_PAGE_START, { type: 'stored', syncOn: false, readError: 'Storage read failed' } );
+			return SettingsView( state, NormalizeSettings( { customCooldown: true } ) );
+		} );
+
+		expect( Object.values( view.switches ).every( ( { disabled } ) => disabled ) ).toBe( true );
+		expect( view.cooldown.disabled ).toBe( true );
+	} );
+
+	test( 'times are written one way everywhere: 0.5 seconds, 1 second, and 1-second before a noun', async( { page } ) =>
+	{
+		expect( await page.evaluate( () => [ SecondsText( 500 ), SecondsText( 1000 ), SecondsText( 250 ), SecondsText( 1000, true ), SecondsText( 500, true ) ] ) )
+			.toEqual( [ '0.5 seconds', '1 second', '0.25 seconds', '1-second', '0.5-second' ] );
+	} );
 } );

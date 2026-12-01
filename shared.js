@@ -38,30 +38,12 @@ var PlainKey = ( letter ) => ( {
 	meta: false,
 } );
 
-// The on/off settings that aren't shortcuts. The defaults, loading and the "same settings?" check used by sync
-// are all built from this list, so a new option is one line here plus its checkbox on the settings page
-// (an input with data-option="<its id>" in options.html; tests/package.spec.js checks they match).
-var OPTIONS = [
-	// Open the store page in a background tab instead of switching to it
-	{ id: 'storeInBackground', default: true },
-	// Shortcuts also work on the Steam store, not just on steamdb.info
-	{ id: 'steamStorePages', default: true },
-	// Use your own cooldown for Wishlist, Follow and Ignore (steamCooldownMs) instead of the default
-	{ id: 'customCooldown', default: false },
-];
-
 // How long a press keeps its cooldown group shut, in ms. key-press.js explains why there's one at all.
 // Store's only stops a double press opening two tabs. The one for Wishlist, Follow and both Ignores can be changed
 // on the settings page once "customCooldown" is on, in steps between min and max. Below min, Steam might start
 // turning requests down for a while.
 var STORE_COOLDOWN_MS = 1000;
 var STEAM_COOLDOWN = { default: 500, min: 250, max: 2000, step: 50 };
-
-/** Each cooldown group's length with these settings, for DecidePress @param {Settings} settings */
-var CooldownsOf = ( settings ) => ( {
-	'store': STORE_COOLDOWN_MS,
-	'steam-request': settings.customCooldown ? settings.steamCooldownMs : STEAM_COOLDOWN.default,
-} );
 
 /** A stored cooldown made into one the slider can show: a number, in range, on a step. Anything else gives null. */
 var ValidCooldown = ( ms ) =>
@@ -75,6 +57,30 @@ var ValidCooldown = ( ms ) =>
 	return Math.min( max, Math.max( min, Math.round( ms / step ) * step ) );
 };
 
+/** An on/off setting @param {string} id @param {boolean} on its default */
+var Switch = ( id, on ) => ( { id, default: on, kind: 'switch', Valid: ( stored ) => typeof stored === 'boolean' ? stored : null } );
+
+// Every setting that isn't a shortcut. The defaults, loading, the "same settings?" check used by sync and the bug
+// report details are all built from this list, so a new setting is one line here plus its control on the settings
+// page, marked with data-setting="<its id>" in options.html (tests/package.spec.js checks they match).
+//  - Valid: turns what was stored into a value the setting can have, or null to keep the default
+//  - onlyWith: the switch it needs. While that's off this setting does nothing, so sync doesn't count a difference.
+var SETTINGS = [
+	// Open the store page in a background tab instead of switching to it
+	Switch( 'storeInBackground', true ),
+	// Shortcuts also work on the Steam store, not just on steamdb.info
+	Switch( 'steamStorePages', true ),
+	// Use your own cooldown for Wishlist, Follow and Ignore instead of the default
+	Switch( 'customCooldown', false ),
+	{ id: 'steamCooldownMs', default: STEAM_COOLDOWN.default, kind: 'slider', Valid: ValidCooldown, onlyWith: 'customCooldown' },
+];
+
+/** Each cooldown group's length with these settings, for DecidePress @param {Settings} settings */
+var CooldownsOf = ( settings ) => ( {
+	'store': STORE_COOLDOWN_MS,
+	'steam-request': settings.customCooldown ? settings.steamCooldownMs : STEAM_COOLDOWN.default,
+} );
+
 /** @type {Settings} */
 var DEFAULT_SETTINGS = {
 	shortcuts: {
@@ -84,8 +90,7 @@ var DEFAULT_SETTINGS = {
 		ignore: PlainKey( 'R' ),
 		ignoreElsewhere: PlainKey( 'T' ),
 	},
-	...Object.fromEntries( OPTIONS.map( ( option ) => [ option.id, option.default ] ) ),
-	steamCooldownMs: STEAM_COOLDOWN.default,
+	...Object.fromEntries( SETTINGS.map( ( setting ) => [ setting.id, setting.default ] ) ),
 };
 
 var ExtApi = globalThis.browser ?? globalThis.chrome;
@@ -137,7 +142,7 @@ var KEY_RESULTS = {
 	'steam-off': '"Also on the Steam store" is turned off',
 	'no-target': 'nothing under the mouse',
 	'not-here': 'the game here has no button for this. On SteamDB, Wishlist, Follow and Ignore need the SteamDB extension; Played elsewhere only works on Steam game pages',
-	'cooldown': 'too soon after the one before, still in its cooldown',
+	'cooldown': 'too soon after the one before (the cooldown, which you can change in the settings)',
 	'not-a-store-link': 'the link is not a Steam store page',
 	'no-listener': 'nothing on this page can do it this way',
 	'waiting': 'sent, but the tab was closed or reloaded before an answer came',
@@ -241,8 +246,6 @@ var IsSteamStoreLink = ( url ) =>
 	}
 };
 
-var MODIFIER_KEYS = new Set( [ 'Control', 'Alt', 'AltGraph', 'Shift', 'Meta', 'OS', 'CapsLock', 'Fn' ] );
-
 /**
  * The OS and browser the shortcut rules are judged for. Normally the one this runs in,
  * but tests pass their own so every OS and browser gets checked on any machine.
@@ -288,15 +291,10 @@ var NormalizeSettings = ( stored ) =>
 		return settings;
 	}
 
-	for( const { id } of OPTIONS )
+	for( const { id, Valid } of SETTINGS )
 	{
-		if( typeof stored[ id ] === 'boolean' )
-		{
-			settings[ id ] = stored[ id ];
-		}
+		settings[ id ] = Valid( stored[ id ] ) ?? settings[ id ];
 	}
-
-	settings.steamCooldownMs = ValidCooldown( stored.steamCooldownMs ) ?? settings.steamCooldownMs;
 
 	for( const { id } of SHORTCUT_ACTIONS )
 	{
@@ -319,8 +317,10 @@ var SameSettings = ( a, b ) =>
 	const first = NormalizeSettings( a );
 	const second = NormalizeSettings( b );
 
-	return OPTIONS.every( ( { id } ) => first[ id ] === second[ id ] ) &&
-		first.steamCooldownMs === second.steamCooldownMs &&
+	// A setting that does nothing on either side, like the cooldown with "customCooldown" off on both, isn't a difference
+	const Unused = ( { onlyWith } ) => !!onlyWith && !first[ onlyWith ] && !second[ onlyWith ];
+
+	return SETTINGS.every( ( setting ) => Unused( setting ) || first[ setting.id ] === second[ setting.id ] ) &&
 		SHORTCUT_ACTIONS.every( ( { id } ) =>
 		{
 			const x = first.shortcuts[ id ];
@@ -342,7 +342,7 @@ var SameSettings = ( a, b ) =>
  */
 var SettingsStore = ( () =>
 {
-	// Every read-change-write here goes in turn, so two quick changes (two options ticked one after the other)
+	// Every read-change-write here goes in turn, so two quick changes (two switches flipped one after the other)
 	// can't both start from the same settings and undo one another
 	const inTurn = InTurn();
 
@@ -483,79 +483,6 @@ var SettingsStore = ( () =>
 
 	return { read: Read, update, watch, setSync };
 } )();
-
-/**
- * Human readable name for the key itself, independent of keyboard layout where possible.
- * @param {KeyboardEvent} e
- */
-var KeyLabel = ( e ) =>
-{
-	if( /^Key[A-Z]$/.test( e.code ) )
-	{
-		return e.code.slice( 3 );
-	}
-
-	if( /^Digit\d$/.test( e.code ) )
-	{
-		return e.code.slice( 5 );
-	}
-
-	if( /^Numpad\d$/.test( e.code ) )
-	{
-		return `Num ${e.code.slice( 6 )}`;
-	}
-
-	if( e.key === ' ' )
-	{
-		return 'Space';
-	}
-
-	// Dead keys (^ and ´ on a German keyboard, ' and ` on US International) don't type anything by themselves,
-	// so the browser calls them "Dead". Name them after the key at that spot on a US keyboard instead.
-	if( ( e.key === 'Dead' || e.key === 'Unidentified' ) && Object.hasOwn( PUNCTUATION_KEYS, e.code ) )
-	{
-		return PUNCTUATION_KEYS[ e.code ];
-	}
-
-	return e.key.length === 1 ? e.key.toUpperCase() : e.key;
-};
-
-/** What the punctuation keys type on a US keyboard, by their position */
-var PUNCTUATION_KEYS = {
-	Backquote: '`',
-	Minus: '-',
-	Equal: '=',
-	BracketLeft: '[',
-	BracketRight: ']',
-	Backslash: '\\',
-	IntlBackslash: '\\',
-	Semicolon: ';',
-	Quote: '\'',
-	Comma: ',',
-	Period: '.',
-	Slash: '/',
-};
-
-/**
- * @param {KeyboardEvent} e
- * @returns {Shortcut|null} null when only modifiers are held
- */
-var ShortcutFromEvent = ( e ) =>
-{
-	if( MODIFIER_KEYS.has( e.key ) )
-	{
-		return null;
-	}
-
-	return {
-		code: e.code,
-		label: KeyLabel( e ),
-		ctrl: e.ctrlKey,
-		alt: e.altKey,
-		shift: e.shiftKey,
-		meta: e.metaKey,
-	};
-};
 
 /**
  * The modifier keys' names, the way the given OS calls them (this computer's by default)
@@ -864,57 +791,6 @@ var JudgeNewKey = ( id, shortcut, shortcuts, platform = PLATFORM ) =>
  */
 var ActionForKey = ( e, shortcuts, verdicts = JudgeSettings( shortcuts ) ) =>
 	SHORTCUT_ACTIONS.find( ( { id } ) => verdicts[ id ].verdict !== 'refused' && EventMatches( e, shortcuts[ id ] ) )?.id;
-
-// Input types you type into. Focus on any other input, like a checkbox, a button or a slider, doesn't block shortcuts.
-var TYPING_INPUTS = new Set( [ 'text', 'search', 'email', 'url', 'tel', 'password', 'number', 'date', 'datetime-local', 'month', 'time', 'week' ] );
-
-/**
- * Whether what has focus takes typing: text boxes, editable areas, and selects (typing a letter picks an option)
- * @param {{tag: string, type?: string, editable?: boolean}} focus tag is the element's lower-case name
- */
-var IsTyping = ( focus ) => !!focus.editable ||
-	focus.tag === 'textarea' ||
-	focus.tag === 'select' ||
-	( focus.tag === 'input' && TYPING_INPUTS.has( ( focus.type || 'text' ).toLowerCase() ) );
-
-/**
- * The key gate: should this key press count, and as which action? The cheap checks come first, so typing in a
- * search box costs almost nothing. Returns { action } or { skip: reason }, the reason being one short word:
- * repeat, composing, typing or no-shortcut. For composing and typing it also gives the action when the key was
- * one of your shortcuts, so the press can be recorded. (key-press.js decides the rest, such as steam-off.)
- * @param {{code: string, ctrlKey: boolean, altKey: boolean, shiftKey: boolean, metaKey: boolean, repeat?: boolean, isComposing?: boolean}} key
- *        a KeyboardEvent works
- * @param {{focus: {tag: string, type?: string, editable?: boolean}, shortcuts: Record<string, Shortcut|null>, verdicts: Record<string, {verdict: string}>}} context
- * @returns {{action: string} | {skip: string, action?: string}}
- */
-var KeyGate = ( key, { focus, shortcuts, verdicts } ) =>
-{
-	if( key.repeat )
-	{
-		return { skip: 'repeat' };
-	}
-
-	const Shortcut = () => ActionForKey( /** @type {KeyboardEvent} */ ( key ), shortcuts, verdicts );
-	const Skip = ( skip ) =>
-	{
-		const action = Shortcut();
-		return action ? { skip, action } : { skip };
-	};
-
-	// Typing an accent or using an input method for another language
-	if( key.isComposing )
-	{
-		return Skip( 'composing' );
-	}
-
-	if( IsTyping( focus ) )
-	{
-		return Skip( 'typing' );
-	}
-
-	const action = Shortcut();
-	return action ? { action } : { skip: 'no-shortcut' };
-};
 
 /** @param {KeyboardEvent} e @param {Shortcut|null} s */
 var EventMatches = ( e, s ) => !!s &&

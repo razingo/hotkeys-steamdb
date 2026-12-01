@@ -1,13 +1,68 @@
 'use strict';
 
-// Needs: SHORTCUT_ACTIONS and IsSteamStoreLink from shared.js
+// Needs: SHORTCUT_ACTIONS, ActionForKey and IsSteamStoreLink from shared.js; PageBridge from page-bridge.js
 //
-// What one shortcut press does, worked out without touching the page. Loaded after hover-target.js, before
-// page-bridge.js and content.js. content.js listens for the keys and carries out what DecidePress says: keep the
-// key from the page, flash, open, click or send, and record the result.
+// What one key press does, worked out without touching the page: KeyGate says whether it counts and as which
+// shortcut, then DecidePress what to do with it. Loaded after page-bridge.js, before content.js. content.js listens
+// for the keys and carries out what DecidePress says: keep the key from the page, flash, open, click or send, and
+// record the result.
 //
-// Only DecidePress is shared. Everything else stays inside, because in Firefox all content scripts share one
-// global space.
+// Only KeyGate and DecidePress are shared. Everything else stays inside, because in Firefox all content scripts
+// share one global space.
+
+/**
+ * The key gate: should this key press count, and as which action? The cheap checks come first, so typing in a
+ * search box costs almost nothing. Returns { action } or { skip: reason }, the reason being one short word:
+ * repeat, composing, typing or no-shortcut. For composing and typing it also gives the action when the key was
+ * one of your shortcuts, so the press can be recorded. (DecidePress decides the rest, such as steam-off.)
+ * @param {{code: string, ctrlKey: boolean, altKey: boolean, shiftKey: boolean, metaKey: boolean, repeat?: boolean, isComposing?: boolean}} key
+ *        a KeyboardEvent works
+ * @param {{focus: {tag: string, type?: string, editable?: boolean}, shortcuts: Record<string, Shortcut|null>, verdicts: Record<string, {verdict: string}>}} context
+ * @returns {{action: string} | {skip: string, action?: string}}
+ */
+var KeyGate = ( () =>
+{
+	// Input types you type into. Focus on any other input, like a checkbox, a button or a slider, doesn't block shortcuts.
+	const TYPING_INPUTS = new Set( [ 'text', 'search', 'email', 'url', 'tel', 'password', 'number', 'date', 'datetime-local', 'month', 'time', 'week' ] );
+
+	/**
+	 * Whether what has focus takes typing: text boxes, editable areas, and selects (typing a letter picks an option)
+	 * @param {{tag: string, type?: string, editable?: boolean}} focus tag is the element's lower-case name
+	 */
+	const IsTyping = ( focus ) => !!focus.editable ||
+		focus.tag === 'textarea' ||
+		focus.tag === 'select' ||
+		( focus.tag === 'input' && TYPING_INPUTS.has( ( focus.type || 'text' ).toLowerCase() ) );
+
+	return ( key, { focus, shortcuts, verdicts } ) =>
+	{
+		if( key.repeat )
+		{
+			return { skip: 'repeat' };
+		}
+
+		const Shortcut = () => ActionForKey( /** @type {KeyboardEvent} */ ( key ), shortcuts, verdicts );
+		const Skip = ( skip ) =>
+		{
+			const action = Shortcut();
+			return action ? { skip, action } : { skip };
+		};
+
+		// Typing an accent or using an input method for another language
+		if( key.isComposing )
+		{
+			return Skip( 'composing' );
+		}
+
+		if( IsTyping( focus ) )
+		{
+			return Skip( 'typing' );
+		}
+
+		const action = Shortcut();
+		return action ? { action } : { skip: 'no-shortcut' };
+	};
+} )();
 
 /**
  * What content.js should do with one key press.
@@ -18,6 +73,8 @@
  *  - flash: the element to flash right away, blue (ok) or amber. Something sent to Steam's page, or a store page
  *    asked of background.js, flashes once the answer comes instead (page-bridge.js), so blue always means it happened.
  *  - run: open a store page, click a button right here (SteamDB), or send an event to steam-page-click.js
+ *  - wait: on SteamDB, no popup right now but there was one a moment ago, so it's probably being redrawn. Keep the
+ *    key and wait this many ms for it to come back, then decide again. If it doesn't, the plan's result stands.
  * @typedef {object} PressPlan
  * @property {string} action
  * @property {string|null} result
@@ -25,16 +82,18 @@
  * @property {string} [cooldown]
  * @property {{element: HTMLElement, ok: boolean}} [flash]
  * @property {{open: string, flash: HTMLElement} | {click: HTMLElement} | {send: string, element: HTMLElement, flash: HTMLElement}} [run]
+ * @property {number} [wait]
  */
 
 /**
  * The press decision. Takes KeyGate's answer and what's needed to know about the page. findTarget is
  * FindHoverTarget, asked only when it's needed, so with Steam turned off the page isn't searched on every key.
  * lastUsed is when each cooldown group last started, on the same clock as now, and cooldowns is how long each group
- * stays shut (CooldownsOf in shared.js). Returns null when there's nothing to record: repeats, keys that aren't your
+ * stays shut (CooldownsOf in shared.js). popupSeenAt is when findTarget last found something on SteamDB, on the
+ * same clock, read before this press searched. Returns null when there's nothing to record: repeats, keys that aren't your
  * shortcuts, and typing on Steam while it's turned off.
  * @param {{action?: string, skip?: string}} gate
- * @param {{site: 'steam'|'steamdb', steamOn: boolean, findTarget: () => HoverTarget|null, now: number, lastUsed: Record<string, number>, cooldowns: Record<string, number>}} context
+ * @param {{site: 'steam'|'steamdb', steamOn: boolean, findTarget: () => HoverTarget|null, now: number, popupSeenAt?: number, lastUsed: Record<string, number>, cooldowns: Record<string, number>}} context
  * @returns {PressPlan|null}
  */
 var DecidePress = ( () =>
@@ -42,19 +101,8 @@ var DecidePress = ( () =>
 	// Each action's cooldown group is in SHORTCUT_ACTIONS: the ones that send a request to Steam share one, so
 	// pressing keys quickly doesn't get you temporarily blocked. Store has its own, so a double press doesn't open
 	// two tabs. It's per tab: sharing it across tabs would mean asking background.js on every key press, which
-	// makes every press slower, for the rare case of switching tabs within a second. How long each lasts is in
+	// makes every press slower, for the rare case of switching tabs within a cooldown. How long each lasts is in
 	// shared.js (STORE_COOLDOWN_MS and STEAM_COOLDOWN), and comes in as cooldowns.
-
-	// Every event steam-page-click.js listens for, by how an action is done (and which action, where it matters).
-	// The action is in the name because extra event data from the extension needs special handling in Firefox.
-	// tests/package.spec.js checks steam-page-click.js listens for each one.
-	const PAGE_EVENTS = {
-		'page-click': 'hotkeys-steamdb:click',
-		'toggle wishlist': 'hotkeys-steamdb:toggle-wishlist',
-		'toggle ignore': 'hotkeys-steamdb:toggle-ignore',
-		'capsule wishlist': 'hotkeys-steamdb:capsule-wishlist',
-		'capsule ignore': 'hotkeys-steamdb:capsule-ignore',
-	};
 
 	// Every result a plan can carry. typing and composing come from KeyGate, passed through. done is a SteamDB click,
 	// which happens right here. The answers that come later are page-bridge.js's.
@@ -70,9 +118,14 @@ var DecidePress = ( () =>
 		cooldown: 'cooldown',
 	};
 
+	// steamdb.info redraws its popup after a Wishlist, Follow or Ignore (the SteamDB extension tells it to), and for a
+	// moment there's no popup to find. A key pressed within this long of the last popup waits up to this long for it
+	// to come back. Keys pressed elsewhere on SteamDB, with no popup a moment ago, are left alone as usual.
+	const POPUP_WAIT_MS = 1000;
+
 	const PASSED_THROUGH = new Set( [ RESULTS.typing, RESULTS.composing ] );
 
-	const Decide = ( gate, { site, steamOn, findTarget, now, lastUsed, cooldowns } ) =>
+	const Decide = ( gate, { site, steamOn, findTarget, now, popupSeenAt = -Infinity, lastUsed, cooldowns } ) =>
 	{
 		const { action } = gate;
 
@@ -99,6 +152,12 @@ var DecidePress = ( () =>
 
 		if( !target )
 		{
+			// Unless SteamDB is redrawing its popup: then the key was meant for it
+			if( site === 'steamdb' && now - popupSeenAt < POPUP_WAIT_MS )
+			{
+				return { action, result: RESULTS.noTarget, prevent: true, wait: POPUP_WAIT_MS };
+			}
+
 			return { action, result: RESULTS.noTarget, prevent: false };
 		}
 
@@ -113,7 +172,7 @@ var DecidePress = ( () =>
 		}
 
 		const NothingDone = ( result ) => ( { action, result, prevent: true, flash: { element: todo.flash, ok: false } } );
-		const event = PAGE_EVENTS[ todo.how ] ?? PAGE_EVENTS[ `${todo.how} ${action}` ];
+		const event = PageBridge.EventFor( todo.how, action );
 
 		// Known not to work before anything is sent, so these don't use up the cooldown
 		if( todo.how === 'open' && !IsSteamStoreLink( todo.href ) )
@@ -152,6 +211,6 @@ var DecidePress = ( () =>
 		}
 	};
 
-	// So tests can check every result has its sentence in KEY_RESULTS
-	return Object.assign( Decide, { RESULTS: Object.values( RESULTS ) } );
+	// So tests can check every result has its sentence in KEY_RESULTS, and use the real wait
+	return Object.assign( Decide, { RESULTS: Object.values( RESULTS ), POPUP_WAIT_MS } );
 } )();

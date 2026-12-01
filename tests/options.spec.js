@@ -13,7 +13,7 @@ const Row = ( page, name ) => page.locator( '.row' )
 // The key button's accessible name changes while recording, so find it through its row
 const KeyButton = ( page, name ) => Row( page, name ).locator( '.key' );
 
-test( 'shows the default shortcuts and options', async( { page } ) =>
+test( 'shows the default shortcuts and switches', async( { page } ) =>
 {
 	await OpenOptionsPage( page );
 
@@ -335,7 +335,7 @@ test( 'Backspace while recording turns a shortcut off, and that is saved', async
 	expect( ( await StoredSync( page ) ).shortcuts.follow ).toBeNull();
 } );
 
-test( 'options are saved', async( { page } ) =>
+test( 'the switches are saved', async( { page } ) =>
 {
 	await OpenOptionsPage( page );
 
@@ -345,38 +345,70 @@ test( 'options are saved', async( { page } ) =>
 	await expect.poll( () => StoredSync( page ) ).toMatchObject( { storeInBackground: false, steamStorePages: false } );
 } );
 
-test( '"Change the cooldown" shows a slider; the number follows it, it\'s saved once let go, and off goes back to half a second', async( { page } ) =>
+test( '"Change the cooldown" shows a slider whose number follows it, and turning it off hides it but keeps your pick', async( { page } ) =>
 {
 	await OpenOptionsPage( page );
 
 	const toggle = page.getByRole( 'switch', { name: /Change the cooldown/ } );
-	const slider = page.getByRole( 'slider', { name: 'Break between Wishlist, Follow and Ignore' } );
+	const slider = page.getByRole( 'slider', { name: 'Cooldown for Wishlist, Follow and Ignore' } );
+	const shown = page.locator( '#cooldown-value' );
 
 	await expect( toggle ).not.toBeChecked();
 	await expect( slider ).toBeHidden();
 
+	// The notes' numbers come from shared.js
+	await expect( toggle ).toHaveAccessibleDescription( /While this is off, it's 0\.5 seconds\./ );
+
 	await toggle.check();
 	await expect( slider ).toBeVisible();
 	await expect( slider ).toHaveValue( '500' );
-	await expect( page.locator( '#cooldown-value' ) ).toHaveText( '0.5 seconds' );
+	await expect( shown ).toHaveText( '0.5 seconds' );
 	await expect( slider ).toHaveAttribute( 'min', '250' );
 	await expect( slider ).toHaveAttribute( 'max', '2000' );
+	await expect( slider ).toHaveAccessibleDescription( /own 1-second cooldown/ );
 
-	// Arrow keys move it a step at a time, and each step is saved
-	await slider.focus();
-	await page.keyboard.press( 'ArrowRight' );
-	await expect( page.locator( '#cooldown-value' ) ).toHaveText( '0.55 seconds' );
-	await expect( slider ).toHaveAttribute( 'aria-valuetext', '0.55 seconds' );
-	await expect.poll( () => StoredSync( page ) ).toMatchObject( { customCooldown: true, steamCooldownMs: 550 } );
+	// Screen readers hear the slider's own value text, so the number next to it is hidden from them
+	await expect( shown ).toHaveAttribute( 'aria-hidden', 'true' );
 
 	await slider.fill( '1000' );
-	await expect( page.locator( '#cooldown-value' ) ).toHaveText( '1 second' );
-	await expect.poll( () => StoredSync( page ) ).toMatchObject( { steamCooldownMs: 1000 } );
+	await expect( shown ).toHaveText( '1 second' );
+	await expect.poll( () => StoredSync( page ) ).toMatchObject( { customCooldown: true, steamCooldownMs: 1000 } );
 
-	// Off hides it again; your pick is kept for when it's back on
 	await toggle.uncheck();
 	await expect( slider ).toBeHidden();
 	await expect.poll( () => StoredSync( page ) ).toMatchObject( { customCooldown: false, steamCooldownMs: 1000 } );
+} );
+
+test( 'a run of arrow presses on the slider is saved once, a moment after the last one, with one "Saved"', async( { page } ) =>
+{
+	await OpenOptionsPage( page, { sync: { settings: SettingsWith( { customCooldown: true } ) } } );
+
+	const slider = page.getByRole( 'slider' );
+	const writes = await page.evaluate( () => window.__writes );
+	await slider.focus();
+	await page.keyboard.press( 'ArrowRight' );
+	await page.keyboard.press( 'ArrowRight' );
+	await page.keyboard.press( 'ArrowRight' );
+
+	await expect( page.locator( '#cooldown-value' ) ).toHaveText( '0.65 seconds' );
+	await expect( slider ).toHaveAttribute( 'aria-valuetext', '0.65 seconds' );
+	expect( ( await StoredSync( page ) ).steamCooldownMs ).toBe( 500 );
+
+	await page.clock.runFor( 500 );
+	await expect.poll( () => StoredSync( page ) ).toMatchObject( { steamCooldownMs: 650 } );
+	await expect( page.locator( '#status' ) ).toHaveText( 'Saved' );
+	expect( await page.evaluate( () => window.__writes ) ).toBe( writes + 1 );
+} );
+
+test( 'moving away from the slider saves it straight away', async( { page } ) =>
+{
+	await OpenOptionsPage( page, { sync: { settings: SettingsWith( { customCooldown: true } ) } } );
+
+	await page.getByRole( 'slider' ).focus();
+	await page.keyboard.press( 'ArrowLeft' );
+	await page.keyboard.press( 'Tab' );
+
+	await expect.poll( () => StoredSync( page ) ).toMatchObject( { steamCooldownMs: 450 } );
 } );
 
 test( 'a stored cooldown shows on the slider, and the bug report details say whether it\'s used', async( { page } ) =>

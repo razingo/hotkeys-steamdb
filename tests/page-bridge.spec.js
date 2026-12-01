@@ -110,3 +110,88 @@ test.describe( 'the store opener', () =>
 		expect( RunStore( { threw: true } ) ).toEqual( [ { phase: 'answered', record: 'opened-directly', flash: true, stop: true } ] );
 	} );
 } );
+
+test.describe( 'following one press', () =>
+{
+	/** Follow with a pretend clock, collecting what it flashes and settles */
+	const Followed = ( stepOf ) =>
+	{
+		const seen = [];
+		let now = 0;
+		let timers = [];
+
+		const follow = PageBridge.Follow( stepOf, {
+			flash: ( ok ) => seen.push( ok ? 'blue' : 'amber' ),
+			settle: ( result ) => seen.push( result ),
+			setTimer: ( run, ms ) => timers.push( { run, at: now + ms, id: timers.length + 1 } ) && timers.length,
+			clearTimer: ( id ) => timers = timers.filter( ( timer ) => timer.id !== id ),
+		} );
+
+		const RunFor = ( ms ) =>
+		{
+			now += ms;
+			const due = timers.filter( ( timer ) => timer.at <= now );
+			timers = timers.filter( ( timer ) => timer.at > now );
+			due.forEach( ( timer ) => timer.run() );
+		};
+
+		return { follow, seen, RunFor, Pending: () => timers.length };
+	};
+
+	test( 'no answer within ANSWER_MS: amber and no-answer, then a late answer still settles it, without a flash', () =>
+	{
+		const { follow, seen, RunFor } = Followed( PageBridge.Step );
+		const stopped = [];
+		follow.OnStop( () => stopped.push( true ) );
+
+		expect( follow.Apply( { sent: true } ).record ).toBe( 'waiting' );
+		RunFor( PageBridge.ANSWER_MS - 1 );
+		expect( seen ).toEqual( [] );
+
+		RunFor( 1 );
+		expect( seen ).toEqual( [ 'amber', 'no-answer' ] );
+
+		follow.Apply( { answer: 'done' } );
+		expect( seen ).toEqual( [ 'amber', 'no-answer', 'done' ] );
+		expect( stopped ).toEqual( [ true ] );
+	} );
+
+	test( 'after giving up it listens for a while longer, then stops', () =>
+	{
+		const { follow, seen, RunFor, Pending } = Followed( PageBridge.Step );
+		const stopped = [];
+		follow.OnStop( () => stopped.push( true ) );
+
+		follow.Apply( { sent: true } );
+		RunFor( PageBridge.ANSWER_MS );
+		RunFor( 10 * PageBridge.ANSWER_MS - 1 );
+		expect( stopped ).toEqual( [] );
+
+		RunFor( 1 );
+		expect( stopped ).toEqual( [ true ] );
+		expect( Pending() ).toBe( 0 );
+
+		// Too late now: nothing changes
+		follow.Apply( { answer: 'done' } );
+		expect( seen ).toEqual( [ 'amber', 'no-answer' ] );
+	} );
+
+	test( 'an answer in time flashes blue, settles, and leaves no timer behind', () =>
+	{
+		const { follow, seen, Pending } = Followed( PageBridge.StoreStep );
+
+		follow.Apply( { sent: true } );
+		follow.Apply( { answer: { success: true } } );
+
+		expect( seen ).toEqual( [ 'blue', 'done' ] );
+		expect( follow.Phase() ).toBe( 'answered' );
+		expect( Pending() ).toBe( 0 );
+	} );
+} );
+
+test( 'each way of doing something in Steam\'s page has its own event, and a combination the page doesn\'t have has none', () =>
+{
+	expect( PageBridge.EventFor( 'page-click', 'wishlist' ) ).toBe( 'hotkeys-steamdb:click' );
+	expect( PageBridge.EventFor( 'capsule', 'ignore' ) ).toBe( 'hotkeys-steamdb:capsule-ignore' );
+	expect( PageBridge.EventFor( 'capsule', 'ignoreElsewhere' ) ).toBeUndefined();
+} );
