@@ -45,17 +45,20 @@ var PlainKey = ( letter ) => ( {
 var STORE_COOLDOWN_MS = 1000;
 var STEAM_COOLDOWN = { default: 500, min: 250, max: 2000, step: 50 };
 
-/** A stored cooldown made into one the slider can show: a number, in range, on a step. Anything else gives null. */
-var ValidCooldown = ( ms ) =>
-{
-	if( typeof ms !== 'number' || !Number.isFinite( ms ) )
-	{
-		return null;
-	}
-
-	const { min, max, step } = STEAM_COOLDOWN;
-	return Math.min( max, Math.max( min, Math.round( ms / step ) * step ) );
-};
+/**
+ * A slider setting: a number from min to max in steps. What's stored is made into one the slider can show (in
+ * range, on a step), and anything that isn't a number gives null, so the default stays.
+ * unit: how the number is written for people, 'ms' is seconds. onlyWith: the switch whose control shows it.
+ * @param {string} id @param {{default: number, min: number, max: number, step: number, unit: 'ms', onlyWith?: string}} range
+ */
+var Slider = ( id, range ) => ( {
+	id,
+	kind: 'slider',
+	...range,
+	Valid: ( stored ) => typeof stored === 'number' && Number.isFinite( stored )
+		? Math.min( range.max, Math.max( range.min, Math.round( stored / range.step ) * range.step ) )
+		: null,
+} );
 
 /** An on/off setting @param {string} id @param {boolean} on its default */
 var Switch = ( id, on ) => ( { id, default: on, kind: 'switch', Valid: ( stored ) => typeof stored === 'boolean' ? stored : null } );
@@ -64,7 +67,8 @@ var Switch = ( id, on ) => ( { id, default: on, kind: 'switch', Valid: ( stored 
 // report details are all built from this list, so a new setting is one line here plus its control on the settings
 // page, marked with data-setting="<its id>" in options.html (tests/package.spec.js checks they match).
 //  - Valid: turns what was stored into a value the setting can have, or null to keep the default
-//  - onlyWith: the switch it needs. While that's off this setting does nothing, so sync doesn't count a difference.
+//  - onlyWith: the switch it needs. While that's off this setting does nothing, so sync doesn't count a difference,
+//    and the settings page shows its control only while the switch is on.
 var SETTINGS = [
 	// Open the store page in a background tab instead of switching to it
 	Switch( 'storeInBackground', true ),
@@ -72,7 +76,7 @@ var SETTINGS = [
 	Switch( 'steamStorePages', true ),
 	// Use your own cooldown for Wishlist, Follow and Ignore instead of the default
 	Switch( 'customCooldown', false ),
-	{ id: 'steamCooldownMs', default: STEAM_COOLDOWN.default, kind: 'slider', Valid: ValidCooldown, onlyWith: 'customCooldown' },
+	Slider( 'steamCooldownMs', { ...STEAM_COOLDOWN, unit: 'ms', onlyWith: 'customCooldown' } ),
 ];
 
 /** Each cooldown group's length with these settings, for DecidePress @param {Settings} settings */

@@ -70,7 +70,7 @@ test.describe( 'settings that couldn\'t be read', () =>
 		const { state, effects } = await Feed( page, [ Unreadable, { type: 'stored', syncOn: false, readError: '' }, { type: 'clear', id: 'wishlist' } ] );
 
 		expect( state.unreadable ).toBe( '' );
-		expect( effects ).toContainEqual( { turnOff: 'wishlist' } );
+		expect( effects ).toContainEqual( { change: { shortcut: { id: 'wishlist', value: null } } } );
 	} );
 } );
 
@@ -142,7 +142,7 @@ test.describe( 'Reset', () =>
 		expect( once.state.resetArmed ).toBe( true );
 
 		const twice = await Feed( page, [ { type: 'reset-click' }, { type: 'reset-click' } ] );
-		expect( twice.effects.at( -1 ) ).toEqual( { reset: true } );
+		expect( twice.effects.at( -1 ) ).toEqual( { change: { reset: true } } );
 		expect( twice.state.resetArmed ).toBe( false );
 	} );
 
@@ -215,7 +215,7 @@ test.describe( 'with the key recorder', () =>
 	{
 		const { effects } = await FeedAll( page, [ { type: 'set', id: 'storeInBackground', value: false }, { type: 'set', id: 'steamCooldownMs', value: 800 } ] );
 
-		expect( effects ).toEqual( [ { set: { id: 'storeInBackground', value: false } }, { set: { id: 'steamCooldownMs', value: 800 } } ] );
+		expect( effects ).toEqual( [ { change: { set: { id: 'storeInBackground', value: false } } }, { change: { set: { id: 'steamCooldownMs', value: 800 } } } ] );
 	} );
 
 	test( 'a key saved with a warning says the warning along with "Saved"', async() =>
@@ -226,11 +226,13 @@ test.describe( 'with the key recorder', () =>
 			{ type: 'saved', written: true },
 		] );
 
-		expect( effects.slice( 0, 3 ) ).toMatchObject( [ { status: 'Press the new shortcut for Follow, or Esc to cancel' }, { status: '' }, { save: 'follow', shortcut: { code: 'KeyF', ctrl: true } } ] );
-		expect( effects[ 3 ] ).toEqual( { status: 'Saved. Ctrl + F is also the browser\'s shortcut to find in the page. On SteamDB popups and the Steam store, it will do Follow instead.' } );
+		expect( effects.slice( 0, 3 ) ).toMatchObject( [ { status: 'Press the new shortcut for Follow, or Esc to cancel' }, { status: '' }, { change: { shortcut: { id: 'follow', value: { code: 'KeyF', ctrl: true } } } } ] );
+
+		// The row shows the warning, so it's only added for screen readers, after "Saved"
+		expect( effects[ 3 ] ).toEqual( { status: 'Saved', spokenExtra: 'Ctrl + F is also the browser\'s shortcut to find in the page. On SteamDB popups and the Steam store, it will do Follow instead.' } );
 	} );
 
-	test( 'the × button turns the shortcut off and clears an old refusal on its row', async() =>
+	test( 'the × button turns the shortcut off and clears old refusals', async() =>
 	{
 		const { state, effects } = await FeedAll( page, [
 			{ type: 'click', id: 'wishlist', byKeyboard: false }, Key( 'KeyQ' ), { type: 'keyup', code: 'KeyQ', key: 'q', ctrlKey: false, altKey: false, shiftKey: false, metaKey: false },
@@ -238,8 +240,8 @@ test.describe( 'with the key recorder', () =>
 		] );
 
 		// The × hides once the shortcut is off, so focus moves to the row's key
-		expect( effects.slice( -2 ) ).toEqual( [ { turnOff: 'wishlist' }, { focus: 'key-wishlist' } ] );
-		expect( state.recorder.refused.wishlist ).toBe( '' );
+		expect( effects.slice( -2 ) ).toEqual( [ { change: { shortcut: { id: 'wishlist', value: null } } }, { focus: 'key-wishlist' } ] );
+		expect( state.recorder.refused ).toEqual( {} );
 	} );
 
 	test( 'Reset stops recording and clears every refusal', async() =>
@@ -276,9 +278,9 @@ test( 'the About tab\'s buttons say what happened, and a blocked copy is an erro
 	expect( ( await Feed( page, [ { type: 'details-cleared' } ] ) ).effects ).toEqual( [ { status: 'Cleared the key presses' } ] );
 } );
 
-test.describe( 'the switches and the cooldown slider', () =>
+test.describe( 'the switches and the sliders', () =>
 {
-	test( 'the slider shows only while "Change the cooldown" is on, with its number in words', async() =>
+	test( 'the slider shows only while its switch is on, with its number in words and how far along it is', async() =>
 	{
 		const views = await page.evaluate( () => [
 			SettingsView( SETTINGS_PAGE_START, NormalizeSettings( {} ) ),
@@ -291,9 +293,9 @@ test.describe( 'the switches and the cooldown slider', () =>
 				steamStorePages: { checked: true, disabled: false },
 				customCooldown: { checked: false, disabled: false },
 			},
-			cooldown: { hidden: true, disabled: false, value: 500, text: '0.5 seconds' },
+			sliders: { steamCooldownMs: { hidden: true, disabled: false, value: 500, text: '0.5 seconds', fill: expect.closeTo( 14.29, 1 ) } },
 		} );
-		expect( views[ 1 ].cooldown ).toEqual( { hidden: false, disabled: false, value: 1500, text: '1.5 seconds' } );
+		expect( views[ 1 ].sliders.steamCooldownMs ).toEqual( { hidden: false, disabled: false, value: 1500, text: '1.5 seconds', fill: expect.closeTo( 71.43, 1 ) } );
 	} );
 
 	test( 'everything is locked while the settings couldn\'t be read', async() =>
@@ -305,12 +307,106 @@ test.describe( 'the switches and the cooldown slider', () =>
 		} );
 
 		expect( Object.values( view.switches ).every( ( { disabled } ) => disabled ) ).toBe( true );
-		expect( view.cooldown.disabled ).toBe( true );
+		expect( view.sliders.steamCooldownMs.disabled ).toBe( true );
 	} );
 
 	test( 'times are written one way everywhere: 0.5 seconds, 1 second, and 1-second before a noun', async() =>
 	{
 		expect( await page.evaluate( () => [ SecondsText( 500 ), SecondsText( 1000 ), SecondsText( 250 ), SecondsText( 1000, true ), SecondsText( 500, true ) ] ) )
 			.toEqual( [ '0.5 seconds', '1 second', '0.25 seconds', '1-second', '0.5-second' ] );
+	} );
+} );
+
+test.describe( 'the page around the shortcuts', () =>
+{
+	test( 'sync, Reset and the unreadable message show what the state says, locked while unreadable', async() =>
+	{
+		const [ fresh, armed, unreadable ] = await page.evaluate( () => [
+			PageView( SETTINGS_PAGE_START ),
+			PageView( SettingsPage( SETTINGS_PAGE_START, { type: 'reset-click' } ).state ),
+			PageView( SettingsPage( SETTINGS_PAGE_START, { type: 'stored', syncOn: true, readError: 'No' } ).state ),
+		] );
+
+		expect( fresh ).toEqual( { locked: false, unreadable: '', sync: { checked: false, disabled: false, questionHidden: true }, reset: { text: 'Reset to defaults', armed: false, disabled: false } } );
+		expect( armed.reset ).toEqual( { text: 'Click again to reset', armed: true, disabled: false } );
+		expect( unreadable ).toMatchObject( { locked: true, unreadable: expect.stringMatching( /^Couldn't read your settings/ ), sync: { disabled: true }, reset: { disabled: true } } );
+	} );
+
+	test( 'changes are plain data, and ApplyChange makes them: a shortcut, a setting, or everything back to the defaults', async() =>
+	{
+		const result = await page.evaluate( () =>
+		{
+			const settings = NormalizeSettings( {} );
+			const key = { code: 'KeyG', label: 'G', ctrl: false, alt: false, shift: false, meta: false };
+			ApplyChange( settings, { shortcut: { id: 'follow', value: key } } );
+			ApplyChange( settings, { shortcut: { id: 'ignore', value: null } } );
+			ApplyChange( settings, { set: { id: 'steamCooldownMs', value: 800 } } );
+			const changed = JSON.parse( JSON.stringify( settings ) );
+
+			return { changed, reset: ApplyChange( settings, { reset: true } ) };
+		} );
+
+		expect( result.changed.shortcuts.follow.code ).toBe( 'KeyG' );
+		expect( result.changed.shortcuts.ignore ).toBeNull();
+		expect( result.changed.steamCooldownMs ).toBe( 800 );
+		expect( result.reset ).toMatchObject( { steamCooldownMs: 500, shortcuts: { ignore: { code: 'KeyR' } } } );
+	} );
+
+	// What the status line does on its own, decided here instead of by timers in options.js
+	test( 'a message fades when its time is up, an error stays until the next click or key', async() =>
+	{
+		const { saved, faded, error, stays, cleared } = await page.evaluate( () =>
+		{
+			const Step = ( state, event ) => SettingsPage( state, event, NormalizeSettings( {} ) );
+			const saved = Step( SETTINGS_PAGE_START, { type: 'saved', written: true } );
+			const failed = Step( SETTINGS_PAGE_START, { type: 'save-failed', message: 'Storage is full' } );
+
+			return {
+				saved: saved.effects,
+				faded: Step( saved.state, { type: 'status-timeout' } ).effects,
+				error: failed.state.statusError,
+				stays: Step( failed.state, { type: 'status-timeout' } ).effects,
+				cleared: Step( failed.state, { type: 'pointer' } ),
+			};
+		} );
+
+		expect( saved ).toEqual( [ { status: 'Saved' } ] );
+		expect( faded ).toEqual( [ { status: '' } ] );
+		expect( error ).toBe( true );
+		expect( stays ).toEqual( [] );
+		expect( cleared.effects ).toEqual( [ { status: '' } ] );
+		expect( cleared.state.statusError ).toBe( false );
+	} );
+
+	test( 'a click or key with nothing standing changes nothing', async() =>
+	{
+		expect( ( await Feed( page, [ { type: 'pointer' } ] ) ).effects ).toEqual( [] );
+	} );
+
+	test( 'a refused key\'s red message goes once you start on another row, or save something', async() =>
+	{
+		const [ shown, afterNewRow, afterSave ] = await page.evaluate( () =>
+		{
+			const key = ( code, shortcuts ) => ( { type: 'keydown', code, key: code.slice( -1 ).toLowerCase(), repeat: false, ctrlKey: false, altKey: false, shiftKey: false, metaKey: false } );
+			const settings = NormalizeSettings( {} );
+			let { state } = SettingsPage( SETTINGS_PAGE_START, { type: 'stored', syncOn: false }, settings );
+			const Send = ( event ) => { state = SettingsPage( state, event, settings ).state; };
+
+			Send( { type: 'click', id: 'wishlist', byKeyboard: false } );
+			Send( key( 'KeyQ' ) );
+			const shown = RowView( state, settings ).wishlist.error;
+
+			Send( { type: 'click', id: 'follow', byKeyboard: false } );
+			const afterNewRow = RowView( state, settings ).wishlist.error;
+
+			Send( { type: 'click', id: 'wishlist', byKeyboard: false } );
+			Send( key( 'KeyQ' ) );
+			Send( { type: 'saved', written: true } );
+			return [ shown, afterNewRow, RowView( state, settings ).wishlist.error ];
+		} );
+
+		expect( shown ).toMatch( /already used by Store/ );
+		expect( afterNewRow ).toBe( '' );
+		expect( afterSave ).toBe( '' );
 	} );
 } );

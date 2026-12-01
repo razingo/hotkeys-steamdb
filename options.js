@@ -1,12 +1,13 @@
 'use strict';
 
-// Needs: SettingsStore, KeyLog, CloneDefaults, SHORTCUT_ACTIONS, STEAM_COOLDOWN, STORE_COOLDOWN_MS, ValidCooldown and
-// ExtApi from shared.js; SettingsPage, RowView, SettingsView, SecondsText, SETTINGS_PAGE_START and UNREADABLE_MESSAGE
-// from settings-page.js; BugReportText from diagnostics.js
+// Needs: SettingsStore, KeyLog, SHORTCUT_ACTIONS, SETTINGS, STEAM_COOLDOWN, STORE_COOLDOWN_MS and ExtApi from shared.js;
+// SettingsPage, ApplyChange, RowView, PageView, SettingsView, SliderView, SecondsText and SETTINGS_PAGE_START from
+// settings-page.js;
+// BugReportText from diagnostics.js
 //
 // The settings page and toolbar popup. settings-page.js decides everything on the page, and diagnostics.js gathers
 // the About tab's bug report details. This file only turns page events into SettingsPage events, carries out the
-// effects it asks for, puts RowView and SettingsView on the page, and does the clipboard.
+// effects it asks for (storing changes, starting timers), puts the views on the page, and does the clipboard.
 
 ( () =>
 {
@@ -17,31 +18,26 @@
 	const resetButton = document.getElementById( 'reset' );
 	const status = document.getElementById( 'status' );
 	const unreadable = document.getElementById( 'unreadable' );
-	const RESET_LABEL = resetButton.textContent;
 
 	// One switch per on/off setting, marked with data-setting="<its id in SETTINGS>" in options.html
 	const switches = /** @type {HTMLInputElement[]} */ ( [ ...document.querySelectorAll( 'input[type="checkbox"][data-setting]' ) ] );
 
-	// The cooldown slider, shown while "Change the cooldown" is on. Its range and the numbers in the notes come from
-	// shared.js, so the page can't say something the code doesn't do.
-	const cooldownSetting = document.getElementById( 'cooldown-setting' );
-	const cooldown = /** @type {HTMLInputElement} */ ( document.getElementById( 'cooldown' ) );
-	const cooldownValue = document.getElementById( 'cooldown-value' );
-	Object.assign( cooldown, { min: STEAM_COOLDOWN.min, max: STEAM_COOLDOWN.max, step: STEAM_COOLDOWN.step } );
+	// One slider per slider setting, also marked with data-setting. Its range comes from SETTINGS, and the numbers in
+	// the notes from shared.js, so the page can't say something the code doesn't do. Inside .slider-setting, which
+	// is hidden while the switch it needs is off, are the slider and the number written next to it.
+	/** @type {Record<string, {input: HTMLInputElement, box: HTMLElement, output: HTMLElement, timer: number, dragging: boolean}>} */
+	const sliders = {};
+
+	for( const input of /** @type {HTMLInputElement[]} */ ( [ ...document.querySelectorAll( 'input[type="range"][data-setting]' ) ] ) )
+	{
+		const { min, max, step } = SETTINGS.find( ( { id } ) => id === input.dataset.setting );
+		const box = input.closest( '.slider-setting' );
+		Object.assign( input, { min, max, step } );
+		sliders[ input.dataset.setting ] = { input, box, output: box.querySelector( 'output' ), timer: 0, dragging: false };
+	}
+
 	document.getElementById( 'cooldown-default' ).textContent = SecondsText( STEAM_COOLDOWN.default );
 	document.getElementById( 'store-cooldown' ).textContent = SecondsText( STORE_COOLDOWN_MS, true );
-
-	/** The number next to the slider, and what a screen reader says for it (the number itself is hidden from them) */
-	const ShowCooldown = ( ms ) =>
-	{
-		cooldown.value = String( ms );
-		cooldown.style.setProperty( '--fill', `${( ms - STEAM_COOLDOWN.min ) / ( STEAM_COOLDOWN.max - STEAM_COOLDOWN.min ) * 100}%` );
-		cooldown.setAttribute( 'aria-valuetext', SecondsText( ms ) );
-		cooldownValue.textContent = SecondsText( ms );
-	};
-
-	// While the slider is held, a settings update (from the save just made, say) mustn't pull it back under the pointer
-	let dragging = false;
 
 	/**
 	 * What the page shows. SettingsStore.watch at the bottom fills it in and keeps it current, also while a key
@@ -59,57 +55,57 @@
 	let resetTimer = 0;
 	let statusTimer = 0;
 
-	/** A slider move waiting to be saved */
-	let cooldownTimer = 0;
-
 	/** @type {Record<string, {key: HTMLButtonElement, clear: HTMLButtonElement, error: HTMLElement, warning: HTMLElement}>} */
 	const rows = {};
 
-	// The status line is a polite live region below the tabs, so it shows and is read out on every tab.
-	// A message fades after a few seconds; an error stays until the next click or key press.
-	const ShowStatus = ( text, error = false, spokenOnly = false ) =>
+	// The status line is a polite live region below the tabs, so it shows and is read out on every tab. When a message
+	// fades and when an error goes is settings-page.js's call (status-timeout and pointer events). spokenExtra is
+	// text only screen readers get, after the drawn text.
+	const ShowStatus = ( { status: text, error = false, spokenOnly = false, spokenExtra = '' } ) =>
 	{
 		clearTimeout( statusTimer );
 		status.textContent = text;
 		status.classList.toggle( 'error', error );
 		status.classList.toggle( 'spoken-only', spokenOnly );
 
-		if( !error )
+		if( spokenExtra )
 		{
-			statusTimer = setTimeout( () => status.textContent = '', 3000 );
+			const extra = document.createElement( 'span' );
+			extra.className = 'visually-hidden';
+			extra.textContent = `. ${spokenExtra}`;
+			status.append( extra );
+		}
+
+		if( text && !error )
+		{
+			statusTimer = setTimeout( () => Dispatch( { type: 'status-timeout' } ), STATUS_MS );
 		}
 	};
 
-	// Clears a standing error on the next click or key press. Added after this event is done, so the click or key
-	// that caused the error doesn't clear it straight away.
-	const ClearErrorSoon = () => setTimeout( () =>
+	// How long a message stays
+	const STATUS_MS = 3000;
+
+	/** The slider's place, and the number written next to it. A screen reader hears the slider's value text instead. */
+	const ShowSlider = ( { input, output }, { value, text, fill } ) =>
 	{
-		for( const type of [ 'pointerdown', 'keydown' ] )
-		{
-			document.addEventListener( type, () =>
-			{
-				if( status.classList.contains( 'error' ) )
-				{
-					status.textContent = '';
-					status.classList.remove( 'error' );
-				}
-			}, { once: true, capture: true } );
-		}
-	} );
+		input.value = String( value );
+		input.style.setProperty( '--fill', `${fill}%` );
+		input.setAttribute( 'aria-valuetext', text );
+		output.textContent = text;
+	};
 
 	const Render = () =>
 	{
 		// When the settings couldn't be read, the rows show the defaults, which aren't yours: say so, and lock it all
-		const locked = !!page.unreadable;
-		unreadable.hidden = !locked;
-		unreadable.textContent = locked ? UNREADABLE_MESSAGE : '';
-		syncSettings.disabled = locked;
-		resetButton.disabled = locked;
-
-		syncSettings.checked = page.switchOn;
-		syncChoice.hidden = !page.asking;
-		resetButton.textContent = page.resetArmed ? 'Click again to reset' : RESET_LABEL;
-		resetButton.classList.toggle( 'confirm', page.resetArmed );
+		const shown = PageView( page );
+		unreadable.hidden = !shown.locked;
+		unreadable.textContent = shown.unreadable;
+		syncSettings.disabled = shown.sync.disabled;
+		syncSettings.checked = shown.sync.checked;
+		syncChoice.hidden = shown.sync.questionHidden;
+		resetButton.disabled = shown.reset.disabled;
+		resetButton.textContent = shown.reset.text;
+		resetButton.classList.toggle( 'confirm', shown.reset.armed );
 
 		if( !settings )
 		{
@@ -117,6 +113,7 @@
 		}
 
 		const view = RowView( page, settings );
+		const locked = shown.locked;
 
 		for( const { id } of SHORTCUT_ACTIONS )
 		{
@@ -135,19 +132,24 @@
 			warning.hidden = !row.warning;
 		}
 
-		const shown = SettingsView( page, settings );
+		const controls = SettingsView( page, settings );
 
 		for( const box of switches )
 		{
-			Object.assign( box, shown.switches[ box.dataset.setting ] );
+			Object.assign( box, controls.switches[ box.dataset.setting ] );
 		}
 
-		cooldownSetting.hidden = shown.cooldown.hidden;
-		cooldown.disabled = shown.cooldown.disabled;
-
-		if( !dragging && !cooldownTimer )
+		for( const [ id, slider ] of Object.entries( sliders ) )
 		{
-			ShowCooldown( shown.cooldown.value );
+			const view = controls.sliders[ id ];
+			slider.box.hidden = view.hidden;
+			slider.input.disabled = view.disabled;
+
+			// Not while it's being moved, or a settings update (from the save just made, say) would pull it back
+			if( !slider.dragging && !slider.timer )
+			{
+				ShowSlider( slider, view );
+			}
 		}
 	};
 
@@ -203,19 +205,9 @@
 
 		for( const effect of effects )
 		{
-			if( 'save' in effect )
+			if( 'change' in effect )
 			{
-				Change( ( s ) =>
-				{
-					s.shortcuts[ effect.save ] = effect.shortcut;
-				} );
-			}
-			else if( 'set' in effect )
-			{
-				Change( ( s ) =>
-				{
-					s[ effect.set.id ] = effect.set.value;
-				} );
+				Change( ( s ) => ApplyChange( s, effect.change ) );
 			}
 			else if( 'copyDetails' in effect )
 			{
@@ -224,13 +216,6 @@
 			else if( 'clearDetails' in effect )
 			{
 				ClearDetails();
-			}
-			else if( 'turnOff' in effect )
-			{
-				Change( ( s ) =>
-				{
-					s.shortcuts[ effect.turnOff ] = null;
-				} );
 			}
 			else if( 'setSync' in effect )
 			{
@@ -242,22 +227,12 @@
 			}
 			else if( 'status' in effect )
 			{
-				ShowStatus( effect.status, effect.error, effect.spokenOnly );
-
-				if( effect.error )
-				{
-					ClearErrorSoon();
-				}
+				ShowStatus( effect );
 			}
 			else if( 'armReset' in effect )
 			{
 				clearTimeout( resetTimer );
 				resetTimer = setTimeout( () => Dispatch( { type: 'reset-timeout' } ), effect.armReset );
-			}
-			else if( 'reset' in effect )
-			{
-				clearTimeout( resetTimer );
-				Change( () => CloneDefaults() );
 			}
 			else if( 'putBack' in effect )
 			{
@@ -303,6 +278,9 @@
 	// Captured before anything else on the page, so keys meant for the recorder don't also scroll or press buttons
 	document.addEventListener( 'keydown', ( e ) =>
 	{
+		// A standing error goes with the next click or key, but not the one that made it: that's handled after
+		Dispatch( { type: 'pointer' } );
+
 		if( Dispatch( e ) )
 		{
 			e.preventDefault();
@@ -311,43 +289,50 @@
 	}, true );
 
 	document.addEventListener( 'keyup', ( e ) => Dispatch( e ) );
+	document.addEventListener( 'pointerdown', () => Dispatch( { type: 'pointer' } ), true );
 
 	for( const box of switches )
 	{
 		box.addEventListener( 'change', () => Dispatch( { type: 'set', id: box.dataset.setting, value: box.checked } ) );
 	}
 
-	// The number follows the slider as it moves. It's saved once it's let go, or COOLDOWN_SAVE_MS after the last
-	// move (arrow keys, or holding it still), so a drag or a run of arrow presses is one save and one "Saved".
-	const COOLDOWN_SAVE_MS = 400;
+	// The number follows the slider as it moves. It's saved once it's let go, or SLIDER_SAVE_MS after the last move
+	// (arrow keys, or holding it still), so a drag or a run of arrow presses is one save and one "Saved".
+	const SLIDER_SAVE_MS = 400;
 
-	const SaveCooldown = () =>
+	for( const [ id, slider ] of Object.entries( sliders ) )
 	{
-		clearTimeout( cooldownTimer );
-		cooldownTimer = 0;
-		Dispatch( { type: 'set', id: cooldown.dataset.setting, value: ValidCooldown( Number( cooldown.value ) ) } );
-	};
+		const setting = SETTINGS.find( ( { id: other } ) => other === id );
+		const Value = () => setting.Valid( Number( slider.input.value ) );
 
-	cooldown.addEventListener( 'pointerdown', () => dragging = true );
-	cooldown.addEventListener( 'input', () =>
-	{
-		ShowCooldown( ValidCooldown( Number( cooldown.value ) ) );
-		clearTimeout( cooldownTimer );
-		cooldownTimer = setTimeout( SaveCooldown, COOLDOWN_SAVE_MS );
-	} );
-
-	// Let go, or moved away from: saved straight away if it hasn't been
-	for( const type of [ 'pointerup', 'pointercancel', 'blur' ] )
-	{
-		cooldown.addEventListener( type, () =>
+		const Save = () =>
 		{
-			dragging = false;
+			clearTimeout( slider.timer );
+			slider.timer = 0;
+			Dispatch( { type: 'set', id, value: Value() } );
+		};
 
-			if( cooldownTimer )
-			{
-				SaveCooldown();
-			}
+		slider.input.addEventListener( 'pointerdown', () => slider.dragging = true );
+		slider.input.addEventListener( 'input', () =>
+		{
+			ShowSlider( slider, SliderView( setting, Value() ) );
+			clearTimeout( slider.timer );
+			slider.timer = setTimeout( Save, SLIDER_SAVE_MS );
 		} );
+
+		// Let go, or moved away from: saved straight away if it hasn't been
+		for( const type of [ 'pointerup', 'pointercancel', 'blur' ] )
+		{
+			slider.input.addEventListener( type, () =>
+			{
+				slider.dragging = false;
+
+				if( slider.timer )
+				{
+					Save();
+				}
+			} );
+		}
 	}
 
 	syncSettings.addEventListener( 'change', () => Dispatch( { type: 'sync-switch', on: syncSettings.checked } ) );
