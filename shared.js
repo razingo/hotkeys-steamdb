@@ -72,7 +72,29 @@ var LOG_PREFIX = '[Popup Hotkeys for SteamDB]';
  * shortcut keys pressed while typing in a text box becomes one "typing" record, so typing a search can't push the
  * press you want to report out of the list.
  * @typedef {{id: string, time: string, site: 'steam'|'steamdb', action: string, result: string}} KeyRecord
+ *   result is one of KEY_RESULTS
  */
+/**
+ * Every result a key record can have, and what it means in plain words, for the bug report details. Each comes from
+ * one place: typing and composing from KeyGate, the ones decided before anything is done from key-press.js, the
+ * answers from page-bridge.js, and opened-directly from content.js. tests/package.spec.js checks none is missing.
+ */
+var KEY_RESULTS = {
+	'done': 'it worked',
+	'typing': 'you were typing in a text box, so the key was left to the page',
+	'composing': 'you were typing an accent or in another language, so the key was left to the page',
+	'steam-off': '"Also on the Steam store" is turned off',
+	'no-target': 'nothing under the mouse has a button for this',
+	'cooldown': 'too soon after the one before (one-second cooldown)',
+	'not-a-store-link': 'the link is not a Steam store page',
+	'no-listener': 'nothing on this page can do it this way',
+	'waiting': 'sent to Steam\'s page, and no answer was recorded',
+	'page-unavailable': 'Steam\'s page could not do it: the button or menu option was not there',
+	'no-answer': 'no answer in time',
+	'extension-said-no': 'the extension would not open it',
+	'opened-directly': 'opened without the extension\'s help, in a tab left open while it updated',
+};
+
 var KeyLog = ( () =>
 {
 	const KEY = 'recentKeys';

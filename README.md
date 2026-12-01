@@ -139,7 +139,7 @@ The extension (everything that goes into the ZIP):
 | `background.js` | Opens the store page in a new tab, for Steam store links only. Uses `shared.js` |
 | `options.html`, `options.css`, `options.js`, `tabs.js` | Settings page and toolbar popup |
 | `settings-page.js` | Everything the settings page decides: recording a new key (refusing, cancelling, ignoring a key that's still held down), the options, the sync switch and its "which settings to keep?" question, Reset's two clicks, the About tab's buttons, what the status line says and what each shortcut row shows and tells a screen reader. When the settings can't be read, it says so and nothing can be changed until they can, so the defaults are never taken for yours |
-| `diagnostics.js` | The About tab's bug report details, gathered straight from storage, so they say when something couldn't be read |
+| `diagnostics.js` | The About tab's bug report details, gathered straight from storage, so they say when something couldn't be read. Each key press is explained with its sentence from `KEY_RESULTS` in `shared.js` |
 | `icons/` | Extension icons (16, 32, 48 and 128 px) |
 | `LICENSE` | MIT license |
 
@@ -206,7 +206,7 @@ The tests run the extension's scripts in Chromium and Firefox on mock SteamDB an
 
 **"Extension error … is not valid JSON" on SteamDB.** This message comes from the SteamDB extension: Steam answered a Wishlist, Follow or Ignore request with an error page. It usually means Steam is temporarily blocking requests (too many in a short time, a VPN, or Steam maintenance). Wait a few minutes and try again. Clicking the button with the mouse gives the same error.
 
-**A key does nothing.** Make sure you're on steamdb.info with the popup open, or on the Steam store with the mouse over a game (or on a game's page) while signed in to Steam, and that you're not typing in a text field. Not every part of the store offers every action: sale pages have no Ignore, and the Follow and "Played on Another Platform" keys only work on game pages. If only <kbd>Q</kbd> works, check that your Steam account is linked to SteamDB and the SteamDB extension is installed (see Requirements). If it still doesn't work, the site may have changed its buttons; please open an issue. In the settings, the **About** tab's **Copy details for a bug report** button gives you text to paste into it: which shortcuts are active and why your last few shortcut presses did or didn't work. It stays on your computer until you paste it.
+**A key does nothing.** Make sure you're on steamdb.info with the popup open, or on the Steam store with the mouse over a game (or on a game's page) while signed in to Steam, and that you're not typing in a text field. Not every part of the store offers every action: sale pages have no Ignore, and the Follow and "Played on Another Platform" keys only work on game pages. If only <kbd>Q</kbd> works, check that your Steam account is linked to SteamDB and the SteamDB extension is installed (see Requirements). If it still doesn't work, the site may have changed its buttons; please open an issue. In the settings, the **About** tab's **Copy details for a bug report** button gives you text to paste into it: which shortcuts are active and why your last few shortcut presses did or didn't work, each with its reason in plain words. It stays on your computer until you paste it.
 
 **Something works with the mouse but not with a key after updating.** Refresh the Steam tab. Steam pages keep the previous version of the extension's page script until they're reloaded.
 

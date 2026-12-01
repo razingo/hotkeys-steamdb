@@ -288,3 +288,25 @@ test( 'page-bridge.js shares only PageBridge', () =>
 
 	expect( shared ).toEqual( [ 'PageBridge' ] );
 } );
+
+// The bug report details explain each result in words, so a result made up anywhere must be in KEY_RESULTS
+test( 'every result a key press can be recorded with has a sentence in KEY_RESULTS', () =>
+{
+	const explained = Object.keys( new Function( `return ${Read( 'shared.js' ).match( /var KEY_RESULTS = (\{[\s\S]*?\});/ )[ 1 ]}` )() );
+	const Found = ( file, pattern ) => [ ...Read( file ).matchAll( pattern ) ].map( ( match ) => match[ 1 ] );
+
+	const produced = new Set( [
+		...Found( 'shared.js', /Skip\( '([\w-]+)' \)/g ),
+		...Found( 'key-press.js', /(?:result: |NothingDone\( )'([\w-]+)'/g ),
+		...Found( 'page-bridge.js', /(?:record: |settle: |\? )'([\w-]+)'/g ),
+		...Found( 'page-bridge.js', /(?:done|unavailable): '([\w-]+)'/g ),
+		...Found( 'content.js', /return '([\w-]+)';/g ),
+	] );
+
+	expect( produced.size ).toBeGreaterThan( 10 );
+
+	for( const result of produced )
+	{
+		expect( explained, `${result} has a sentence` ).toContain( result );
+	}
+} );

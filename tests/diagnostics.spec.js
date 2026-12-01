@@ -55,7 +55,7 @@ test( 'the details say the version, browser, OS, every shortcut with its verdict
 		'  storeInBackground: on',
 		'  steamStorePages: off',
 		'Last key presses (times in UTC):',
-		'  2026-12-01 10:20:30 steam wishlist: page-unavailable',
+		'  2026-12-01 10:20:30 steam wishlist: page-unavailable (Steam\'s page could not do it: the button or menu option was not there)',
 	].join( '\n' ) );
 } );
 
@@ -85,7 +85,7 @@ test( 'the facts come straight from storage', async( { page } ) =>
 
 	expect( text ).toMatch( /^Popup Hotkeys for SteamDB test\nBrowser: .+\nSync: off\nShortcuts:\n/ );
 	expect( text ).toContain( '\n  Follow: off\n' );
-	expect( text ).toMatch( /\n {2}2026-12-01 10:20:30 steamdb wishlist: no-target$/ );
+	expect( text ).toMatch( /\n {2}2026-12-01 10:20:30 steamdb wishlist: no-target \(nothing under the mouse has a button for this\)$/ );
 } );
 
 // The case a bug report matters most: the settings can't be read. Today's page would show the defaults instead.

@@ -516,7 +516,7 @@ test( 'the About tab copies details for a bug report, and can clear the key pres
 	await expect( details ).toBeVisible();
 	await expect( details ).toHaveValue( /^Popup Hotkeys for SteamDB test\nBrowser: .+ on .+\nSync: on\nShortcuts:\n {2}Store: Q\n/ );
 	await expect( details ).toHaveValue( /\n {2}Follow: off\n/ );
-	await expect( details ).toHaveValue( /Last key presses \(times in UTC\):\n {2}2026-12-01 10:20:30 steamdb wishlist: no-target$/ );
+	await expect( details ).toHaveValue( /Last key presses \(times in UTC\):\n {2}2026-12-01 10:20:30 steamdb wishlist: no-target \(nothing under the mouse has a button for this\)$/ );
 	await expect( page.locator( '#status' ) ).toHaveText( /Copied|Copying was blocked here/ );
 
 	await page.getByRole( 'button', { name: 'Clear the key presses' } ).click();
