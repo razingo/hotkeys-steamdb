@@ -15,8 +15,12 @@ if( typeof importScripts === 'function' )
  * open tabs by itself, so it's left alone there (it has getBrowserInfo, Chrome doesn't). The files are the manifest's
  * own list, so they can't drift. A tab that can't take them (discarded, or an error page) is skipped, with a note in
  * this script's console. Finding the tabs and adding scripts to them needs host permissions for the two sites:
- * Chrome doesn't count the content scripts' sites for that (1.11.0 found no tabs). tests/extension.spec.js checks it.
+ * Chrome doesn't count the content scripts' sites for that (1.11.0 found no tabs). A script's exclude_matches are
+ * skipped here too, as the browser skips them for new pages. tests/extension.spec.js checks it.
  */
+/** Whether a link fits a manifest match pattern such as https://store.steampowered.com/login/* */
+const FitsPattern = ( url, pattern ) => new RegExp( `^${pattern.replace( /[.+?^${}()|[\]\\]/g, '\\$&' ).replace( /\*/g, '.*' )}$` ).test( url );
+
 const AddToOpenTabs = async() =>
 {
 	if( !ExtApi.scripting || typeof ExtApi.runtime.getBrowserInfo === 'function' )
@@ -26,7 +30,7 @@ const AddToOpenTabs = async() =>
 
 	const adding = [];
 
-	for( const { matches, js, world = 'ISOLATED' } of ExtApi.runtime.getManifest().content_scripts )
+	for( const { matches, exclude_matches: excluded = [], js, world = 'ISOLATED' } of ExtApi.runtime.getManifest().content_scripts )
 	{
 		const tabs = await ExtApi.tabs.query( { url: matches } ).catch( ( error ) =>
 		{
@@ -34,7 +38,7 @@ const AddToOpenTabs = async() =>
 			return [];
 		} );
 
-		for( const tab of tabs )
+		for( const tab of tabs.filter( ( { url } ) => !excluded.some( ( pattern ) => FitsPattern( url, pattern ) ) ) )
 		{
 			adding.push( ExtApi.scripting.executeScript( { target: { tabId: tab.id }, files: js, world } )
 				.catch( ( error ) => console.debug( LOG_PREFIX, `Couldn't add ${js.join( ', ' )} to ${tab.url}`, error ) ) );

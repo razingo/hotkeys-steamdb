@@ -46,9 +46,11 @@ test( 'content scripts load their helper scripts first, in order, and only run o
 	expect( script.js ).toEqual( [ 'shared.js', 'rulebook.js', 'store.js', 'hover-target.js', 'page-bridge.js', 'key-press.js', 'content.js' ] );
 	expect( script.matches ).toEqual( [ 'https://steamdb.info/*', 'https://store.steampowered.com/*' ] );
 
-	// Clicks Steam's javascript: links from the page's own context
+	// Clicks Steam's javascript: links from the page's own context. Never on the pages where you sign in, pay or
+	// change your account: nothing there needs it, and less of the extension runs next to your password and card.
 	expect( steamPageClick ).toEqual( {
 		matches: [ 'https://store.steampowered.com/*' ],
+		exclude_matches: [ 'https://store.steampowered.com/login/*', 'https://store.steampowered.com/checkout/*', 'https://store.steampowered.com/account/*' ],
 		js: [ 'steam-page-click.js' ],
 		run_at: 'document_idle',
 		world: 'MAIN',

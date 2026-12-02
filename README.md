@@ -112,7 +112,7 @@ Settings save immediately and apply to open tabs without reloading.
 
 The extension collects no data and sends no requests of its own. On Steam it only presses Steam's own buttons and menus, or uses the same options Steam's own menus use, so Steam sees the same requests as if you had clicked. A web page can't press your shortcuts for you: only keys you pressed count. Your shortcut settings are stored with your browser's extension storage. So are your last 10 shortcut presses and what came of them (when, on which of the two sites, which shortcut, and the result, with no links or games), only in this browser and never synced, for the bug report details on the About tab. **Clear the shortcut presses** there deletes them.
 
-What a page on those two sites can notice: that a key you pressed was taken by a shortcut, and for that one press, which action it was and whether it flashed blue or amber. It can't see your settings, your other shortcuts or the presses kept for the bug report.
+What a page on those two sites can notice: that a key you pressed was taken by a shortcut, and for that one press, which action it was and whether it flashed blue or amber. It can't see your settings, your other shortcuts or the presses kept for the bug report. The part that clicks inside Steam's own page doesn't run where you sign in, pay or change your account.
 
 Permissions:
 

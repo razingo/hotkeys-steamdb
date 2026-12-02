@@ -153,6 +153,7 @@ test( 'installing in Chrome adds the scripts to steamdb.info and Steam store tab
 			{ id: 1, url: 'https://steamdb.info/charts/' },
 			{ id: 2, url: 'https://store.steampowered.com/app/730/' },
 			{ id: 3, url: 'https://example.com/' },
+			{ id: 4, url: 'https://store.steampowered.com/login/?redir=cart' },
 		];
 	} );
 
@@ -165,6 +166,8 @@ test( 'installing in Chrome adds the scripts to steamdb.info and Steam store tab
 	await expect.poll( () => page.evaluate( () => window.__injected ) ).toEqual( [
 		{ target: { tabId: 1 }, files, world: 'ISOLATED' },
 		{ target: { tabId: 2 }, files, world: 'ISOLATED' },
+		// The sign-in page gets the listening scripts, but not the one that runs in Steam's own page
+		{ target: { tabId: 4 }, files, world: 'ISOLATED' },
 		{ target: { tabId: 2 }, files: [ 'steam-page-click.js' ], world: 'MAIN' },
 	] );
 } );
