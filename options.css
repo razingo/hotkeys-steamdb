@@ -47,6 +47,16 @@
 
 	/* A setting's row under the mouse. Subtle, but enough to see which one will answer a click. */
 	--row-hover: rgba(255, 255, 255, 0.05);
+
+	/* The light edge on top of a keycap, the soft shadows under a knob, a bar and a button, and the dark edge on button text */
+	--shine: rgba(255, 255, 255, 0.08);
+	--shadow-soft: rgba(0, 0, 0, 0.5);
+	--shadow-button: rgba(0, 0, 0, 0.4);
+	--shadow-text: rgba(0, 0, 0, 0.3);
+
+	/* The round knob on the switch and the slider, and how long a colour takes to change */
+	--knob: 14px;
+	--t-fast: 0.15s;
 	--mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
 }
 
@@ -218,22 +228,33 @@ strong {
 	gap: 4px;
 }
 
-.row-error {
-	flex-basis: 100%;
-	color: var(--danger);
-}
-
+/* The two lines under a row. They sit the same distance below it (no margin of their own: p + p above would give the
+   warning one), and each starts with a sign, so neither depends on its colour alone (forced colours drop it). */
+.row-error,
 .row-warning {
 	flex-basis: 100%;
-	color: var(--warning);
+	margin: 0;
 
 	/* A second line starts under the text, not under the sign */
 	padding-left: 1.3em;
 	text-indent: -1.3em;
 }
 
+.row-error {
+	color: var(--danger);
+}
+
+.row-warning {
+	color: var(--warning);
+}
+
+/* The signs are decoration: the empty text after the slash keeps screen readers from reading them out */
+.row-error::before {
+	content: "✕ " / "";
+}
+
 .row-warning::before {
-	content: "⚠ ";
+	content: "⚠ " / "";
 }
 
 button {
@@ -258,7 +279,7 @@ textarea:focus-visible {
 	background: linear-gradient(to bottom, var(--key-top) 0%, var(--key-bg) 100%);
 	border: 1px solid var(--key-border);
 	border-radius: var(--radius);
-	box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 2px 0 var(--key-border);
+	box-shadow: inset 0 1px 0 var(--shine), 0 2px 0 var(--key-border);
 	color: var(--text-strong);
 	font-family: var(--mono);
 	font-size: 13px;
@@ -273,7 +294,7 @@ textarea:focus-visible {
 /* Pressed down, like a key */
 .key:enabled:active {
 	transform: translateY(1px);
-	box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 1px 0 var(--key-border);
+	box-shadow: inset 0 1px 0 var(--shine), 0 1px 0 var(--key-border);
 }
 
 /* Off: an empty slot rather than a keycap, so it can't be mistaken for a locked key */
@@ -301,7 +322,7 @@ textarea:focus-visible {
 /* A key that works but has a warning (Ctrl + F, say): an amber edge, so it doesn't look like a healthy one */
 .key.warned {
 	border-color: var(--warning);
-	box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 2px 0 var(--warning);
+	box-shadow: inset 0 1px 0 var(--shine), 0 2px 0 var(--warning);
 }
 
 /* A small × button: a row's "turn off" and the welcome's "close" */
@@ -349,7 +370,7 @@ kbd {
 }
 
 /* On/off switch: a checkbox with role="switch", drawn as a track with a sliding knob, placed after the text.
-   The knob is 14px with 2px around it, so it slides 36 - 2 * 1 (border) - 2 * 2 - 14 = 16px. */
+   The knob is --knob (14px) with 2px around it, so it slides 36 - 2 * 1 (border) - 2 * 2 - 14 = 16px. */
 .toggle input[role="switch"] {
 	appearance: none;
 	position: relative;
@@ -362,7 +383,7 @@ kbd {
 	border: 1px solid var(--key-border);
 	border-radius: 10px;
 	cursor: pointer;
-	transition: background-color 0.15s, border-color 0.15s;
+	transition: background-color var(--t-fast), border-color var(--t-fast);
 }
 
 .toggle input[role="switch"]::before {
@@ -370,11 +391,11 @@ kbd {
 	position: absolute;
 	top: 2px;
 	left: 2px;
-	width: 14px;
-	height: 14px;
+	width: var(--knob);
+	height: var(--knob);
 	background: var(--muted);
 	border-radius: 50%;
-	transition: transform 0.15s, background-color 0.15s;
+	transition: transform var(--t-fast), background-color var(--t-fast);
 }
 
 .toggle input[role="switch"]:checked {
@@ -387,8 +408,9 @@ kbd {
 	transform: translateX(16px);
 }
 
-/* The whole row is clickable, so the whole row answers the mouse */
-.toggle:hover:not(:has( input:disabled )) {
+/* The whole row is clickable, so the whole row answers the mouse. A switch inside a .toggle-group is left to the group,
+   which lights up the switch and its slider as one block (below), so the switch half isn't painted twice. */
+.toggles > .toggle:hover:not(:has( input:disabled )) {
 	background: var(--row-hover);
 }
 
@@ -428,13 +450,43 @@ body:not(.ready) .toggle input[role="switch"]::before {
 	}
 }
 
+/* Buttons, tabs and the × ease their colours in, and press down 1px like the keys do. A button whose hover is a
+   gradient can't ease it (a gradient isn't a colour), so those still swap at once. */
+.tabs [role="tab"],
+.icon-button,
+.btn-steam,
+.btn-github,
+.btn-footer,
+.key.off {
+	transition: color var(--t-fast), background-color var(--t-fast);
+}
+
+.tabs [role="tab"]:active,
+.icon-button:active,
+.btn-steam:enabled:active,
+.btn-github:active,
+.btn-footer:active {
+	transform: translateY(1px);
+}
+
 @media (prefers-reduced-motion: reduce) {
 	.toggle input[role="switch"],
-	.toggle input[role="switch"]::before {
+	.toggle input[role="switch"]::before,
+	.tabs [role="tab"],
+	.icon-button,
+	.btn-steam,
+	.btn-github,
+	.btn-footer,
+	.key.off {
 		transition: none;
 	}
 
-	.key:enabled:active {
+	.key:enabled:active,
+	.tabs [role="tab"]:active,
+	.icon-button:active,
+	.btn-steam:enabled:active,
+	.btn-github:active,
+	.btn-footer:active {
 		transform: none;
 	}
 }
@@ -529,24 +581,24 @@ body:not(.ready) .toggle input[role="switch"]::before {
 /* The same knob as the switch's, when it's on */
 .slider-setting input[type="range"]::-webkit-slider-thumb {
 	appearance: none;
-	width: 14px;
-	height: 14px;
+	width: var(--knob);
+	height: var(--knob);
 
 	/* Centred on the 4px inside of the track */
 	margin-top: -5px;
 	background: var(--text-strong);
 	border: none;
 	border-radius: 50%;
-	box-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+	box-shadow: 0 1px 2px var(--shadow-soft);
 }
 
 .slider-setting input[type="range"]::-moz-range-thumb {
-	width: 14px;
-	height: 14px;
+	width: var(--knob);
+	height: var(--knob);
 	background: var(--text-strong);
 	border: none;
 	border-radius: 50%;
-	box-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+	box-shadow: 0 1px 2px var(--shadow-soft);
 }
 
 .slider-setting input[type="range"]:enabled:hover::-webkit-slider-runnable-track {
@@ -659,7 +711,7 @@ body:not(.ready) .toggle input[role="switch"]::before {
 	font-size: 12px;
 
 	/* Out to both edges of the window, whatever the column's width, with a soft shadow above it over the content */
-	box-shadow: 0 0 0 100vmax var(--bg-top), 0 -8px 12px -4px rgba(0, 0, 0, 0.5);
+	box-shadow: 0 0 0 100vmax var(--bg-top), 0 -8px 12px -4px var(--shadow-soft);
 	clip-path: inset(-20px -100vmax 0);
 }
 
@@ -688,6 +740,11 @@ body:not(.ready) .toggle input[role="switch"]::before {
 .btn-steam:disabled,
 .toggle:has( input:disabled ) {
 	opacity: 0.5;
+	cursor: default;
+}
+
+/* A locked switch isn't something to click, so no hand over it either */
+.toggle input[role="switch"]:disabled {
 	cursor: default;
 }
 
@@ -767,7 +824,7 @@ a:hover {
 	flex-wrap: wrap;
 	justify-content: center;
 	gap: 10px;
-	padding: 12px 16px;
+	padding: 12px var(--gutter);
 	background: var(--bg-top);
 	border-top: 1px solid var(--edge);
 }
@@ -785,9 +842,9 @@ a:hover {
 
 .btn-coffee {
 	background: linear-gradient(to right, var(--green-from) 5%, var(--green-to) 95%);
-	box-shadow: 0 2px 4px rgba(0, 0, 0, 0.4);
+	box-shadow: 0 2px 4px var(--shadow-button);
 	color: var(--green-text);
-	text-shadow: 1px 1px 0 rgba(0, 0, 0, 0.3);
+	text-shadow: 1px 1px 0 var(--shadow-text);
 }
 
 .btn-coffee:hover {

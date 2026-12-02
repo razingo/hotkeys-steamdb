@@ -47,21 +47,23 @@ var { SETTINGS_PAGE_START, SettingsPage, RowView, SecondsText, ApplyChange, Page
 	 *   {type: 'details-failed', message: string} | {type: 'details-clear'} | {type: 'details-cleared'} |
 	 *   {type: 'details-clear-failed', message: string}} SettingsPageEvent
 	 *   clear: the row's × button. stored: the settings store's watch reported in. sync-done and sync-failed:
-	 *   SettingsStore.setSync finished. saved and save-failed: SettingsStore.update finished. set: a switch or the
-	 *   switch of one of SETTINGS (shared.js) changed. The slider events: moved (arrow keys count), let go or moved
+	 *   SettingsStore.setSync finished. saved and save-failed: SettingsStore.update finished. set: a switch or a slider of
+	 *   SETTINGS (shared.js) changed to a new value. The slider events: moved (arrow keys count), let go or moved
 	 *   away from, and the save timer ran out. status-timeout: a message was on for its few seconds. pointer: a click or
 	 *   key press is about to be handled (so a standing error can go). details-copy and details-clear: the About
 	 *   tab's bug report buttons; details-copied and the rest say how that went (the clipboard and storage are
 	 *   options.js's job).
 	 *
 	 * @typedef {{change: SettingsChange} | {setSync: {on: boolean, keep?: string}} | {focus: string} |
-	 *   {status: string, error?: boolean, spokenOnly?: boolean, spokenExtra?: string} | {armReset: number} | {armStatus: number} |
+	 *   {status: string, error?: boolean, spokenOnly?: boolean, spokenExtra?: string, fadeMs?: number} | {armReset: number} | {armStatus: number} |
 	 *   {armSlider: {id: string, ms: number}} | {clearSlider: string} |
 	 *   {putBack: true} | {copyDetails: true} | {clearDetails: true}} SettingsPageEffect
 	 *   change: change the stored settings like this (ApplyChange). focus is an element id. status is also what screen
 	 *   readers hear: the status line is a polite live region, below the tabs so it shows on every tab. A message
 	 *   fades after a few seconds (armStatus: call back with status-timeout after that many ms, replacing any
-	 *   timer it had); an error stays until the next click or key (the page says so with pointer). armReset: call back with reset-timeout after that many ms. armSlider: call back
+	 *   timer it had; fadeMs on a status says how long it stays instead, which is how Reset's message lasts as long as
+	 *   Reset waits); an error stays until the next click or key (the page says so with pointer).
+	 *   armReset: call back with reset-timeout after that many ms. armSlider: call back
 	 *   with slider-timeout for that slider after that many ms, replacing any timer it had. clearSlider: stop that
 	 *   timer. putBack: show the stored settings again, because the change on screen wasn't saved. A status of '' takes the current message
 	 *   away. spokenOnly: screen readers hear it, but it isn't drawn, because it only repeats what's already on the
@@ -112,7 +114,7 @@ var { SETTINGS_PAGE_START, SettingsPage, RowView, SecondsText, ApplyChange, Page
 		}
 
 		const fades = said.status !== '' && !said.error;
-		return { ...result, state: { ...result.state, statusError: !!said.error }, effects: fades ? [ ...result.effects, { armStatus: STATUS_MS } ] : result.effects };
+		return { ...result, state: { ...result.state, statusError: !!said.error }, effects: fades ? [ ...result.effects, { armStatus: said.fadeMs ?? STATUS_MS } ] : result.effects };
 	};
 
 	/** Where an effect from the key recorder goes: a change to the settings */
@@ -244,7 +246,7 @@ var { SETTINGS_PAGE_START, SettingsPage, RowView, SecondsText, ApplyChange, Page
 			case 'reset-click':
 				return state.resetArmed
 					? Result( { resetArmed: false, recorder: RECORDER_START }, [ { change: { reset: true } } ] )
-					: Result( { resetArmed: true }, [ { armReset: RESET_CONFIRM_MS }, { status: `Click Reset again within ${RESET_CONFIRM_MS / 1000} seconds to put back the default shortcuts and settings` } ] );
+					: Result( { resetArmed: true }, [ { armReset: RESET_CONFIRM_MS }, { status: `Click Reset again within ${RESET_CONFIRM_MS / 1000} seconds to put back the default shortcuts and settings`, fadeMs: RESET_CONFIRM_MS } ] );
 
 			case 'reset-timeout':
 			case 'reset-blur':

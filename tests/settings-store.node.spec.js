@@ -261,6 +261,23 @@ test( 'a change that fails doesn\'t stop the next one', async() =>
 	expect( results ).toEqual( [ 'failed', true ] );
 } );
 
+// The one check on a link before the Store shortcut opens it, in key-press.js and again in background.js
+test( 'only plain https links to the Steam store may be opened', async() =>
+{
+	const page = await OpenStore( {} );
+	const links = [
+		'https://store.steampowered.com/app/730/', 'https://store.steampowered.com/app/730/?l=polish', 'HTTPS://STORE.STEAMPOWERED.COM/app/730/',
+		'https://store.steampowered.com.evil.com/app/730/', 'https://store.steampowered.com@evil.com/app/730/', 'https://evil.com\\@store.steampowered.com/',
+		'https://user:pw@store.steampowered.com/app/730/', 'https://user@store.steampowered.com/', 'https://store.steampowered.com:8443/app/730/',
+		'http://store.steampowered.com/app/730/', 'javascript:alert(1)', 'data:text/html,hi', 'https://store.steampowered.com./app/730/',
+		'https://store.steampоwered.com/app/730/', 'store.steampowered.com/app/730/', '', null, undefined, {},
+	];
+
+	const allowed = await page.evaluate( ( links ) => links.map( ( link ) => IsSteamStoreLink( link ) ), links );
+
+	expect( allowed ).toEqual( [ true, true, true, ...Array( links.length - 3 ).fill( false ) ] );
+} );
+
 test.describe( 'what was stored, made into settings', () =>
 {
 	test( 'a stored cooldown that is not a number, is out of range or off a step is made into one the slider can show', async() =>
@@ -278,6 +295,20 @@ test.describe( 'what was stored, made into settings', () =>
 		const page = await OpenStore( {} );
 
 		expect( await page.evaluate( () => NormalizeSettings( { storeInBackground: 'no', steamStorePages: false } ) ) ).toMatchObject( { storeInBackground: true, steamStorePages: false } );
+	} );
+
+	// Settings that come through sync can be anything, so a shortcut is rebuilt from the six fields it has and a
+	// made-up one that's far too long keeps its default
+	test( 'a synced shortcut keeps only its own six fields, and one with a huge key name or label keeps its default', async() =>
+	{
+		const page = await OpenStore( {} );
+		const shortcuts = ( id, shortcut ) => page.evaluate( ( [ id, shortcut ] ) => NormalizeSettings( { shortcuts: { [ id ]: shortcut } } ).shortcuts[ id ], [ id, shortcut ] );
+		const wishlist = { code: 'KeyZ', label: 'Z', ctrl: false, alt: false, shift: false, meta: false };
+
+		expect( await shortcuts( 'wishlist', { ...wishlist, extra: 'x'.repeat( 1000 ), __proto__: { bad: true } } ) ).toEqual( wishlist );
+		expect( await shortcuts( 'wishlist', { ...wishlist, label: 'x'.repeat( 1_000_000 ) } ) ).toMatchObject( { code: 'KeyW' } );
+		expect( await shortcuts( 'wishlist', { ...wishlist, code: 'K'.repeat( 33 ) } ) ).toMatchObject( { code: 'KeyW' } );
+		expect( await shortcuts( 'wishlist', null ) ).toBe( null );
 	} );
 
 	// Otherwise turning sync on could ask "which settings?" over a slider neither side uses

@@ -1,6 +1,6 @@
 'use strict';
 
-// Needs: SHORTCUT_ACTIONS, CooldownsOf and IsSteamStoreLink from shared.js; ActionForKey from rulebook.js; PageBridge from page-bridge.js
+// Needs: SHORTCUT_ACTIONS, KEY_RESULT_KINDS, CooldownsOf and IsSteamStoreLink from shared.js; ActionForKey from rulebook.js; PageBridge from page-bridge.js
 //
 // What one key press does, worked out without touching the page: KeyGate says whether it counts and as which
 // shortcut, then DecidePress what to do with it. Loaded after page-bridge.js, before content.js. content.js listens
@@ -130,7 +130,8 @@ var DecidePress = ( () =>
 	// (the press's record in the bug report details says why), and how long it stays on
 	const FLASH = { ok: '#66c0f4', nothingDone: '#e0a100', ms: 300 };
 
-	const PASSED_THROUGH = new Set( [ RESULTS.typing, RESULTS.composing ] );
+	// What KeyGate says to skip for, which is already a result (KEY_RESULT_KINDS lists them as made by the gate)
+	const PASSED_THROUGH = new Set( Object.keys( KEY_RESULT_KINDS ).filter( ( result ) => KEY_RESULT_KINDS[ result ].by.includes( 'gate' ) ) );
 
 	const Decide = ( gate, { site, steamOn, findTarget, now, popupSeenAt = -Infinity, lastUsed, cooldowns } ) =>
 	{

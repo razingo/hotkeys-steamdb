@@ -1,0 +1,20 @@
+# Weekly checks for newer versions of what the workflows and the test tools use. Updates come grouped, one pull
+# request each for the actions and for npm, so they don't pile up. The workflows pin actions to a commit, and the
+# comment after it says which version that is.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: [ '*' ]
+
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      dev-tools:
+        patterns: [ '*' ]

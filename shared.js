@@ -4,7 +4,7 @@
 //
 // Used by most of the other scripts, and the only one background.js loads. The facts about the extension itself: the
 // shortcut actions, the settings, the cooldown lengths, what a stored setting may be, the open-store message,
-// ExtApi and ErrorText. The rulebook for which keys can be used is rulebook.js and the storage is store.js.
+// the results a press can end as, ExtApi and ErrorText. The rulebook for which keys can be used is rulebook.js and the storage is store.js.
 //
 // Top-level names use `var`, not `const`: Firefox runs each content script file separately,
 // and a top-level `const` or `let` from one file can't be seen from the next, so content.js would fail.
@@ -47,8 +47,8 @@ var SETTINGS = ( () =>
 	/**
 	 * A slider setting: a number from min to max in steps. What's stored is made into one the slider can show (in
 	 * range, on a step), and anything that isn't a number gives null, so the default stays.
-	 * unit: how the number is written for people, 'ms' is seconds. onlyWith: the switch whose control shows it.
-	 * @param {string} id @param {{default: number, min: number, max: number, step: number, unit: 'ms', onlyWith?: string}} range
+	 * onlyWith: the switch whose control shows it.
+	 * @param {string} id @param {{default: number, min: number, max: number, step: number, onlyWith?: string}} range
 	 */
 	var Slider = ( id, range ) => ( {
 		id,
@@ -69,7 +69,7 @@ var SETTINGS = ( () =>
 		Switch( 'steamStorePages', true ),
 		// Use your own cooldown for Wishlist, Follow and Ignore instead of the default
 		Switch( 'customCooldown', false ),
-		Slider( 'steamCooldownMs', { ...STEAM_COOLDOWN, unit: 'ms', onlyWith: 'customCooldown' } ),
+		Slider( 'steamCooldownMs', { ...STEAM_COOLDOWN, onlyWith: 'customCooldown' } ),
 	];
 } )();
 
@@ -123,16 +123,17 @@ var StoreRequest = ( url, background ) => ( { type: 'open-store', url, backgroun
 var IsStoreRequest = ( message ) => !!message && message.type === 'open-store';
 
 /**
- * Whether a link may be opened by the Store shortcut: only pages on the Steam store, over https.
- * DecidePress (key-press.js) checks it before Store asks for a tab, and background.js checks it again.
+ * Whether a link may be opened by the Store shortcut: only pages on the Steam store, over https, with no username,
+ * password or port in the address. DecidePress (key-press.js) checks it before Store asks for a tab, and background.js
+ * checks it again.
  * @param {string} url
  */
 var IsSteamStoreLink = ( url ) =>
 {
 	try
 	{
-		const { protocol, hostname } = new URL( url );
-		return protocol === 'https:' && hostname === 'store.steampowered.com';
+		const { protocol, hostname, username, password, port } = new URL( url );
+		return protocol === 'https:' && hostname === 'store.steampowered.com' && username === '' && password === '' && port === '';
 	}
 	catch
 	{
@@ -143,6 +144,30 @@ var IsSteamStoreLink = ( url ) =>
 /** What to say about something that was thrown. Usually an Error, but anything can be thrown. */
 var ErrorText = ( error ) => error instanceof Error ? error.message : String( error );
 
+/**
+ * Every result a shortcut press can end as, and who makes it: the key gate (typing and composing, passed through
+ * by key-press.js), key-press.js itself (`press`), or page-bridge.js (`bridge`, the answers that come later).
+ * `run` says a result that repeats collapses into one record in the key log: `site` is one per site, `site-and-key`
+ * one per site and shortcut. The bug report's sentences for them are in diagnostics.js (KEY_RESULTS), which
+ * Steam pages never load. tests/package-scripts.node.spec.js checks all of these lists against each other.
+ */
+var KEY_RESULT_KINDS = {
+	'done': { by: [ 'press', 'bridge' ] },
+	'typing': { by: [ 'gate' ], run: 'site' },
+	'composing': { by: [ 'gate' ] },
+	'steam-off': { by: [ 'press' ], run: 'site' },
+	'no-target': { by: [ 'press' ] },
+	'not-here': { by: [ 'press' ], run: 'site-and-key' },
+	'cooldown': { by: [ 'press' ] },
+	'not-a-store-link': { by: [ 'press' ] },
+	'no-listener': { by: [ 'press' ] },
+	'waiting': { by: [ 'bridge' ] },
+	'page-unavailable': { by: [ 'bridge' ] },
+	'no-answer': { by: [ 'bridge' ] },
+	'extension-said-no': { by: [ 'bridge' ] },
+	'opened-directly': { by: [ 'bridge' ] },
+};
+
 /** @returns {Settings} */
 var CloneDefaults = () => structuredClone( DEFAULT_SETTINGS );
 
@@ -152,11 +177,18 @@ var CloneDefaults = () => structuredClone( DEFAULT_SETTINGS );
  */
 var NormalizeSettings = ( () =>
 {
+	// Real key names and labels are a few characters ("KeyQ", "Ctrl + Shift + Q"). A synced value much longer than that
+	// is broken or made up, so that shortcut keeps its default.
+	const MAX_KEY_TEXT = 32;
+
 	/** A stored shortcut is either null (turned off) or a full shortcut object. Anything else is ignored. */
 	const IsValidShortcut = ( s ) => s === null || ( !!s && typeof s === 'object' &&
-		typeof s.code === 'string' && s.code !== '' &&
-		typeof s.label === 'string' &&
+		typeof s.code === 'string' && s.code !== '' && s.code.length <= MAX_KEY_TEXT &&
+		typeof s.label === 'string' && s.label.length <= MAX_KEY_TEXT &&
 		[ s.ctrl, s.alt, s.shift, s.meta ].every( ( flag ) => typeof flag === 'boolean' ) );
+
+	/** Only the six fields a shortcut has, so nothing else that came along with a synced one is kept */
+	const Rebuilt = ( s ) => s === null ? null : { code: s.code, label: s.label, ctrl: s.ctrl, alt: s.alt, shift: s.shift, meta: s.meta };
 
 	return ( stored ) =>
 	{
@@ -177,7 +209,7 @@ var NormalizeSettings = ( () =>
 			// A broken entry keeps the default rather than showing up as "undefined" in the settings
 			if( stored.shortcuts && Object.hasOwn( stored.shortcuts, id ) && IsValidShortcut( stored.shortcuts[ id ] ) )
 			{
-				settings.shortcuts[ id ] = stored.shortcuts[ id ];
+				settings.shortcuts[ id ] = Rebuilt( stored.shortcuts[ id ] );
 			}
 		}
 

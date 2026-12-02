@@ -27,6 +27,20 @@ test.describe( 'steamdb.info popup with the SteamDB extension', () =>
 		expect( ( await Clicks( page ) ).navStore ).toBe( 0 );
 	} );
 
+	// A page can fire its own key events, but only a key you pressed counts
+	test( 'a key event made by the page does nothing', async( { page } ) =>
+	{
+		await page.evaluate( () => document.dispatchEvent( new KeyboardEvent( 'keydown', { code: 'KeyQ', key: 'q', bubbles: true } ) ) );
+		await page.evaluate( () => document.dispatchEvent( new KeyboardEvent( 'keydown', { code: 'KeyW', key: 'w', bubbles: true } ) ) );
+
+		expect( await SentMessages( page ) ).toEqual( [] );
+		expect( ( await Clicks( page ) ).wishlist ).toBe( 0 );
+
+		// The same keys pressed for real still work
+		await page.keyboard.press( 'KeyW' );
+		expect( ( await Clicks( page ) ).wishlist ).toBe( 1 );
+	} );
+
 	test( 'W, E and R press Wishlist, Follow and Ignore', async( { page } ) =>
 	{
 		// They share a cooldown, so skip ahead between presses (the page's clock is a pretend one)
@@ -342,6 +356,7 @@ test.describe( 'settings', () =>
 		expect( await page.evaluate( () => window.__opened ) ).toBe( 'https://store.steampowered.com/app/730/' );
 	} );
 
+	// What a broken stored value becomes is tested in settings-store.node.spec.js. This checks the page still works on it.
 	test( 'a broken stored shortcut keeps its default', async( { page } ) =>
 	{
 		const settings = SettingsWith( { shortcuts: { wishlist: { code: 'KeyZ' } } } );
@@ -350,17 +365,5 @@ test.describe( 'settings', () =>
 		await page.keyboard.press( 'KeyW' );
 
 		expect( ( await Clicks( page ) ).wishlist ).toBe( 1 );
-	} );
-
-	test( 'broken stored settings fall back to the defaults', async( { page } ) =>
-	{
-		const settings = { shortcuts: 'nonsense', storeInBackground: 'yes' };
-		await OpenWithContentScript( page, { url: URL, html: SteamDbPage(), storage: { sync: { settings } } } );
-
-		await page.keyboard.press( 'KeyQ' );
-
-		expect( await SentMessages( page ) ).toEqual( [
-			{ type: 'open-store', url: 'https://store.steampowered.com/app/730/', background: true },
-		] );
 	} );
 } );

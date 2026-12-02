@@ -35,3 +35,13 @@ test( 'text on the coloured buttons and keys is readable: at least 4.5:1 on ever
 		expect( Contrast( Colour( text ), Colour( background ) ), `--${text} on --${background}` ).toBeGreaterThanOrEqual( 4.5 );
 	}
 } );
+
+// Every colour is a token in :root, so restyling the page is a change in one place
+test( 'no colour is written out anywhere in options.css except in the :root tokens', () =>
+{
+	const css = Read( 'options.css' );
+	const rest = css.slice( css.indexOf( '}' ) + 1 ).replace( /\/\*[\s\S]*?\*\//g, '' );
+
+	expect( css.trimStart().startsWith( '/*' ) || css.includes( ':root {' ), 'the tokens are first' ).toBe( true );
+	expect( rest.match( /#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(/gi ) ?? [] ).toEqual( [] );
+} );

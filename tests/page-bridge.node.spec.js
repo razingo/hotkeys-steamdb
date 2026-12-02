@@ -333,3 +333,105 @@ test.describe( 'sending with the page\'s edges handed in', () =>
 		expect( edges.seen ).toEqual( [ 'opened directly', 'blue' ] );
 	} );
 } );
+
+// Perform with pretend edges: the order of a press, which is only otherwise tested in a real browser
+test.describe( 'carrying out a press', () =>
+{
+	/** Pretend edges that write what they were asked, in order, into `seen` */
+	const Edges = ( { hold = true, sendStore = () => Promise.resolve( { success: true } ) } = {} ) =>
+	{
+		const seen = [];
+		const records = [];
+
+		return {
+			seen,
+			records,
+			edges: {
+				...( hold && { hold: () => seen.push( 'hold' ) } ),
+				started: () => seen.push( 'started' ),
+				flash: ( element, ok ) => seen.push( `flash ${element} ${ok ? 'blue' : 'amber'}` ),
+				warn: () => seen.push( 'warn' ),
+				start: () => { seen.push( 'start' ); return { id: 'p1', record: ( result ) => records.push( result ), settle: ( result ) => records.push( `settled ${result}` ) }; },
+				follow: ( press, element ) => ( { flash: ( ok ) => seen.push( `follow flash ${element} ${ok}` ), settle: press.settle, setTimer: () => 1, clearTimer: () => {} } ),
+				page: ( element ) => ( { listen: () => () => {}, dispatch: ( name ) => seen.push( `dispatch ${name} on ${element}` ) } ),
+				sendStore: ( url ) => { seen.push( `send ${url}` ); return sendStore( url ); },
+				openDirect: ( url ) => seen.push( `open ${url}` ),
+				click: ( element ) => seen.push( `click ${element}` ),
+			},
+		};
+	};
+
+	test( 'a SteamDB click holds the key, starts the cooldown, flashes, begins the record, clicks, and records the plan\'s own result', () =>
+	{
+		const { seen, records, edges } = Edges();
+
+		PageBridge.Perform( { prevent: true, flash: { element: 'wishlist', ok: true }, result: 'done', run: { click: 'button' } }, edges );
+
+		expect( seen ).toEqual( [ 'hold', 'started', 'flash wishlist blue', 'start', 'click button' ] );
+		expect( records ).toEqual( [ 'done' ] );
+	} );
+
+	test( 'a press sent to Steam\'s page doesn\'t flash first: the page\'s answer does, and the record says waiting until then', () =>
+	{
+		const { seen, records, edges } = Edges();
+
+		PageBridge.Perform( { prevent: true, result: null, run: { send: 'hotkeys-steamdb:capsule-ignore', element: 'capsule', flash: 'game' } }, edges );
+
+		expect( seen ).toEqual( [ 'hold', 'started', 'start', 'dispatch hotkeys-steamdb:capsule-ignore on capsule' ] );
+		expect( records ).toEqual( [ 'waiting' ] );
+	} );
+
+	test( 'opening a store page asks the extension for it, and records waiting until it answers', async() =>
+	{
+		const { seen, records, edges } = Edges();
+
+		PageBridge.Perform( { prevent: true, result: null, run: { open: 'https://store.steampowered.com/app/730/', flash: 'game' } }, edges );
+
+		expect( seen ).toEqual( [ 'hold', 'started', 'start', 'send https://store.steampowered.com/app/730/' ] );
+		expect( records ).toEqual( [ 'waiting' ] );
+
+		await new Promise( ( done ) => setTimeout( done, 0 ) );
+		expect( seen.slice( 4 ) ).toEqual( [ 'follow flash game true' ] );
+		expect( records ).toEqual( [ 'waiting', 'settled done' ] );
+	} );
+
+	test( 'with the extension gone, the page opens the link itself', () =>
+	{
+		const { seen, records, edges } = Edges( { sendStore: () => { throw new Error( 'Extension context invalidated.' ); } } );
+
+		PageBridge.Perform( { prevent: true, result: null, run: { open: 'https://store.steampowered.com/app/730/', flash: 'game' } }, edges );
+
+		expect( seen ).toContain( 'open https://store.steampowered.com/app/730/' );
+		expect( records ).toEqual( [ 'opened-directly' ] );
+	} );
+
+	test( 'a press that does nothing still flashes amber, warns when asked, and records the plan\'s result without running anything', () =>
+	{
+		const { seen, records, edges } = Edges();
+
+		PageBridge.Perform( { prevent: true, flash: { element: 'game', ok: false }, warn: true, result: 'no-listener' }, edges );
+
+		expect( seen ).toEqual( [ 'hold', 'started', 'flash game amber', 'warn', 'start' ] );
+		expect( records ).toEqual( [ 'no-listener' ] );
+	} );
+
+	test( 'a key that is left to the page, or has no key event to hold, isn\'t held', () =>
+	{
+		const left = Edges();
+		PageBridge.Perform( { prevent: false, result: 'not-here' }, left.edges );
+		expect( left.seen ).toEqual( [ 'started', 'start' ] );
+
+		// A press that waited for SteamDB's popup was held when it began, so there's no event to hold now
+		const waited = Edges( { hold: false } );
+		PageBridge.Perform( { prevent: true, result: 'done', run: { click: 'button' } }, waited.edges );
+		expect( waited.seen ).toEqual( [ 'started', 'start', 'click button' ] );
+	} );
+
+	test( 'a way to run it doesn\'t know is refused before anything is done', () =>
+	{
+		const { seen, edges } = Edges();
+
+		expect( () => PageBridge.Perform( { prevent: true, result: null, run: { teleport: 'x' } }, edges ) ).toThrow( /doesn't know how to run teleport/ );
+		expect( seen ).toEqual( [] );
+	} );
+} );

@@ -158,13 +158,44 @@ test( 'each script shares exactly these names, and nothing leaks', () =>
 	}
 } );
 
-// The bug report details explain each result in words. Every module that makes results lists them, so the lists
-// can be checked against KEY_RESULTS both ways: no result without a sentence, no sentence for a result nobody makes.
-test( 'every result a key press can be recorded with has a sentence in KEY_RESULTS, and every sentence a result', () =>
+// KEY_RESULT_KINDS (shared.js) says who makes each result and which ones collapse into a run in the key log. The
+// bug report explains each in words (KEY_RESULTS), and the modules that make results list theirs, so all of these
+// are checked against each other: no result without a maker or a sentence, no maker without a result.
+test( 'every result a key press can be recorded with is in KEY_RESULT_KINDS, made by who it says, and has a sentence in KEY_RESULTS', () =>
 {
 	const sandbox = Shared( 'shared.js', 'rulebook.js', 'page-bridge.js', 'key-press.js', 'diagnostics.js' );
-	const made = new Set( [ ...sandbox.DecidePress.RESULTS, ...sandbox.PageBridge.RESULTS ] );
-	expect( [ ...made ].sort() ).toEqual( Object.keys( sandbox.KEY_RESULTS ).sort() );
+	const kinds = sandbox.KEY_RESULT_KINDS;
+	const MadeBy = ( who ) => Object.keys( kinds ).filter( ( result ) => kinds[ result ].by.includes( who ) ).sort();
+
+	expect( Object.keys( kinds ).sort() ).toEqual( Object.keys( sandbox.KEY_RESULTS ).sort() );
+	expect( [ ...sandbox.DecidePress.RESULTS ].sort(), 'key-press.js' ).toEqual( [ ...MadeBy( 'press' ), ...MadeBy( 'gate' ) ].sort() );
+	expect( [ ...sandbox.PageBridge.RESULTS ].sort(), 'page-bridge.js' ).toEqual( MadeBy( 'bridge' ) );
+} );
+
+test( 'the results that collapse into a run are real results, and say how', () =>
+{
+	const { KEY_RESULT_KINDS } = Shared( 'shared.js' );
+	const collapsing = Object.entries( KEY_RESULT_KINDS ).filter( ( [ , kind ] ) => 'run' in kind );
+
+	expect( collapsing.map( ( [ result ] ) => result ).sort() ).toEqual( [ 'not-here', 'steam-off', 'typing' ] );
+
+	for( const [ result, kind ] of collapsing )
+	{
+		expect( [ 'site', 'site-and-key' ], result ).toContain( kind.run );
+	}
+} );
+
+// SettingsPage says what it wants done as effects, and options.js looks for each by name. One that options.js doesn't
+// know throws, and this keeps the two lists the same, so a new effect can't be added on one side only.
+test( 'options.js handles every effect SettingsPage can ask for, and no other', () =>
+{
+	const typedef = Read( 'settings-page.js' ).replace( /\n\s*\*\s*/g, ' ' );
+	const asked = [ ...typedef.slice( typedef.indexOf( '@typedef {{change:' ), typedef.indexOf( '} SettingsPageEffect' ) ).matchAll( /(?:@typedef \{|\| )\{(\w+):/g ) ].map( ( match ) => match[ 1 ] );
+	const dispatch = Read( 'options.js' );
+	const handled = [ ...dispatch.slice( dispatch.indexOf( 'const Dispatch =' ) ).matchAll( /'(\w+)' in effect/g ) ].map( ( match ) => match[ 1 ] );
+
+	expect( asked.length, 'it found the list' ).toBeGreaterThan( 8 );
+	expect( handled.sort() ).toEqual( asked.sort() );
 } );
 
 // The scripts share names without imports, so each one's "Needs:" line is the map of what it takes from the others.
