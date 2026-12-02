@@ -241,6 +241,29 @@ test.describe( 'the page keeps its shape', () =>
 		expect( outside, 'nothing runs past the right edge' ).toEqual( [] );
 	} );
 
+	test( 'a long message in the status line, a switch label or the unreadable notice wraps at 320 px', async( { page } ) =>
+	{
+		await page.setViewportSize( { width: 320, height: 700 } );
+		await OpenOptionsPage( page );
+
+		const { scroll, client } = await page.evaluate( () =>
+		{
+			const long = 'Something_went_wrong_'.repeat( 8 );
+			document.querySelector( '.status' ).textContent = long;
+			document.querySelector( '.toggle > span' ).textContent = long;
+			const notice = document.querySelector( '.unreadable' );
+
+			if( notice )
+			{
+				notice.hidden = false;
+				notice.textContent = long;
+			}
+
+			return { scroll: document.documentElement.scrollWidth, client: document.documentElement.clientWidth };
+		} );
+
+		expect( scroll, 'no sideways scrolling' ).toBeLessThanOrEqual( client );
+	} );
 	test( 'a long key combination wraps inside its key and nothing sticks out, even at 320 px', async( { page } ) =>
 	{
 		await page.setViewportSize( { width: 320, height: 700 } );

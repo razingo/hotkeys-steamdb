@@ -355,6 +355,11 @@ textarea:focus-visible {
 	box-shadow: inset 0 1px 0 var(--shine), 0 2px 0 var(--warning);
 }
 
+/* Still amber while it's pressed down */
+.key.warned:enabled:active {
+	box-shadow: inset 0 1px 0 var(--shine), 0 1px 0 var(--warning);
+}
+
 /* A small × button: a row's "turn off" and the welcome's "close" */
 .icon-button {
 	width: 28px;
@@ -397,6 +402,10 @@ kbd {
 
 .toggle > span {
 	flex: 1;
+
+	/* A long label or message wraps instead of pushing the switch off the side */
+	min-width: 0;
+	overflow-wrap: anywhere;
 }
 
 /* On/off switch: a checkbox with role="switch", drawn as a track with a sliding knob, placed after the text.
@@ -744,6 +753,7 @@ body:not(.ready) .toggle input[role="switch"]::before {
 	background: var(--bg-top);
 	color: var(--text);
 	font-size: var(--font-sm);
+	overflow-wrap: anywhere;
 
 	/* Out to both edges of the window, whatever the column's width, with a soft shadow above it over the content */
 	box-shadow: 0 0 0 100vmax var(--bg-top), 0 -8px 12px -4px var(--shadow-soft);
@@ -811,8 +821,8 @@ body:not(.ready) .toggle input[role="switch"]::before {
 
 .welcome-close {
 	position: absolute;
-	top: 6px;
-	right: 6px;
+	top: var(--space-1);
+	right: var(--space-1);
 }
 
 /* The settings couldn't be read: above the tabs' content, on every tab, until a read works. A notice in red. */
@@ -822,6 +832,7 @@ body:not(.ready) .toggle input[role="switch"]::before {
 	border-left: 3px solid var(--danger);
 	border-radius: var(--radius);
 	color: var(--danger);
+	overflow-wrap: anywhere;
 }
 
 /* The About tab's bug report details */
@@ -837,11 +848,16 @@ body:not(.ready) .toggle input[role="switch"]::before {
 	margin-top: var(--space-2);
 	padding: var(--space-2);
 	background: var(--bg);
-	border: 1px solid var(--accent-dim);
+	/* The same edge as the slider's track: --accent-dim was about 1.5 to 1 against the page */
+	border: 1px solid var(--muted);
 	border-radius: var(--radius);
 	color: var(--text);
 	font: var(--font-sm)/1.4 var(--mono);
 	resize: vertical;
+}
+
+.details:hover {
+	border-color: var(--accent);
 }
 
 /* Footer: the two link buttons, centred */
