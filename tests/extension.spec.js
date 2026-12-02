@@ -118,9 +118,8 @@ test( 'in a Steam store list, the packaged extension picks "Add to your wishlist
 	await expect.poll( async() =>
 	{
 		await page.keyboard.press( 'KeyW' );
-		await page.waitForTimeout( 100 );
 		return page.evaluate( () => window.clicks.wishlist.length );
-	}, { timeout: 10_000 } ).toBeGreaterThan( 0 );
+	}, { timeout: 10_000, intervals: [ 100 ] } ).toBeGreaterThan( 0 );
 
 	expect( ( await page.evaluate( () => window.clicks.wishlist ) )[ 0 ] ).toBe( '111' );
 	await expect.poll( Results ).toEqual( expect.arrayContaining( [ 'wishlist done' ] ) );
@@ -133,9 +132,8 @@ const HoverAndPressUntil = async( page, selector, key, Counter ) =>
 	await expect.poll( async() =>
 	{
 		await page.keyboard.press( key );
-		await page.waitForTimeout( 150 );
 		return page.evaluate( Counter );
-	}, { timeout: 10_000 } ).toBeGreaterThan( 0 );
+	}, { timeout: 10_000, intervals: [ 150 ] } ).toBeGreaterThan( 0 );
 };
 
 test( 'on Steam\'s front page, the packaged extension uses a capsule\'s "..." menu', async() =>

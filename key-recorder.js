@@ -179,6 +179,12 @@ var { RecordKey, RECORDER_START } = ( () =>
 			return Result( {}, null, false );
 		}
 
+		// Chrome sends a keydown with no key name for a pick from its autofill list. Not a key press: leave it be.
+		if( typeof event.key !== 'string' )
+		{
+			return Result( {}, null, false );
+		}
+
 		const noModifiers = !event.ctrlKey && !event.altKey && !event.shiftKey && !event.metaKey;
 
 		if( event.key === 'Escape' && noModifiers )

@@ -26,6 +26,12 @@
 	--column: 520px;
 	--gutter: 16px;
 
+	/* The spacing scale: padding, margins and gaps are one of these, or 0, 1px or 2px */
+	--space-1: 4px;
+	--space-2: 8px;
+	--space-3: 12px;
+	--space-4: 16px;
+
 	/* One corner size for everything but the round switch */
 	--radius: 3px;
 
@@ -81,7 +87,7 @@ body {
 	margin: 0;
 	background: var(--bg);
 	color: var(--text);
-	font: 14px/1.45 "Motiva Sans", "Segoe UI", Arial, Helvetica, sans-serif;
+	font: var(--font-base)/1.45 "Motiva Sans", "Segoe UI", Arial, Helvetica, sans-serif;
 }
 
 /* Heard by screen readers but not drawn. The status line uses it too, when it only repeats what's on the screen
@@ -100,7 +106,7 @@ body {
 
 .topbar {
 	/* The band spans the window; what's in it lines up with the content column below */
-	padding: 16px max(var(--gutter), calc((100% - var(--column)) / 2 + var(--gutter))) 0;
+	padding: var(--space-4) max(var(--gutter), calc((100% - var(--column)) / 2 + var(--gutter))) 0;
 	background: linear-gradient(to bottom, var(--bg-top) 0%, var(--topbar-bottom) 100%);
 	border-bottom: 1px solid var(--edge);
 }
@@ -115,12 +121,12 @@ body {
 
 .tabs {
 	display: flex;
-	gap: 4px;
-	margin-top: 12px;
+	gap: var(--space-1);
+	margin-top: var(--space-3);
 }
 
 .tabs [role="tab"] {
-	padding: 8px 14px;
+	padding: var(--space-2) var(--space-3);
 	background: none;
 	border: none;
 	border-bottom: 3px solid transparent;
@@ -147,11 +153,11 @@ main {
 	width: 100%;
 	max-width: var(--column);
 	margin: 0 auto;
-	padding: 4px var(--gutter) 16px;
+	padding: var(--space-1) var(--gutter) var(--space-4);
 }
 
 h2 {
-	margin: 18px 0 8px;
+	margin: var(--space-4) 0 var(--space-2);
 	color: var(--muted);
 	font-size: var(--font-xs);
 	font-weight: 600;
@@ -164,7 +170,7 @@ p {
 }
 
 p + p {
-	margin-top: 8px;
+	margin-top: var(--space-2);
 }
 
 strong {
@@ -189,7 +195,7 @@ strong {
 }
 
 .panel {
-	padding: 12px;
+	padding: var(--space-3);
 }
 
 .notice {
@@ -200,7 +206,7 @@ strong {
 /* Shortcut list */
 
 .shortcuts {
-	margin: 0 0 8px;
+	margin: 0 0 var(--space-2);
 	padding: 0;
 	list-style: none;
 }
@@ -209,8 +215,8 @@ strong {
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
-	gap: 8px;
-	padding: 10px 12px;
+	gap: var(--space-2);
+	padding: var(--space-2) var(--space-3);
 }
 
 .row + .row {
@@ -222,8 +228,8 @@ strong {
 	flex: 1 1 140px;
 	flex-direction: column;
 	min-width: 0;
+	overflow-wrap: anywhere;
 }
-
 
 /* A shortcut's or an option's name: the same colour in both lists */
 .row-name,
@@ -234,7 +240,7 @@ strong {
 .row-controls {
 	display: flex;
 	align-items: center;
-	gap: 4px;
+	gap: var(--space-1);
 }
 
 /* The two lines under a row. They sit the same distance below it (no margin of their own: p + p above would give the
@@ -243,6 +249,9 @@ strong {
 .row-warning {
 	flex-basis: 100%;
 	margin: 0;
+
+	/* A refusal can name a long key */
+	overflow-wrap: anywhere;
 
 	/* A second line starts under the text, not under the sign */
 	padding-left: 1.3em;
@@ -272,6 +281,14 @@ button {
 	cursor: pointer;
 }
 
+a {
+	color: var(--accent);
+}
+
+a:hover {
+	color: var(--text-strong);
+}
+
 a:focus-visible,
 button:focus-visible,
 input:focus-visible,
@@ -284,7 +301,7 @@ textarea:focus-visible {
 .key {
 	/* Wide enough for "Press a key…", so the box doesn't grow while a key is being recorded */
 	min-width: 120px;
-	padding: 5px 10px;
+	padding: var(--space-1) var(--space-2);
 	background: linear-gradient(to bottom, var(--key-top) 0%, var(--key-bg) 100%);
 	border: 1px solid var(--key-border);
 	border-radius: var(--radius);
@@ -293,6 +310,10 @@ textarea:focus-visible {
 	font-family: var(--mono);
 	font-size: var(--font-md);
 	text-align: center;
+
+	/* A very long combination wraps inside the key instead of pushing the page sideways */
+	max-width: 100%;
+	overflow-wrap: anywhere;
 }
 
 /* Only while it can be clicked: a locked key (settings couldn't be read) stays still */
@@ -357,7 +378,7 @@ textarea:focus-visible {
 }
 
 kbd {
-	padding: 0 4px;
+	padding: 0 var(--space-1);
 	background: var(--key-bg);
 	border: 1px solid var(--key-border);
 	border-radius: var(--radius);
@@ -369,8 +390,8 @@ kbd {
 .toggle {
 	display: flex;
 	align-items: center;
-	gap: 10px;
-	padding: 10px 12px;
+	gap: var(--space-2);
+	padding: var(--space-2) var(--space-3);
 	cursor: pointer;
 }
 
@@ -479,6 +500,10 @@ body:not(.ready) .toggle input[role="switch"]::before {
 	transform: translateY(1px);
 }
 
+.tabs [role="tab"] {
+	transition: color var(--t-fast), background-color var(--t-fast), border-bottom-color var(--t-fast);
+}
+
 @media (prefers-reduced-motion: reduce) {
 	.toggle input[role="switch"],
 	.toggle input[role="switch"]::before,
@@ -519,8 +544,8 @@ body:not(.ready) .toggle input[role="switch"]::before {
 .slider-setting {
 	display: flex;
 	flex-direction: column;
-	gap: 6px;
-	padding: 2px 12px 12px;
+	gap: var(--space-2);
+	padding: 2px var(--space-3) var(--space-3);
 }
 
 /* display: flex above would show it even while it's hidden */
@@ -540,7 +565,7 @@ body:not(.ready) .toggle input[role="switch"]::before {
 	display: flex;
 	align-items: baseline;
 	justify-content: space-between;
-	gap: 8px;
+	gap: var(--space-2);
 }
 
 .slider-value {
@@ -594,8 +619,8 @@ body:not(.ready) .toggle input[role="switch"]::before {
 	width: var(--knob);
 	height: var(--knob);
 
-	/* Centred on the 4px inside of the track */
-	margin-top: -5px;
+	/* Centred on the 4px inside of the track, whatever size the knob is */
+	margin-top: calc( ( 4px - var(--knob) ) / 2 );
 	background: var(--text-strong);
 	border: none;
 	border-radius: 50%;
@@ -662,21 +687,21 @@ body:not(.ready) .toggle input[role="switch"]::before {
 
 /* Asked when sync is turned back on and the synced settings differ from this browser's */
 .sync-choice {
-	margin-top: 8px;
+	margin-top: var(--space-2);
 }
 
 .sync-choice-buttons {
 	display: flex;
 	flex-wrap: wrap;
-	gap: 8px;
-	margin: 10px 0 8px;
+	gap: var(--space-2);
+	margin: var(--space-2) 0 var(--space-2);
 }
 
 .actions {
 	display: flex;
 	align-items: center;
-	gap: 12px;
-	margin-top: 18px;
+	gap: var(--space-3);
+	margin-top: var(--space-4);
 }
 
 /* Steam's dark blue button, also the footer's GitHub link */
@@ -694,7 +719,7 @@ body:not(.ready) .toggle input[role="switch"]::before {
 
 .btn-steam {
 	flex-shrink: 0;
-	padding: 6px 14px;
+	padding: var(--space-2) var(--space-3);
 	border: none;
 	border-radius: var(--radius);
 	white-space: nowrap;
@@ -714,7 +739,7 @@ body:not(.ready) .toggle input[role="switch"]::before {
 	bottom: 0;
 	/* The shadow above reaches about 20px up, so the last button isn't left under it */
 	margin: 20px calc(-1 * var(--gutter)) 0;
-	padding: 8px var(--gutter);
+	padding: var(--space-2) var(--gutter);
 	border-top: 1px solid var(--edge);
 	background: var(--bg-top);
 	color: var(--text);
@@ -761,7 +786,7 @@ body:not(.ready) .toggle input[role="switch"]::before {
 /* The two notices above a tab's content: the welcome and the unreadable settings */
 .welcome,
 .unreadable {
-	margin: 16px 0 12px;
+	margin: var(--space-4) 0 var(--space-3);
 }
 
 /* Shown once, after installing (options.html?welcome). A notice like the others, with room for its × (28px and a gap) */
@@ -781,7 +806,7 @@ body:not(.ready) .toggle input[role="switch"]::before {
 }
 
 .welcome p {
-	margin: 6px 0 0;
+	margin: var(--space-2) 0 0;
 }
 
 .welcome-close {
@@ -792,7 +817,7 @@ body:not(.ready) .toggle input[role="switch"]::before {
 
 /* The settings couldn't be read: above the tabs' content, on every tab, until a read works. A notice in red. */
 .unreadable {
-	padding: 10px 12px;
+	padding: var(--space-2) var(--space-3);
 	background: var(--danger-dim);
 	border-left: 3px solid var(--danger);
 	border-radius: var(--radius);
@@ -803,38 +828,30 @@ body:not(.ready) .toggle input[role="switch"]::before {
 .report-buttons {
 	display: flex;
 	flex-wrap: wrap;
-	gap: 8px;
-	margin-top: 10px;
+	gap: var(--space-2);
+	margin-top: var(--space-2);
 }
 
 .details {
 	width: 100%;
-	margin-top: 10px;
-	padding: 8px;
+	margin-top: var(--space-2);
+	padding: var(--space-2);
 	background: var(--bg);
 	border: 1px solid var(--accent-dim);
 	border-radius: var(--radius);
 	color: var(--text);
-	font: 12px/1.4 var(--mono);
+	font: var(--font-sm)/1.4 var(--mono);
 	resize: vertical;
 }
 
-/* Footer with Steam's green purchase-style button */
-
-a {
-	color: var(--accent);
-}
-
-a:hover {
-	color: var(--text-strong);
-}
+/* Footer: the two link buttons, centred */
 
 .bottombar {
 	display: flex;
 	flex-wrap: wrap;
 	justify-content: center;
-	gap: 10px;
-	padding: 12px var(--gutter);
+	gap: var(--space-2);
+	padding: var(--space-3) var(--gutter);
 	background: var(--bg-top);
 	border-top: 1px solid var(--edge);
 }
@@ -843,8 +860,8 @@ a:hover {
 .btn-footer {
 	display: inline-flex;
 	align-items: center;
-	gap: 8px;
-	padding: 8px 18px;
+	gap: var(--space-2);
+	padding: var(--space-2) var(--space-4);
 	border-radius: var(--radius);
 	font-size: var(--font-base);
 	text-decoration: none;

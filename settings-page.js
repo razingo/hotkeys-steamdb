@@ -1,6 +1,6 @@
 'use strict';
 
-// Needs: SHORTCUT_ACTIONS, SETTINGS and CloneDefaults from shared.js; PLATFORM, ModifierNames, FormatShortcut and
+// Needs: SHORTCUT_ACTIONS, SETTINGS, IsInUse and CloneDefaults from shared.js; PLATFORM, ModifierNames, FormatShortcut and
 // JudgeSettings from rulebook.js; RecordKey and RECORDER_START from key-recorder.js
 //
 // Everything the settings page decides, as plain functions, so tests can feed them events and check what comes
@@ -421,7 +421,7 @@ var { SETTINGS_PAGE_START, SettingsPage, RowView, SecondsText, ApplyChange, Page
 		return {
 			switches: Object.fromEntries( Of( 'switch' ).map( ( { id } ) => [ id, { checked: settings[ id ], disabled } ] ) ),
 			sliders: Object.fromEntries( Of( 'slider' ).map( ( setting ) => [ setting.id, {
-				hidden: !!setting.onlyWith && !settings[ setting.onlyWith ],
+				hidden: !IsInUse( setting, settings ),
 				disabled,
 				...SliderView( setting, state.sliders[ setting.id ] ?? settings[ setting.id ] ),
 			} ] ) ),

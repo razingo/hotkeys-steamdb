@@ -53,6 +53,16 @@ test( 'clicking a row starts waiting, a key saves it and stops waiting', async()
 	expect( state.waiting ).toBeNull();
 } );
 
+// Chrome sends a keydown with no key name when you pick something from a browser autofill list, so it must not throw
+test( 'a key event with no key name is ignored while a row is waiting, and the row keeps waiting', async() =>
+{
+	const { state, effects, handled } = await Feed( page, [ Click( 'follow' ), { type: 'keydown', code: '', ctrlKey: false, altKey: false, shiftKey: false, metaKey: false } ] );
+
+	expect( effects ).toEqual( [] );
+	expect( state.waiting ).toBe( 'follow' );
+	expect( handled[ 1 ] ).toBe( false );
+} );
+
 test( 'clicking the waiting row again stops it, clicking another row moves to that one', async() =>
 {
 	expect( ( await Feed( page, [ Click( 'follow' ), Click( 'follow' ) ] ) ).state.waiting ).toBeNull();

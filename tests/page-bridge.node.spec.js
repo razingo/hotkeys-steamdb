@@ -354,7 +354,7 @@ test.describe( 'carrying out a press', () =>
 				start: () => { seen.push( 'start' ); return { id: 'p1', record: ( result ) => records.push( result ), settle: ( result ) => records.push( `settled ${result}` ) }; },
 				follow: ( press, element ) => ( { flash: ( ok ) => seen.push( `follow flash ${element} ${ok}` ), settle: press.settle, setTimer: () => 1, clearTimer: () => {} } ),
 				page: ( element ) => ( { listen: () => () => {}, dispatch: ( name ) => seen.push( `dispatch ${name} on ${element}` ) } ),
-				sendStore: ( url ) => { seen.push( `send ${url}` ); return sendStore( url ); },
+				sendStore: ( url, background ) => { seen.push( `send ${url}${background === false ? ' in front' : ''}` ); return sendStore( url ); },
 				openDirect: ( url ) => seen.push( `open ${url}` ),
 				click: ( element ) => seen.push( `click ${element}` ),
 			},
@@ -393,6 +393,15 @@ test.describe( 'carrying out a press', () =>
 		await new Promise( ( done ) => setTimeout( done, 0 ) );
 		expect( seen.slice( 4 ) ).toEqual( [ 'follow flash game true' ] );
 		expect( records ).toEqual( [ 'waiting', 'settled done' ] );
+	} );
+
+	test( 'the plan says whether the tab opens in the background, and that goes to the extension as it is', () =>
+	{
+		const { seen, edges } = Edges();
+
+		PageBridge.Perform( { prevent: true, result: null, run: { open: 'https://store.steampowered.com/app/730/', background: false, flash: 'game' } }, edges );
+
+		expect( seen ).toContain( 'send https://store.steampowered.com/app/730/ in front' );
 	} );
 
 	test( 'with the extension gone, the page opens the link itself', () =>

@@ -315,11 +315,11 @@ var PageBridge = ( () =>
 	 *  - started: the cooldown starts. flash( element, ok ) and warn(): what the plan asks to show and say.
 	 *  - start(): begins the press's record, giving back { id, record, settle }
 	 *  - follow( press, element ) and page( element ): the edges for OpenStore and SendEvent
-	 *  - sendStore( url ), openDirect( url ) and click( element ): asking background.js, opening a tab, a SteamDB click
+	 *  - sendStore( url, background ), openDirect( url ) and click( element ): asking background.js, opening a tab, a SteamDB click
 	 * @typedef {{hold?: () => void, started: () => void, flash: ( element: HTMLElement, ok: boolean ) => void, warn: () => void,
 	 *   start: () => {id: string, record: ( result: string ) => void, settle: ( result: string ) => void},
 	 *   follow: ( press: object, element: HTMLElement ) => FollowEdges, page: ( element: HTMLElement ) => {listen: SendEdges['listen'], dispatch: SendEdges['dispatch']},
-	 *   sendStore: ( url: string ) => Promise<{success?: boolean}>|undefined, openDirect: ( url: string ) => void, click: ( element: HTMLElement ) => void}} PerformEdges
+	 *   sendStore: ( url: string, background: boolean ) => Promise<{success?: boolean}>|undefined, openDirect: ( url: string ) => void, click: ( element: HTMLElement ) => void}} PerformEdges
 	 */
 
 	/**
@@ -364,7 +364,7 @@ var PageBridge = ( () =>
 		}
 		else if( 'open' in run )
 		{
-			press.record( OpenStore( { ...edges.follow( press, run.flash ), send: () => edges.sendStore( run.open ), openDirect: () => edges.openDirect( run.open ) } ) );
+			press.record( OpenStore( { ...edges.follow( press, run.flash ), send: () => edges.sendStore( run.open, run.background ), openDirect: () => edges.openDirect( run.open ) } ) );
 		}
 		else if( 'click' in run )
 		{

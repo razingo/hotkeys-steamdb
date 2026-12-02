@@ -61,22 +61,26 @@ test( 'steam-page-click.js answers every event page-bridge.js can send, named af
 			element.dataset.dsAppid = '123';
 			document.body.append( element );
 			const heard = [];
+			let firstAnswer;
+			const answered = new Promise( ( resolve ) => { firstAnswer = resolve; } );
 
 			for( const answer of names )
 			{
-				document.addEventListener( `hotkeys-steamdb:${answer}:${id}`, () => heard.push( answer ) );
+				document.addEventListener( `hotkeys-steamdb:${answer}:${id}`, () =>
+				{
+					heard.push( answer );
+					firstAnswer();
+				} );
 			}
 
 			element.dataset[ attributes.press ] = id;
 			element.dataset[ attributes.wait ] = '50';
 			element.dispatchEvent( new CustomEvent( event, { bubbles: true } ) );
-			const deadline = Date.now() + 2000;
 
-			while( !heard.length && Date.now() < deadline )
-			{
-				await new Promise( ( resolve ) => setTimeout( resolve, 10 ) );
-			}
+			// The first answer ends the wait. Two seconds is only how long to give up if none ever comes.
+			await Promise.race( [ answered, new Promise( ( resolve ) => setTimeout( resolve, 2000 ) ) ] );
 
+			// A second answer would be the failure, and there's nothing to wait for: give one a moment to show up
 			await new Promise( ( resolve ) => setTimeout( resolve, 60 ) );
 			results[ event ] = heard;
 		}

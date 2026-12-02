@@ -173,7 +173,7 @@ test( 'opened after installing, the page welcomes you and says to reload a tab o
 	await expect( welcome ).toContainText( 'If a key does nothing in a tab that was open before installing, reload that tab' );
 	await expect( welcome.getByRole( 'link', { name: 'SteamDB extension' } ) ).toHaveAttribute( 'href', 'https://github.com/SteamDatabase/BrowserExtension' );
 
-	await page.getByRole( 'button', { name: 'Close the welcome' } ).click();
+	await page.getByRole( 'button', { name: 'Close' } ).click();
 	await expect( welcome ).toBeHidden();
 	await expect( page.getByRole( 'tab', { name: 'Shortcuts' } ) ).toBeFocused();
 

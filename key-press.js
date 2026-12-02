@@ -74,7 +74,7 @@ var KeyGate = ( () =>
  *    asked of background.js, flashes once the answer comes instead (page-bridge.js), so blue always means it happened.
  *  - warn: the press can't work because of this extension, not the page (the page script has no listener for it), so
  *    it's worth a line in the console
- *  - run: open a store page, click a button right here (SteamDB), or send an event to steam-page-click.js
+ *  - run: open a store page (in the background or in front, as your setting says), click a button right here (SteamDB), or send an event to steam-page-click.js
  *  - wait: on SteamDB, no popup right now but there was one a moment ago, so it's probably being redrawn. Keep the
  *    key and wait this many ms for it to come back, then decide again. If it doesn't, the plan's result stands.
  * @typedef {object} PressPlan
@@ -84,7 +84,7 @@ var KeyGate = ( () =>
  * @property {boolean} [warn]
  * @property {string} [cooldown]
  * @property {{element: HTMLElement, ok: boolean}} [flash]
- * @property {{open: string, flash: HTMLElement} | {click: HTMLElement} | {send: string, element: HTMLElement, flash: HTMLElement}} [run]
+ * @property {{open: string, background: boolean, flash: HTMLElement} | {click: HTMLElement} | {send: string, element: HTMLElement, flash: HTMLElement}} [run]
  * @property {number} [wait]
  */
 
@@ -96,7 +96,7 @@ var KeyGate = ( () =>
  * same clock, read before this press searched. Returns null when there's nothing to record: repeats, keys that aren't your
  * shortcuts, and typing on Steam while it's turned off.
  * @param {{action?: string, skip?: string}} gate
- * @param {{site: 'steam'|'steamdb', steamOn: boolean, findTarget: () => HoverTarget|null, now: number, popupSeenAt?: number, lastUsed: Record<string, number>, cooldowns: Record<string, number>}} context
+ * @param {{site: 'steam'|'steamdb', steamOn: boolean, background?: boolean, findTarget: () => HoverTarget|null, now: number, popupSeenAt?: number, lastUsed: Record<string, number>, cooldowns: Record<string, number>}} context
  * @returns {PressPlan|null}
  */
 var DecidePress = ( () =>
@@ -133,7 +133,7 @@ var DecidePress = ( () =>
 	// What KeyGate says to skip for, which is already a result (KEY_RESULT_KINDS lists them as made by the gate)
 	const PASSED_THROUGH = new Set( Object.keys( KEY_RESULT_KINDS ).filter( ( result ) => KEY_RESULT_KINDS[ result ].by.includes( 'gate' ) ) );
 
-	const Decide = ( gate, { site, steamOn, findTarget, now, popupSeenAt = -Infinity, lastUsed, cooldowns } ) =>
+	const Decide = ( gate, { site, steamOn, background = true, findTarget, now, popupSeenAt = -Infinity, lastUsed, cooldowns } ) =>
 	{
 		const { action } = gate;
 
@@ -206,7 +206,7 @@ var DecidePress = ( () =>
 		switch( way.run )
 		{
 			case 'open':
-				return { ...go, run: { open: todo.href, flash: todo.flash } };
+				return { ...go, run: { open: todo.href, background, flash: todo.flash } };
 
 			// On SteamDB
 			case 'click':
@@ -283,7 +283,7 @@ var PressSession = ( { site, findTarget, now = () => performance.now() } ) =>
 		const at = now();
 
 		// popupSeenAt is read here, before this press searches the page
-		return { at, plan: DecidePress( gate, { site, steamOn: settings.steamStorePages, findTarget: Find, now: at, popupSeenAt, lastUsed, cooldowns: CooldownsOf( settings ) } ) };
+		return { at, plan: DecidePress( gate, { site, steamOn: settings.steamStorePages, background: settings.storeInBackground, findTarget: Find, now: at, popupSeenAt, lastUsed, cooldowns: CooldownsOf( settings ) } ) };
 	};
 
 	/** The plan is being carried out: its cooldown starts */
