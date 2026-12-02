@@ -1,7 +1,8 @@
 name: Release
 
-# Pushing a tag like v1.8.1 to a commit on main makes the GitHub release: the tests run, the ZIP is built, and that
-# exact ZIP is attached, with the version's CHANGELOG section as the notes. So what people download is what was tested.
+# Pushing a tag like v1.8.1 to a commit on main makes the GitHub release: the tests run (the same workflow every pull
+# request runs, tests.yml), the ZIP is built, and it is attached with the version's CHANGELOG section as the notes.
+# The ZIP is built the same way every time, so it is the one the tests ran against.
 # Raise the version with bump.ps1 and merge first; the tag has to match manifest.json and the newest CHANGELOG heading.
 
 on:
@@ -12,24 +13,15 @@ permissions:
   contents: read
 
 jobs:
-  release:
+  check:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
-
-    # Only this job may write, and only to create the release
-    permissions:
-      contents: write
+    timeout-minutes: 5
 
     steps:
       - uses: actions/checkout@v5
         with:
           # The whole history, to check the tag is on main
           fetch-depth: 0
-
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 24
-          cache: npm
 
       - name: Check the tag, the version and the changelog agree
         run: |
@@ -51,20 +43,24 @@ jobs:
             exit 1
           fi
 
-          echo "VERSION=$version" >> "$GITHUB_ENV"
+  tests:
+    needs: check
+    uses: ./.github/workflows/tests.yml
 
-      - name: Install test tools
-        run: npm ci
+  release:
+    needs: tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
 
-      - name: Install Chromium and Firefox
-        run: npx playwright install --with-deps chromium firefox
+    # Only this job may write, and only to create the release
+    permissions:
+      contents: write
 
-      # The tests build the ZIP first (tests/global-setup.js runs build.ps1), and that build is what gets released
-      - name: Build and run tests in Chromium and Firefox
-        run: npm test
+    steps:
+      - uses: actions/checkout@v5
 
-      - name: Check the build with Firefox's validator
-        run: npm run lint
+      - name: Build the ZIP
+        run: pwsh -File build.ps1
 
       - name: Take the release notes from the changelog
         run: |
@@ -75,12 +71,6 @@ jobs:
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" "dist/popup-hotkeys-for-steamdb-$VERSION.zip" --title "$VERSION" --notes-file notes.md --verify-tag
-
-      - name: Keep test traces on failure
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: test-results
-          path: test-results/
-          retention-days: 7
+        run: |
+          version=$(node -p "require('./manifest.json').version")
+          gh release create "$GITHUB_REF_NAME" "dist/popup-hotkeys-for-steamdb-$version.zip" --title "$version" --notes-file notes.md --verify-tag

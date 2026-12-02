@@ -4,8 +4,10 @@
 // The README, the bug report form and docs/ARCHITECTURE.md checked against the code, so a change to a shortcut, a cooldown
 // or a script can't leave the docs saying the old thing.
 
+const fs = require( 'node:fs' );
+const path = require( 'node:path' );
 const { test, expect } = require( '@playwright/test' );
-const { Shared, Read, SHIPPED, manifest } = require( './helpers' );
+const { ROOT, Shared, Read, SHIPPED, manifest } = require( './helpers' );
 
 // What the stores, the About tab and the README say the extension does, checked against the shortcut list
 test( 'every description names every shortcut, and the stores\' one fits their limit', () =>
@@ -125,5 +127,26 @@ test( 'the README sections the issue forms link to exist', () =>
 		{
 			expect( headings.has( anchor ), `#${anchor} (linked from ${form}) is a README heading` ).toBe( true );
 		}
+	}
+} );
+
+// The list of Node specs in docs/ARCHITECTURE.md: the names before ".node.spec.js", with "package-" standing for the three
+// package checks. Found in the folder, so a new Node spec has to be added to the document too.
+test( 'docs/ARCHITECTURE.md lists every Node spec in tests/', () =>
+{
+	const onDisk = fs.readdirSync( path.join( ROOT, 'tests' ) ).filter( ( file ) => file.endsWith( '.node.spec.js' ) ).map( ( file ) => file.replace( '.node.spec.js', '' ) );
+	const names = [ ...new Set( onDisk.map( ( name ) => name.startsWith( 'package-' ) ? 'package-' : name ) ) ];
+	const doc = Read( 'docs/ARCHITECTURE.md' );
+	const section = doc.slice( doc.indexOf( '## Tests' ) );
+
+	for( const name of names )
+	{
+		expect( section, `${name} is in the Tests section` ).toMatch( new RegExp( `\`${name}\`|\`tests/${name}` ) );
+	}
+
+	// And nothing in the doc points at a spec that isn't there
+	for( const [ , name ] of doc.matchAll( /`tests\/([\w-]+)\.node\.spec\.js`/g ) )
+	{
+		expect( onDisk, `${name} exists` ).toContain( name );
 	}
 } );
