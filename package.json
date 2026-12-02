@@ -4,7 +4,7 @@
 	"description": "Development tools for Popup Hotkeys for SteamDB. The extension itself has no dependencies.",
 	"license": "MIT",
 	"engines": {
-		"node": ">=20"
+		"node": ">=24"
 	},
 	"scripts": {
 		"test": "playwright test",
