@@ -119,7 +119,16 @@ var { KeyLog, SettingsStore } = ( () =>
 		const inTurn = InTurn();
 
 		/** @returns {Promise<KeyRecord[]>} oldest first */
-		const read = async() => ( await ExtApi.storage.local.get( KEY ) )[ KEY ] ?? [];
+		const read = async() =>
+		{
+			const stored = ( await ExtApi.storage.local.get( KEY ) )[ KEY ];
+
+			// Storage is only trusted for what it should hold: a list of records with text in every field the report prints.
+			// Anything else is left out, so one bad value can't stop the log or break the bug report.
+			return Array.isArray( stored )
+				? stored.filter( ( record ) => record && [ 'time', 'site', 'action', 'result' ].every( ( field ) => typeof record[ field ] === 'string' ) )
+				: [];
+		};
 
 		/**
 		 * Applies one change in turn, after the ones before it have landed, and writes only if the list changed. A record

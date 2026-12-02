@@ -86,6 +86,21 @@ test( 'the facts come straight from storage', async() =>
 	expect( text ).toMatch( /\n {2}2026-12-01 10:20:30 steamdb wishlist: no-target \(nothing under the mouse\)$/ );
 } );
 
+test( 'a damaged key log is left out instead of breaking the report', async() =>
+{
+	const good = { id: 'a', time: '2026-12-01T10:20:30.000Z', site: 'steamdb', action: 'wishlist', result: 'no-target' };
+	await Open( { local: { syncSettings: false, recentKeys: [ { id: 'b', site: 'steam', action: 'follow', result: 'ok' }, null, 'x', good ] } } );
+
+	const text = await page.evaluate( () => BugReportText() );
+
+	expect( text ).toMatch( /\n {2}2026-12-01 10:20:30 steamdb wishlist: no-target.*$/ );
+	expect( text ).not.toContain( 'steam follow' );
+
+	await Open( { local: { syncSettings: false, recentKeys: 'broken' } } );
+
+	expect( await page.evaluate( () => BugReportText() ) ).toContain( '(none yet)' );
+} );
+
 // The case a bug report matters most: the settings can't be read. Today's page would show the defaults instead.
 test( 'when storage can\'t be read, the details say so instead of showing the defaults', async() =>
 {
