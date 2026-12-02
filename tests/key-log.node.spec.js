@@ -40,7 +40,16 @@ test.describe( 'KeyLog records', () =>
 
 		expect( record ).toMatchObject( { site: 'steamdb', action: 'store', result: 'done' } );
 		expect( record.id ).toEqual( expect.any( String ) );
+		expect( record.id.length, 'a random part, not only the time and a counter' ).toBeGreaterThan( 20 );
 		expect( new Date( record.time ).toISOString() ).toBe( record.time );
+	} );
+
+	test( 'two presses never get the same id, and the random part differs', async() =>
+	{
+		const [ first, second ] = await page.evaluate( () => [ KeyLog.Start( { action: 'store', site: 'steam' } ).id, KeyLog.Start( { action: 'store', site: 'steam' } ).id ] );
+
+		expect( first ).not.toBe( second );
+		expect( first.split( '-' ).slice( 2 ).join( '-' ), 'the random part' ).not.toBe( second.split( '-' ).slice( 2 ).join( '-' ) );
 	} );
 
 	test( 'a run of typing is one record, so typing a search can\'t push a failed press out', async() =>

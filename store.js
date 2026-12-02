@@ -145,6 +145,9 @@ var { KeyLog, SettingsStore } = ( () =>
 		// Each press's record gets an id, so a failure that comes back later settles that record instead of adding one
 		let started = 0;
 
+		// The id also names the page's answer event, so it has a random part: a store page can't guess it and answer first
+		const Unguessable = () => globalThis.crypto?.randomUUID?.() ?? Math.random().toString( 36 ).slice( 2 ) + Math.random().toString( 36 ).slice( 2 );
+
 		/**
 		 * Begins one press that was one of your shortcuts. record( result ) says what became of it: "done", or why
 		 * nothing happened. settle( result ) is for an answer that comes back after it was recorded: the same record
@@ -153,7 +156,7 @@ var { KeyLog, SettingsStore } = ( () =>
 		 */
 		const Start = ( { action, site } ) =>
 		{
-			const id = `${Date.now().toString( 36 )}-${++started}`;
+			const id = `${Date.now().toString( 36 )}-${++started}-${Unguessable()}`;
 
 			return {
 				id,
