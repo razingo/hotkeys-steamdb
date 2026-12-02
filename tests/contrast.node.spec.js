@@ -108,3 +108,13 @@ test( 'no colour is written out anywhere in options.css except in the :root toke
 	expect( css.trimStart().startsWith( '/*' ) || css.includes( ':root {' ), 'the tokens are first' ).toBe( true );
 	expect( rest.match( /#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(/gi ) ?? [] ).toEqual( [] );
 } );
+
+// Font sizes are tokens too, so the type scale is one list
+test( 'every font size in options.css is a --font token from :root', () =>
+{
+	const rest = css.slice( css.indexOf( '}' ) + 1 ).replace( /\/\*[\s\S]*?\*\//g, '' );
+	const sizes = rest.match( /font-size:[^;]+;/g ) ?? [];
+
+	expect( sizes.length ).toBeGreaterThan( 0 );
+	expect( sizes.filter( ( size ) => !/^font-size: var\(--font-[a-z]+\);$/.test( size ) ) ).toEqual( [] );
+} );

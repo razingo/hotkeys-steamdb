@@ -54,6 +54,15 @@
 	--shadow-button: rgba(0, 0, 0, 0.4);
 	--shadow-text: rgba(0, 0, 0, 0.3);
 
+	/* The type scale: every font size on the page is one of these */
+	--font-xs: 11px;
+	--font-sm: 12px;
+	--font-md: 13px;
+	--font-base: 14px;
+	--font-lg: 15px;
+	--font-xl: 17px;
+	--font-xxl: 18px;
+
 	/* The round knob on the switch and the slider, and how long a colour takes to change */
 	--knob: 14px;
 	--t-fast: 0.15s;
@@ -99,7 +108,7 @@ body {
 .topbar h1 {
 	margin: 0 0 2px;
 	color: var(--text-strong);
-	font-size: 17px;
+	font-size: var(--font-xl);
 	font-weight: 500;
 	letter-spacing: 0.02em;
 }
@@ -116,7 +125,7 @@ body {
 	border: none;
 	border-bottom: 3px solid transparent;
 	color: var(--muted);
-	font-size: 12px;
+	font-size: var(--font-sm);
 	font-weight: 600;
 	letter-spacing: 0.08em;
 	text-transform: uppercase;
@@ -144,7 +153,7 @@ main {
 h2 {
 	margin: 18px 0 8px;
 	color: var(--muted);
-	font-size: 11px;
+	font-size: var(--font-xs);
 	font-weight: 600;
 	letter-spacing: 0.1em;
 	text-transform: uppercase;
@@ -168,7 +177,7 @@ strong {
 }
 
 .small {
-	font-size: 12px;
+	font-size: var(--font-sm);
 }
 
 .panel,
@@ -282,7 +291,7 @@ textarea:focus-visible {
 	box-shadow: inset 0 1px 0 var(--shine), 0 2px 0 var(--key-border);
 	color: var(--text-strong);
 	font-family: var(--mono);
-	font-size: 13px;
+	font-size: var(--font-md);
 	text-align: center;
 }
 
@@ -334,7 +343,7 @@ textarea:focus-visible {
 	border: none;
 	border-radius: var(--radius);
 	color: var(--muted);
-	font-size: 18px;
+	font-size: var(--font-xxl);
 	line-height: 1;
 }
 
@@ -354,7 +363,7 @@ kbd {
 	border-radius: var(--radius);
 	color: var(--text);
 	font-family: var(--mono);
-	font-size: 11px;
+	font-size: var(--font-xs);
 }
 
 .toggle {
@@ -709,7 +718,7 @@ body:not(.ready) .toggle input[role="switch"]::before {
 	border-top: 1px solid var(--edge);
 	background: var(--bg-top);
 	color: var(--text);
-	font-size: 12px;
+	font-size: var(--font-sm);
 
 	/* Out to both edges of the window, whatever the column's width, with a soft shadow above it over the content */
 	box-shadow: 0 0 0 100vmax var(--bg-top), 0 -8px 12px -4px var(--shadow-soft);
@@ -766,7 +775,7 @@ body:not(.ready) .toggle input[role="switch"]::before {
 
 	/* A greeting, not one of the small grey section labels */
 	color: var(--text-strong);
-	font-size: 15px;
+	font-size: var(--font-lg);
 	letter-spacing: 0;
 	text-transform: none;
 }
@@ -837,7 +846,7 @@ a:hover {
 	gap: 8px;
 	padding: 8px 18px;
 	border-radius: var(--radius);
-	font-size: 14px;
+	font-size: var(--font-base);
 	text-decoration: none;
 }
 
