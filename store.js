@@ -225,6 +225,8 @@ var { KeyLog, SettingsStore } = ( () =>
 				return { settings: NormalizeSettings( change( copy ) ?? copy ), syncOn };
 			},
 			same: ( before, after ) => JSON.stringify( before.settings ) === JSON.stringify( after.settings ),
+			// One item called settings. Sync allows 8 KB per item; five shortcuts with their names capped by NormalizeSettings
+			// and four other settings come to under 1 KB at most, so there's no need to split it.
 			write: ( { settings, syncOn } ) => ExtApi.storage[ syncOn ? 'sync' : 'local' ].set( { settings } ),
 		} );
 
