@@ -5,8 +5,9 @@
 #                                                     1.9.0   (an exact version)
 #
 # Writes the version to manifest.json and the bug report form, and adds a section for it at the top of
-# CHANGELOG.md with empty "Fixed" and "For developers" parts. Fill those in, and remove a part you don't need:
-# tests/package.spec.js fails while the newest section still has an empty line in it.
+# CHANGELOG.md with one empty heading to start from: "Fixed" for a patch, "Added" for anything bigger. Fill it in and
+# add the other headings you need (Added, Changed, Fixed, For developers). tests/package-build.node.spec.js fails
+# while the newest section still has an empty line in it.
 # If there's a bump.local.ps1 next to this script (for files kept outside git), it runs last. See the end.
 # The stores refuse a version that isn't higher than the published one, so this refuses those as well.
 
@@ -59,6 +60,12 @@ if( [version] $new -le [version] $current )
 # manifest.json: only the version line changes, the rest keeps its formatting
 $manifestNew = $manifestText -replace "`"version`": `"$( [regex]::Escape( $current ) )`"", "`"version`": `"$new`""
 
+# A -replace that matches nothing changes nothing and says nothing, so check it really did what it should
+if( $manifestNew -eq $manifestText -or ( $manifestNew | ConvertFrom-Json ).version -ne $new )
+{
+	throw "Couldn't change the version line in manifest.json from $current to $new"
+}
+
 # The bug report form's example for "Extension version"
 $formFile = '.github/ISSUE_TEMPLATE/bug_report.yml'
 $form = Read-Text $formFile
@@ -77,7 +84,8 @@ $changelogNew = $null
 
 if( $changelog -notmatch "(?m)^## $( [regex]::Escape( $new ) )$" )
 {
-	$section = "## $new`n`n### Fixed`n`n- `n`n### For developers`n`n- `n`n"
+	$heading = if( $To -eq 'patch' ) { 'Fixed' } else { 'Added' }
+	$section = "## $new`n`n### $heading`n`n- `n`n"
 	$first = $changelog.IndexOf( "`n## " )
 
 	if( $first -lt 0 )

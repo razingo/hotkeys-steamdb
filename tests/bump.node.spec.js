@@ -62,7 +62,7 @@ test( 'it writes the version everywhere and adds an empty changelog section to f
 	// Only the version line changes, and the file stays UTF-8 without a BOM
 	expect( copy.Read( 'manifest.json' ) ).toBe( '{\n\t"manifest_version": 3,\n\t"version": "1.9.0",\n\t"name": "Test"\n}\n' );
 	expect( copy.Read( FORM ) ).toContain( 'placeholder: 1.9.0\n' );
-	expect( copy.Read( 'CHANGELOG.md' ) ).toBe( '# Changelog\n\nWhat changed in each version.\n\n## 1.9.0\n\n### Fixed\n\n- \n\n### For developers\n\n- \n\n## 1.7.5\n\n### Fixed\n\n- Something.\n' );
+	expect( copy.Read( 'CHANGELOG.md' ) ).toBe( '# Changelog\n\nWhat changed in each version.\n\n## 1.9.0\n\n### Added\n\n- \n\n## 1.7.5\n\n### Fixed\n\n- Something.\n' );
 } );
 
 test( 'it refuses a version that isn\'t higher, or anything it doesn\'t understand, and changes nothing', async() =>
@@ -96,6 +96,23 @@ test( 'a local hook runs last with the old and new version, when there is one', 
 	const plain = Copy();
 	plain.Bump( 'patch' );
 	expect( fs.existsSync( path.join( plain.dir, 'hook.txt' ) ) ).toBe( false );
+} );
+
+test( 'a patch starts with a Fixed heading only', async() =>
+{
+	const copy = Copy();
+	copy.Bump( 'patch' );
+
+	expect( copy.Read( 'CHANGELOG.md' ) ).toContain( '## 1.7.6\n\n### Fixed\n\n- \n\n## 1.7.5' );
+} );
+
+test( 'it stops if the version line in manifest.json can\'t be changed', async() =>
+{
+	const copy = Copy();
+	fs.writeFileSync( path.join( copy.dir, 'manifest.json' ), '{\n\t"version" : "1.7.5"\n}\n' );
+
+	expect( () => copy.Bump( 'patch' ) ).toThrow( /Couldn't change the version line/ );
+	expect( copy.Read( FORM ) ).toContain( 'placeholder: 1.7.5' );
 } );
 
 // It used to write manifest.json before checking the form, so a failed bump left the manifest one version ahead

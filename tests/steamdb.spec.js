@@ -2,8 +2,11 @@
 'use strict';
 
 const { test, expect } = require( '@playwright/test' );
-const { OpenWithContentScript, Key, SettingsWith, KeyResults, FLASH, PAST_COOLDOWN_MS, POPUP_WAIT_MS, SettingsReads, SettingsDelivered, FLASH_MS, Clicks, KeysSeenByPage, SentMessages } = require( './helpers' );
+const { OpenWithContentScript, Key, SettingsWith, KeyResults, FLASH, PAST_COOLDOWN_MS, POPUP_WAIT_MS, SettingsDelivered, FLASH_MS, Clicks, KeysSeenByPage, SentMessages } = require( './helpers' );
 const { SteamDbPage } = require( './pages/steamdb' );
+
+/** How many times the settings have been read and handed over so far */
+const SettingsReads = ( page ) => page.evaluate( () => window.__settingsReads );
 
 const URL = 'https://steamdb.info/charts/';
 
@@ -37,7 +40,7 @@ test.describe( 'steamdb.info popup with the SteamDB extension', () =>
 		expect( await KeysSeenByPage( page ) ).toEqual( [] );
 	} );
 
-	// Which actions share a cooldown is checked in key-press.spec.js. This checks a press in the cooldown really does nothing.
+	// Which actions share a cooldown is checked in key-press.node.spec.js. This checks a press in the cooldown really does nothing.
 	test( 'Store has its own cooldown, so a double press opens one tab', async( { page } ) =>
 	{
 		await page.keyboard.press( 'KeyW' );

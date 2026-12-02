@@ -175,16 +175,22 @@ test.describe( 'following one press', () =>
 		follow.Apply( { answer: { success: true } } );
 
 		expect( seen ).toEqual( [ 'blue', 'done' ] );
-		expect( follow.Phase() ).toBe( 'answered' );
 		expect( Pending() ).toBe( 0 );
 	} );
 } );
 
-test( 'each way of doing something in Steam\'s page has its own event, and a combination the page doesn\'t have has none', () =>
+test( 'each way of doing something says what to do, and in Steam\'s page has its own event, and a combination the page doesn\'t have has none', () =>
 {
-	expect( PageBridge.EventFor( 'page-click', 'wishlist' ) ).toBe( 'hotkeys-steamdb:click' );
-	expect( PageBridge.EventFor( 'capsule', 'ignore' ) ).toBe( 'hotkeys-steamdb:capsule-ignore' );
-	expect( PageBridge.EventFor( 'capsule', 'ignoreElsewhere' ) ).toBeUndefined();
+	expect( PageBridge.WayOf( 'open', 'store' ) ).toEqual( { run: 'open' } );
+	expect( PageBridge.WayOf( 'click', 'follow' ) ).toEqual( { run: 'click' } );
+	expect( PageBridge.WayOf( 'page-click', 'wishlist' ) ).toEqual( { run: 'send', event: 'hotkeys-steamdb:click' } );
+	expect( PageBridge.WayOf( 'toggle', 'wishlist' ) ).toEqual( { run: 'send', event: 'hotkeys-steamdb:toggle-wishlist' } );
+	expect( PageBridge.WayOf( 'capsule', 'ignore' ) ).toEqual( { run: 'send', event: 'hotkeys-steamdb:capsule-ignore' } );
+	expect( PageBridge.WayOf( 'capsule', 'ignoreElsewhere' ) ).toEqual( { run: 'send', event: undefined } );
+
+	// A way nobody knows is a send with nothing to send, so key-press.js flashes amber instead of sending it
+	expect( PageBridge.WayOf( 'made-up', 'wishlist' ) ).toEqual( { run: 'send', event: undefined } );
+	expect( PageBridge.EVENTS ).toHaveLength( 5 );
 } );
 
 // Buttons and list rows answer while the event is still being sent, before content.js knows it was sent
@@ -226,4 +232,104 @@ test( 'a page press and a store press give up, and take a late answer, on the sa
 		expect( late ).toEqual( { phase: 'answered', settle: 'done', stop: true } );
 		expect( step( 'answered', answered ) ).toEqual( { phase: 'answered' } );
 	}
+} );
+
+// SendEvent and OpenStore with pretend edges: what content.js does is hand in the page's own listeners, event and
+// messaging, so the whole send runs here without a page
+test.describe( 'sending with the page\'s edges handed in', () =>
+{
+	/** Pretend edges that note what happened. Timers never run, they're only counted. */
+	const Edges = () =>
+	{
+		const seen = [];
+		const listeners = new Map();
+		let timers = 0;
+
+		return {
+			seen,
+			listeners,
+			Timers: () => timers,
+			flash: ( ok ) => seen.push( ok ? 'blue' : 'amber' ),
+			settle: ( result ) => seen.push( result ),
+			setTimer: () => ++timers,
+			clearTimer: () => {},
+			listen: ( type, handler ) =>
+			{
+				listeners.set( type, handler );
+				seen.push( `listen ${type}` );
+				return () => seen.push( `stop ${type}` );
+			},
+		};
+	};
+
+	test( 'SendEvent listens for both answers named after the press, then sends the event with the press and wait attributes', () =>
+	{
+		const edges = Edges();
+		let sent;
+		const record = PageBridge.SendEvent( 'hotkeys-steamdb:click', { id: 'p1' }, { ...edges, dispatch: ( name, attributes ) => { sent = { name, attributes }; } } );
+
+		expect( [ ...edges.listeners.keys() ] ).toEqual( [ 'hotkeys-steamdb:done:p1', 'hotkeys-steamdb:unavailable:p1' ] );
+		expect( sent ).toEqual( { name: 'hotkeys-steamdb:click', attributes: { hotkeysPress: 'p1', hotkeysWait: String( PageBridge.PAGE_WAIT_MS ) } } );
+		expect( record ).toBe( 'waiting' );
+		expect( edges.Timers() ).toBe( 1 );
+	} );
+
+	test( 'SendEvent: a button answers while the event is still being sent, so it is recorded and flashed at once and the listeners go', () =>
+	{
+		const edges = Edges();
+		const record = PageBridge.SendEvent( 'hotkeys-steamdb:click', { id: 'p2' }, { ...edges, dispatch: () => edges.listeners.get( 'hotkeys-steamdb:done:p2' )() } );
+
+		expect( record ).toBe( 'done' );
+		expect( edges.seen ).toContain( 'blue' );
+		expect( edges.seen ).toContain( 'stop hotkeys-steamdb:done:p2' );
+		expect( edges.seen ).toContain( 'stop hotkeys-steamdb:unavailable:p2' );
+		expect( edges.Timers() ).toBe( 0 );
+	} );
+
+	test( 'SendEvent: a menu answers later, which settles the record and flashes once', () =>
+	{
+		const edges = Edges();
+		const record = PageBridge.SendEvent( 'hotkeys-steamdb:capsule-ignore', { id: 'p3' }, { ...edges, dispatch: () => {} } );
+		expect( record ).toBe( 'waiting' );
+
+		edges.listeners.get( 'hotkeys-steamdb:unavailable:p3' )();
+		expect( edges.seen.filter( ( line ) => !line.startsWith( 'listen' ) && !line.startsWith( 'stop' ) ) ).toEqual( [ 'amber', 'page-unavailable' ] );
+	} );
+
+	// The scripts run in their own realm, so their promises need a few turns to settle: wait for a whole one
+	const Flush = () => new Promise( ( done ) => setTimeout( done, 0 ) );
+
+	const Store = ( edges, send ) => PageBridge.OpenStore( { ...edges, send, openDirect: () => edges.seen.push( 'opened directly' ) } );
+
+	test( 'OpenStore: a tab was opened, so it flashes blue and settles done', async() =>
+	{
+		const edges = Edges();
+		const record = Store( edges, () => Promise.resolve( { success: true } ) );
+
+		expect( record ).toBe( 'waiting' );
+		await Flush();
+		expect( edges.seen ).toEqual( [ 'blue', 'done' ] );
+	} );
+
+	test( 'OpenStore: background.js saying no, or its answer being lost, flashes amber and opens nothing more', async() =>
+	{
+		const no = Edges();
+		Store( no, () => Promise.resolve( { success: false } ) );
+		await Flush();
+		expect( no.seen ).toEqual( [ 'amber', 'extension-said-no' ] );
+
+		const lost = Edges();
+		Store( lost, () => Promise.reject( new Error( 'port closed' ) ) );
+		await Flush();
+		expect( lost.seen ).toEqual( [ 'amber', 'no-answer' ] );
+	} );
+
+	test( 'OpenStore: when sending throws (the extension was updated under this tab) the page opens it directly', () =>
+	{
+		const edges = Edges();
+		const record = Store( edges, () => { throw new Error( 'Extension context invalidated.' ); } );
+
+		expect( record ).toBe( 'opened-directly' );
+		expect( edges.seen ).toEqual( [ 'opened directly', 'blue' ] );
+	} );
 } );

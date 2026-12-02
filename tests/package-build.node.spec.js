@@ -1,0 +1,146 @@
+// @ts-check
+'use strict';
+
+// What goes into the ZIP and how the manifest and the settings page load it: the shipped files, the content script order,
+// the version, and that the changelog is filled in. They don't need a browser, so they run once.
+
+const fs = require( 'node:fs' );
+const path = require( 'node:path' );
+const { test, expect } = require( '@playwright/test' );
+const { ROOT, BUILT, ExtensionFiles, Read, SHIPPED, manifest } = require( './helpers' );
+
+test( 'the build has exactly the files the extension needs, the same as in the repository', () =>
+{
+	expect( ExtensionFiles().sort() ).toEqual( SHIPPED );
+
+	for( const file of SHIPPED )
+	{
+		expect( fs.readFileSync( path.join( BUILT, file ) ).equals( fs.readFileSync( path.join( ROOT, file ) ) ), `${file} is the same as in the repository` ).toBe( true );
+	}
+} );
+
+test( 'every file the manifest names is in the build', () =>
+{
+	const named = [
+		...Object.values( manifest.icons ),
+		...Object.values( manifest.action.default_icon ),
+		manifest.action.default_popup,
+		manifest.options_ui.page,
+		manifest.background.service_worker,
+		...manifest.background.scripts,
+		...manifest.content_scripts.flatMap( ( script ) => script.js ),
+	];
+
+	for( const file of named )
+	{
+		expect( SHIPPED, `${file} is in the ZIP` ).toContain( file );
+	}
+} );
+
+test( 'content scripts load their helper scripts first, in order, and only run on SteamDB and the Steam store', () =>
+{
+	const [ script, steamPageClick ] = manifest.content_scripts;
+
+	// Each script needs the ones before it: rulebook.js and store.js use shared.js, key-press.js uses the rulebook and
+	// page-bridge.js, and content.js uses them all
+	expect( script.js ).toEqual( [ 'shared.js', 'rulebook.js', 'store.js', 'hover-target.js', 'page-bridge.js', 'key-press.js', 'content.js' ] );
+	expect( script.matches ).toEqual( [ 'https://steamdb.info/*', 'https://store.steampowered.com/*' ] );
+
+	// Clicks Steam's javascript: links from the page's own context
+	expect( steamPageClick ).toEqual( {
+		matches: [ 'https://store.steampowered.com/*' ],
+		js: [ 'steam-page-click.js' ],
+		run_at: 'document_idle',
+		world: 'MAIN',
+	} );
+	expect( manifest.content_scripts ).toHaveLength( 2 );
+	// storage for the settings and the key log. scripting only so background.js can add the content scripts to tabs
+	// that were already open on install (Chrome doesn't); it gives no access beyond the two sites above.
+	expect( manifest.permissions ).toEqual( [ 'storage', 'scripting' ] );
+	// The same two sites as host permissions, only so background.js can find tabs that were already open on install and
+	// add the content scripts to them: Chrome doesn't count content script sites for that. No other site, ever.
+	expect( manifest.host_permissions ).toEqual( script.matches );
+} );
+
+// steam-page-click.js runs in the page's own context ("world": "MAIN"), which needs Chrome 111. And the background
+// lists scripts for Firefox next to Chrome's service worker: Chrome before 121 refuses to load a manifest like that.
+test( 'the manifest asks for a Chrome version that supports everything it uses', () =>
+{
+	expect( Number( manifest.minimum_chrome_version ) ).toBeGreaterThanOrEqual( manifest.background.scripts ? 121 : 111 );
+	expect( Read( 'README.md' ) ).toContain( `(version ${manifest.minimum_chrome_version} or newer)` );
+} );
+
+test( 'version is a plain x.y.z number, as the stores require', () =>
+{
+	expect( manifest.version ).toMatch( /^\d+\.\d+\.\d+$/ );
+} );
+
+// Nothing tracked should point at someone's own computer: a leftover script once carried a Windows user folder
+test( 'no file in the repository has a path from someone\'s own computer in it', () =>
+{
+	const { execFileSync } = require( 'node:child_process' );
+	const files = execFileSync( 'git', [ 'ls-files' ], { cwd: ROOT, encoding: 'utf8' } ).split( '\n' ).filter( Boolean );
+	const text = files.filter( ( file ) => /\.(js|json|md|html|css|ps1|yml|txt)$/.test( file ) );
+
+	expect( text.length ).toBeGreaterThan( 10 );
+
+	for( const file of text )
+	{
+		expect( Read( file ), file ).not.toMatch( /\b[A-Z]:[\/]+Users[\/]|\/home\/[a-z]|\/Users\/[A-Za-z]/ );
+	}
+} );
+
+test( 'every script and stylesheet options.html loads is packaged, with shared.js first', () =>
+{
+	const html = Read( 'options.html' );
+	const loaded = [ ...html.matchAll( /(?:src|href)="([\w.-]+\.(?:js|css))"/g ) ].map( ( match ) => match[ 1 ] );
+	const packaged = new Set( ExtensionFiles() );
+
+	for( const file of loaded )
+	{
+		expect( packaged.has( file ), `${file} is in the ZIP built by build.ps1` ).toBe( true );
+	}
+
+	// Each script comes after the ones it needs: the rulebook and the store use shared.js, settings-page.js and
+	// diagnostics.js use those, and options.js uses all of them
+	const scripts = loaded.filter( ( file ) => file.endsWith( '.js' ) );
+	expect( scripts[ 0 ] ).toBe( 'shared.js' );
+
+	for( const [ file, needs ] of [ [ 'rulebook.js', [ 'shared.js' ] ], [ 'store.js', [ 'shared.js' ] ], [ 'key-recorder.js', [ 'rulebook.js' ] ], [ 'settings-page.js', [ 'rulebook.js', 'key-recorder.js' ] ],
+		[ 'diagnostics.js', [ 'rulebook.js', 'store.js' ] ], [ 'options.js', [ 'store.js', 'key-recorder.js', 'settings-page.js', 'diagnostics.js' ] ] ] )
+	{
+		expect( scripts.indexOf( file ), `${file} is loaded` ).toBeGreaterThan( 0 );
+
+		for( const before of needs )
+		{
+			expect( scripts.indexOf( before ), `${before} comes before ${file}` ).toBeLessThan( scripts.indexOf( file ) );
+		}
+	}
+} );
+
+// Only the settings page records keys and has a sync switch, so Steam and SteamDB pages don't load those files
+test( 'key-recorder.js, settings-page.js and diagnostics.js aren\'t content scripts', () =>
+{
+	const contentScripts = manifest.content_scripts.flatMap( ( entry ) => entry.js );
+
+	expect( contentScripts ).not.toContain( 'key-recorder.js' );
+	expect( contentScripts ).not.toContain( 'settings-page.js' );
+	expect( contentScripts ).not.toContain( 'diagnostics.js' );
+} );
+
+test( 'the changelog and the bug report form have the manifest\'s version', () =>
+{
+	expect( Read( 'CHANGELOG.md' ).match( /^## (\d+\.\d+\.\d+)/m )[ 1 ] ).toBe( manifest.version );
+	expect( Read( '.github/ISSUE_TEMPLATE/bug_report.yml' ).match( /placeholder: (\d+\.\d+\.\d+)/ )[ 1 ] ).toBe( manifest.version );
+} );
+
+// bump.ps1 adds an empty section to fill in. A release shouldn't go out with it still empty.
+test( 'the newest changelog section is filled in', () =>
+{
+	const newest = Read( 'CHANGELOG.md' ).split( /^## /m )[ 1 ];
+	const bullets = newest.split( '\n' ).filter( ( line ) => line.startsWith( '-' ) );
+
+	expect( newest.trim().split( '\n' ).length, 'it says something' ).toBeGreaterThan( 1 );
+	expect( bullets.filter( ( line ) => line.trim() === '-' ), 'no empty "- " lines left from bump.ps1' ).toEqual( [] );
+	expect( newest, 'no empty parts left from bump.ps1' ).not.toMatch( /^### .+\n\n(?=###|$)/m );
+} );

@@ -2,6 +2,27 @@
 
 What changed in each version. The newest is at the top.
 
+## 1.11.10
+
+### Changed
+
+- The settings page and the bug report details say "shortcut presses" everywhere ("Last shortcut presses (times in UTC):"). The Reset button's tooltip no longer lists the keys and says the cooldown is put back too. The two bug report messages read "Copied, now paste it into your bug report" and "Copying was blocked here, but the details below are selected, so press Ctrl + C".
+- The custom cooldown row and its slider highlight together as one block, and the settings page can be a bit narrower.
+
+### Fixed
+
+- An empty `aria-describedby` on the settings page is gone.
+
+### For developers
+
+- Dead code is gone: the slider's `slider-down` state and `dragging`, `Phase` in `page-bridge.js`, a leftover pointer listener in `options.js`, and comments that described code from before the splits. `ErrorText` in `shared.js` replaces three copies of the same one-liner.
+- `SettingsPage` arms the status fade itself (`armStatus`), so `options.js` only runs the timer.
+- `PageBridge` has `SendEvent` and `OpenStore`, which take the page's edges as arguments, and `content.js` no longer wraps them. One `HOW` table in `page-bridge.js` says what each way of pressing a button means, and a test checks `hover-target.js` only uses ways that are in it.
+- `rulebook.js` is wrapped like the other helper scripts, so only its shared names are global.
+- `tests/options.spec.js` is split into `options-shortcuts`, `options-settings` and `options-about` specs, with 14 duplicate tests removed. `tests/helpers.js` re-exports four files in `tests/lib/`, and `tests/package.node.spec.js` is now four topic specs.
+- Specs that run in Node are named `*.node.spec.js`, and `playwright.config.js` picks them by that name. Fixed sleeps in the tests wait for the thing they wanted instead.
+- `tests.yml` can be called, and the release workflow runs it before building. `build.ps1` makes the same ZIP every time. `bump.ps1` checks its change to `manifest.json` and only adds the heading a bump needs. A test checks the list of Node specs in `docs/ARCHITECTURE.md`.
+
 ## 1.11.9
 
 ### Changed

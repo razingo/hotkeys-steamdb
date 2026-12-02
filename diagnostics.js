@@ -1,6 +1,6 @@
 'use strict';
 
-// Needs: SHORTCUT_ACTIONS, SETTINGS and ExtApi from shared.js; JudgeSettings, FormatShortcut and PLATFORM from
+// Needs: SHORTCUT_ACTIONS, SETTINGS, ErrorText and ExtApi from shared.js; JudgeSettings, FormatShortcut and PLATFORM from
 // rulebook.js; SettingsStore and KeyLog from store.js
 //
 // The details the About tab copies for a bug report. Loaded only by options.html, after shared.js, rulebook.js and
@@ -13,7 +13,7 @@
 /**
  * Every result a key record can have, and what it means in plain words, for the bug report details. key-press.js
  * (DecidePress.RESULTS, with typing and composing passed through from KeyGate) and page-bridge.js
- * (PageBridge.RESULTS) list the ones they make, and tests/package.spec.js checks those lists match this one exactly.
+ * (PageBridge.RESULTS) list the ones they make, and tests/package-scripts.node.spec.js checks those lists match this one exactly.
  * Only the bug report uses the sentences, so they live here and Steam pages never load them.
  */
 var KEY_RESULTS = {
@@ -89,7 +89,7 @@ var BugReportDetails = ( { version, browser, platform, syncOn, settings, recent,
 		lines.push( `Settings: couldn't be read: ${errors.settings ?? 'unknown error'}` );
 	}
 
-	lines.push( 'Last key presses (times in UTC):' );
+	lines.push( 'Last shortcut presses (times in UTC):' );
 
 	if( recent )
 	{
@@ -124,7 +124,7 @@ var BugReportText = async() =>
 	}
 	catch( error )
 	{
-		facts.errors.settings = error.message;
+		facts.errors.settings = ErrorText( error );
 	}
 
 	try
@@ -133,7 +133,7 @@ var BugReportText = async() =>
 	}
 	catch( error )
 	{
-		facts.errors.recent = error.message;
+		facts.errors.recent = ErrorText( error );
 	}
 
 	return BugReportDetails( facts );

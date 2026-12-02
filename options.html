@@ -11,10 +11,10 @@
 		<h1>Popup Hotkeys for SteamDB</h1>
 		<p class="muted">Hover over a game on steamdb.info or the Steam store, then press a shortcut.</p>
 
-		<nav class="tabs" role="tablist" aria-label="Settings sections">
+		<div class="tabs" role="tablist" aria-label="Settings sections">
 			<button type="button" role="tab" id="tab-shortcuts" aria-controls="panel-shortcuts" aria-selected="true">Shortcuts</button>
 			<button type="button" role="tab" id="tab-about" aria-controls="panel-about" aria-selected="false" tabindex="-1">About</button>
-		</nav>
+		</div>
 	</header>
 
 	<main>
@@ -50,20 +50,22 @@
 							<span id="steam-store-pages-note" class="toggle-note muted small">On game pages the shortcuts press Steam's own buttons. Elsewhere on the store, hover over a game first. Wishlist, Follow and Ignore need you to be signed in to Steam.</span>
 						</span>
 					</label>
-					<label class="toggle">
-						<input type="checkbox" role="switch" id="custom-cooldown" data-setting="customCooldown" aria-describedby="custom-cooldown-note" aria-controls="cooldown-setting">
-						<span>
-							<span class="toggle-title">Change the cooldown</span>
-							<span id="custom-cooldown-note" class="toggle-note muted small">After Wishlist, Follow or either Ignore, those keys wait a moment before they work again, so Steam doesn't start refusing requests. While this is off, it's <span id="cooldown-default">0.5 seconds</span>.</span>
-						</span>
-					</label>
-					<div id="cooldown-setting" class="slider-setting" hidden>
-						<div class="slider-row">
-							<label for="cooldown">Cooldown</label>
-							<output id="cooldown-value" class="slider-value" for="cooldown" aria-hidden="true"></output>
+					<div class="toggle-group">
+						<label class="toggle">
+							<input type="checkbox" role="switch" id="custom-cooldown" data-setting="customCooldown" aria-describedby="custom-cooldown-note" aria-controls="cooldown-setting">
+							<span>
+								<span class="toggle-title">Change the cooldown</span>
+								<span id="custom-cooldown-note" class="toggle-note muted small">After Wishlist, Follow or either Ignore, those keys wait a moment before they work again, so Steam doesn't start refusing requests. While this is off, it's <span id="cooldown-default">0.5 seconds</span>.</span>
+							</span>
+						</label>
+						<div id="cooldown-setting" class="slider-setting" hidden>
+							<div class="slider-row">
+								<label for="cooldown">Cooldown</label>
+								<output id="cooldown-value" class="slider-value" for="cooldown" aria-hidden="true"></output>
+							</div>
+							<input type="range" id="cooldown" title="How long Wishlist, Follow and Ignore wait before they work again" data-setting="steamCooldownMs" aria-describedby="cooldown-note">
+							<p id="cooldown-note" class="muted small">Store has its own <span id="store-cooldown">1-second</span> cooldown, so a double press doesn't open two tabs. Set it too short and Steam may refuse requests for a while.</p>
 						</div>
-						<input type="range" id="cooldown" title="How long Wishlist, Follow and Ignore wait before they work again" data-setting="steamCooldownMs" aria-describedby="cooldown-note">
-						<p id="cooldown-note" class="muted small">Store has its own <span id="store-cooldown">1-second</span> cooldown, so a double press doesn't open two tabs. Set it too short and Steam may refuse requests for a while.</p>
 					</div>
 					<label class="toggle">
 						<input type="checkbox" role="switch" id="sync-settings" aria-describedby="sync-settings-note">
@@ -84,7 +86,7 @@
 			</section>
 
 			<div class="actions">
-				<button type="button" id="reset" class="btn-steam" title="Puts back the default shortcuts (Q, W, E, R, T) and settings, the cooldown too. Sync stays as it is.">Reset to defaults</button>
+				<button type="button" id="reset" class="btn-steam" title="Puts back the default shortcuts and settings, the cooldown too. Sync stays as it is.">Reset to defaults</button>
 			</div>
 		</div>
 
@@ -103,8 +105,8 @@
 				<div class="panel">
 					<p>If a shortcut does nothing, copy these details into your bug report. They show which shortcuts are active and why your last few shortcut presses did or didn't work. They stay on this computer until you paste them somewhere; nothing is sent anywhere.</p>
 					<div class="report-buttons">
-						<button type="button" id="copy-details" class="btn-steam" title="Copies your shortcuts, settings and last few key presses, ready to paste into a bug report">Copy details for a bug report</button>
-						<button type="button" id="clear-details" class="btn-steam" title="Deletes the last 10 key presses saved for bug reports">Clear the key presses</button>
+						<button type="button" id="copy-details" class="btn-steam" title="Copies your shortcuts, settings and last few shortcut presses, ready to paste into a bug report">Copy details for a bug report</button>
+						<button type="button" id="clear-details" class="btn-steam" title="Deletes the last 10 shortcut presses saved for bug reports">Clear the shortcut presses</button>
 					</div>
 					<textarea id="details" class="details" rows="12" readonly hidden aria-label="Details for a bug report"></textarea>
 				</div>
@@ -156,7 +158,7 @@
 				<span class="row-description muted small"></span>
 			</div>
 			<div class="row-controls">
-				<button type="button" class="key" aria-describedby=""></button>
+				<button type="button" class="key"></button>
 				<button type="button" class="icon-button clear">&times;</button>
 			</div>
 			<p class="row-error small" hidden></p>

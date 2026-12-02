@@ -10,7 +10,7 @@ const fs = require( 'node:fs' );
 const os = require( 'node:os' );
 const path = require( 'node:path' );
 const { test, expect, chromium } = require( '@playwright/test' );
-const { BUILT, PAST_COOLDOWN_MS } = require( './helpers' );
+const { BUILT } = require( './helpers' );
 const { SteamDbPage } = require( './pages/steamdb' );
 const { SteamStorePage } = require( './pages/steam-game' );
 const { SteamListPage } = require( './pages/steam-list' );
@@ -19,8 +19,8 @@ const { SteamSalePage } = require( './pages/steam-sale' );
 
 test.skip( ( { browserName } ) => browserName !== 'chromium', 'Playwright can only load extensions into Chromium' );
 
-// The waits for PAST_COOLDOWN_MS are real time on purpose: the real extension runs on the browser's own clock, which
-// the pretend clock of the other tests can't reach.
+// The real extension runs on the browser's own clock, which the pretend clock of the other tests can't reach. So a
+// cooldown isn't waited out: a key is pressed until it works (PressUntilClicked).
 
 /** A fresh copy of the built extension (dist/extension, the same files as the ZIP), so each test starts clean */
 const CopyExtension = () =>
@@ -98,9 +98,7 @@ test( 'on a Steam store page, the packaged extension presses Wishlist (a javascr
 	const page = await context.newPage();
 	await page.goto( 'https://store.steampowered.com/app/730/CounterStrike_2/' );
 	await PressUntilClicked( page, 'KeyW', 'wishlist' );
-
-	await page.waitForTimeout( PAST_COOLDOWN_MS );
-	await page.keyboard.press( 'KeyE' );
+	await PressUntilClicked( page, 'KeyE', 'follow' );
 
 	expect( await page.evaluate( () => window.clicks ) ).toMatchObject( { wishlist: 1, follow: 1 } );
 
@@ -191,21 +189,25 @@ test( 'the install step adds the content scripts to open tabs, and every key sti
 	const added = await worker.evaluate( async() => ( await chrome.tabs.query( { url: [ 'https://steamdb.info/*', 'https://store.steampowered.com/*' ] } ) ).length );
 	expect( added ).toBe( 2 );
 
-	// Past the cooldown, one press is one click: a second copy that ran too would click twice
-	await steamdb.waitForTimeout( PAST_COOLDOWN_MS );
+	// One press is one click once the cooldown is over: a second copy that ran too would click twice, and the count
+	// would jump past the one it should be, however long it keeps pressing
 	const before = await steamdb.evaluate( () => window.clicks.wishlist );
-	await steamdb.keyboard.press( 'KeyW' );
-	await expect.poll( () => steamdb.evaluate( () => window.clicks.wishlist ) ).toBe( before + 1 );
+	await expect.poll( async() =>
+	{
+		await steamdb.keyboard.press( 'KeyW' );
+		return steamdb.evaluate( () => window.clicks.wishlist );
+	} ).toBe( before + 1 );
 
 	// steam-page-click.js too: one press, one click
-	await steam.waitForTimeout( PAST_COOLDOWN_MS );
 	const beforeSteam = await steam.evaluate( () => window.clicks.wishlist + window.clicks.unwishlist );
-	await steam.keyboard.press( 'KeyW' );
-	await expect.poll( () => steam.evaluate( () => window.clicks.wishlist + window.clicks.unwishlist ) ).toBe( beforeSteam + 1 );
+	await expect.poll( async() =>
+	{
+		await steam.keyboard.press( 'KeyW' );
+		return steam.evaluate( () => window.clicks.wishlist + window.clicks.unwishlist );
+	} ).toBe( beforeSteam + 1 );
 
-	// And Q opens one tab, not two
+	// And Q opens one tab, not two. Store has its own cooldown group, and nothing pressed Q before.
 	const pages = context.pages().length;
-	await steamdb.waitForTimeout( PAST_COOLDOWN_MS );
 	await steamdb.keyboard.press( 'KeyQ' );
 	await expect.poll( () => context.pages().length ).toBe( pages + 1 );
 
@@ -242,7 +244,6 @@ test( 'Q opens the store page when the background script has been stopped', asyn
 	test.skip( !reported, 'Chrome did not report on the background script here, so it can not be shown stopped' );
 	await expect.poll( () => status, { timeout: 5000 } ).toBe( 'stopped' );
 
-	await page.waitForTimeout( PAST_COOLDOWN_MS );
 	const storeTab = context.waitForEvent( 'page' );
 	const start = Date.now();
 	await page.keyboard.press( 'KeyQ' );

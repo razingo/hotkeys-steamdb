@@ -190,3 +190,11 @@ test( 'Tab and Shift + Tab stop waiting without a refusal, and aren\'t kept, so 
 		expect( handled.at( -1 ) ).toBe( false );
 	}
 } );
+
+// The ^ key on a German keyboard reports its key as "Dead": it's named after the key itself instead
+test( 'a dead key is named after its key, not "Dead"', async() =>
+{
+	const { effects } = await Feed( page, [ Click( 'follow' ), Down( 'Backquote', 'Dead' ) ] );
+
+	expect( effects ).toMatchObject( [ { save: 'follow', shortcut: { code: 'Backquote', label: '`' } } ] );
+} );

@@ -2,13 +2,9 @@
 
 // Needs: nothing from the other files
 //
-// Used by every other script: content.js, key-press.js, background.js, options.js, settings-page.js, diagnostics.js,
-// rulebook.js and store.js. The facts about the extension itself: the shortcut actions, the settings, the cooldown
-// lengths, what a stored setting may be, the open-store message, and ExtApi. The rulebook for which keys can be
-// used is rulebook.js and the storage is store.js.
-//
-// Settings are stored under "settings" in storage.sync, or storage.local when the user turns sync off.
-// That choice is stored as "syncSettings" in storage.local.
+// Used by most of the other scripts, and the only one background.js loads. The facts about the extension itself: the
+// shortcut actions, the settings, the cooldown lengths, what a stored setting may be, the open-store message,
+// ExtApi and ErrorText. The rulebook for which keys can be used is rulebook.js and the storage is store.js.
 //
 // Top-level names use `var`, not `const`: Firefox runs each content script file separately,
 // and a top-level `const` or `let` from one file can't be seen from the next, so content.js would fail.
@@ -23,7 +19,7 @@
 // Adding an action here also needs a way for hover-target.js to find it on the page. The list order matters: when
 // two actions share a key, the first wins.
 // defaultKey: the letter it starts out on. The README and the bug report form list the defaults too, and
-// tests/package.spec.js checks they agree.
+// tests/package-scripts.node.spec.js checks they agree.
 // cooldown: actions in the same group share one cooldown. Everything that sends a request to Steam is "steam-request".
 var SHORTCUT_ACTIONS = [
 	{ id: 'store', defaultKey: 'Q', name: 'Store', description: 'Open the Steam store page', cooldown: 'store' },
@@ -42,7 +38,7 @@ var STEAM_COOLDOWN = { default: 500, min: 250, max: 2000, step: 50 };
 
 // Every setting that isn't a shortcut. The defaults, loading, the "same settings?" check used by sync and the bug
 // report details are all built from this list, so a new setting is one line here plus its control on the settings
-// page, marked with data-setting="<its id>" in options.html (tests/package.spec.js checks they match).
+// page, marked with data-setting="<its id>" in options.html (tests/package-scripts.node.spec.js checks they match).
 //  - Valid: turns what was stored into a value the setting can have, or null to keep the default
 //  - onlyWith: the switch it needs. While that's off this setting does nothing, so sync doesn't count a difference,
 //    and the settings page shows its control only while the switch is on.
@@ -143,6 +139,9 @@ var IsSteamStoreLink = ( url ) =>
 		return false;
 	}
 };
+
+/** What to say about something that was thrown. Usually an Error, but anything can be thrown. */
+var ErrorText = ( error ) => error instanceof Error ? error.message : String( error );
 
 /** @returns {Settings} */
 var CloneDefaults = () => structuredClone( DEFAULT_SETTINGS );

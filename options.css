@@ -15,7 +15,7 @@
 	--danger: #ff7b6b;
 	--warning: #e8b64c;
 	--notice: rgba(102, 192, 244, 0.08);
-	/* Steam's green, a shade darker than Steam's own so its text stays readable (4.5:1, tests/package.spec.js) */
+	/* Steam's green, a shade darker than Steam's own so its text stays readable (4.5:1, tests/contrast.node.spec.js) */
 	--green-from: #466f13;
 	--green-to: #3a5e10;
 	--green-text: #d2efa9;
@@ -37,7 +37,7 @@
 	--key-hover-bottom: #3a4a5b;
 
 	/* A key being recorded, and Steam's blue hover on buttons. Their light ends stop a shade darker than Steam's,
-	   so white text on them stays readable (4.5:1, tests/package.spec.js). */
+	   so white text on them stays readable (4.5:1, tests/contrast.node.spec.js). */
 	--recording-from: #256fbf;
 	--recording-to: #1a44c2;
 	--hover-from: #2f6585;
@@ -57,7 +57,7 @@
 body {
 	display: flex;
 	flex-direction: column;
-	min-width: 360px;
+	min-width: 320px;
 	min-height: 100vh;
 	margin: 0;
 	background: var(--bg);
@@ -441,7 +441,8 @@ body:not(.ready) .toggle input[role="switch"]::before {
 
 /* The options are one list, like the shortcuts above them, with a line between options */
 .toggle + .toggle,
-.slider-setting + .toggle {
+.toggle + .toggle-group,
+.toggle-group + .toggle {
 	border-top: 1px solid var(--panel-border);
 }
 
@@ -451,8 +452,8 @@ body:not(.ready) .toggle input[role="switch"]::before {
 	text-wrap: pretty;
 }
 
-/* A slider, shown under the switch it needs (the cooldown one) while that's on. No line between them: they're one option, so they
-   also light up and dim together. */
+/* A switch with a slider under it (the cooldown one), wrapped in .toggle-group. The slider shows while the switch is
+   on. No line between them: they're one option, so they also light up and dim together. */
 .slider-setting {
 	display: flex;
 	flex-direction: column;
@@ -465,10 +466,7 @@ body:not(.ready) .toggle input[role="switch"]::before {
 	display: none;
 }
 
-.toggle:hover:not(:has( input:disabled )):has( + .slider-setting:not([hidden]) ),
-.toggle:hover:not(:has( input:disabled )) + .slider-setting,
-.slider-setting:hover:not(:has( input:disabled )),
-.toggle:has( + .slider-setting:hover:not(:has( input:disabled )) ) {
+.toggle-group:hover:not(:has( input:disabled )) {
 	background: var(--row-hover);
 }
 

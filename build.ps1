@@ -3,6 +3,7 @@
 # Output: dist/popup-hotkeys-for-steamdb-<version>.zip, with manifest.json at the top level,
 # and the same files unpacked in dist/extension, for Firefox's validator, the tests and "Load unpacked".
 # Older builds in dist/ are removed first, so the only ZIP there is the one to upload.
+# The same files always give the same ZIP, byte for byte (sorted entries, fixed times and permissions).
 # The tests run this first (tests/global-setup.js), so they always check what this builds.
 
 $ErrorActionPreference = 'Stop'
@@ -14,7 +15,7 @@ $version = $manifest.version
 
 # Exactly what the extension loads, worked out from the manifest and the settings page, plus the license.
 # So a new script only needs adding where it's loaded. README, docs/, tests, build files and .git stay out,
-# and so does any stray image in icons/ that the manifest doesn't name. tests/package.spec.js checks the result.
+# and so does any stray image in icons/ that the manifest doesn't name. tests/package-build.node.spec.js checks the result.
 $files = @( 'manifest.json' )
 $files += $manifest.icons.PSObject.Properties.Value
 $files += $manifest.action.default_icon.PSObject.Properties.Value
@@ -30,7 +31,9 @@ $optionsPage = Get-Content -Raw -Encoding UTF8 ( Join-Path $root $manifest.optio
 $files += [regex]::Matches( $optionsPage, '(?:src|href)="(?![a-z][a-z0-9+.-]*:|#|//)([^"?#]+)"' ) | ForEach-Object { $_.Groups[ 1 ].Value }
 
 $files += 'LICENSE'
+# Sorted the same way everywhere, so the ZIP comes out the same on any machine
 $files = @( $files | Select-Object -Unique )
+[Array]::Sort( $files, [StringComparer]::Ordinal )
 
 $dist = Join-Path $root 'dist'
 New-Item -ItemType Directory -Force $dist | Out-Null
@@ -69,8 +72,23 @@ try
 			throw "Missing file: $file"
 		}
 
-		# Entry names use forward slashes; Firefox rejects ZIPs with backslash paths
-		[System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile( $zip, $source, $file, 'Optimal' ) | Out-Null
+		# Entry names use forward slashes; Firefox rejects ZIPs with backslash paths. The time and the permissions are
+		# fixed (they would otherwise be the file's own), so building the same files twice gives the same ZIP.
+		$entry = $zip.CreateEntry( $file, 'Optimal' )
+		$entry.LastWriteTime = [DateTimeOffset]::new( 2020, 1, 1, 0, 0, 0, [TimeSpan]::Zero )
+		$entry.ExternalAttributes = 0x81A4 -shl 16
+
+		$out = $entry.Open()
+
+		try
+		{
+			$bytes = [System.IO.File]::ReadAllBytes( $source )
+			$out.Write( $bytes, 0, $bytes.Length )
+		}
+		finally
+		{
+			$out.Dispose()
+		}
 	}
 
 	$finished = $true

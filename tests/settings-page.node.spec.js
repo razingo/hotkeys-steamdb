@@ -78,7 +78,7 @@ test.describe( 'the sync switch', () =>
 	{
 		const { state, effects } = await Feed( page, [ On, Done( 'uploaded' ) ] );
 
-		expect( effects ).toEqual( [ { setSync: { on: true } }, { status: 'Sync turned on' } ] );
+		expect( effects ).toEqual( [ { setSync: { on: true } }, { status: 'Sync turned on' }, { armStatus: 3000 } ] );
 		expect( state ).toMatchObject( { switchOn: true, syncBusy: false, asking: false } );
 	} );
 
@@ -101,6 +101,7 @@ test.describe( 'the sync switch', () =>
 			{ setSync: { on: true, keep: 'synced' } },
 			{ status: 'Sync turned on, using the synced settings' },
 			{ focus: 'sync-settings' },
+			{ armStatus: 3000 },
 		] );
 		expect( state ).toMatchObject( { switchOn: true, asking: false } );
 	} );
@@ -136,7 +137,7 @@ test.describe( 'Reset', () =>
 	{
 		const once = await Feed( page, [ { type: 'reset-click' } ] );
 		// The first click also says what it's waiting for, so a screen reader user knows
-		expect( once.effects ).toEqual( [ { armReset: 4000 }, { status: 'Click Reset again within 4 seconds to put back the default shortcuts and settings' } ] );
+		expect( once.effects ).toEqual( [ { armReset: 4000 }, { status: 'Click Reset again within 4 seconds to put back the default shortcuts and settings' }, { armStatus: 3000 } ] );
 		expect( once.state.resetArmed ).toBe( true );
 
 		const twice = await Feed( page, [ { type: 'reset-click' }, { type: 'reset-click' } ] );
@@ -160,7 +161,7 @@ test.describe( 'saving', () =>
 {
 	test( '"Saved" only when something was saved', async() =>
 	{
-		expect( ( await Feed( page, [ { type: 'saved', written: true } ] ) ).effects ).toEqual( [ { status: 'Saved' } ] );
+		expect( ( await Feed( page, [ { type: 'saved', written: true } ] ) ).effects ).toEqual( [ { status: 'Saved' }, { armStatus: 3000 } ] );
 		expect( ( await Feed( page, [ { type: 'saved', written: false } ] ) ).effects ).toEqual( [] );
 	} );
 
@@ -198,7 +199,7 @@ test.describe( 'with the key recorder', () =>
 	{
 		const { effects, view } = await FeedAll( page, [ { type: 'click', id: 'wishlist', byKeyboard: false }, Key( 'KeyQ' ) ] );
 
-		expect( effects ).toEqual( [ { status: 'Press the new shortcut for Wishlist, or Esc to cancel' }, { status: 'Q is already used by Store. Pick another key.', spokenOnly: true } ] );
+		expect( effects.filter( ( effect ) => 'status' in effect ) ).toEqual( [ { status: 'Press the new shortcut for Wishlist, or Esc to cancel' }, { status: 'Q is already used by Store. Pick another key.', spokenOnly: true } ] );
 		expect( view.wishlist.error ).toBe( 'Q is already used by Store. Pick another key.' );
 	} );
 
@@ -206,7 +207,7 @@ test.describe( 'with the key recorder', () =>
 	{
 		const { effects } = await FeedAll( page, [ { type: 'click', id: 'ignore', byKeyboard: false }, Key( 'Escape', 'Escape' ) ] );
 
-		expect( effects ).toEqual( [ { status: 'Press the new shortcut for Ignore, or Esc to cancel' }, { status: '' } ] );
+		expect( effects ).toEqual( [ { status: 'Press the new shortcut for Ignore, or Esc to cancel' }, { armStatus: 3000 }, { status: '' } ] );
 	} );
 
 	test( 'a switch or the cooldown slider is saved through the page too', async() =>
@@ -224,10 +225,11 @@ test.describe( 'with the key recorder', () =>
 			{ type: 'saved', written: true },
 		] );
 
-		expect( effects.slice( 0, 3 ) ).toMatchObject( [ { status: 'Press the new shortcut for Follow, or Esc to cancel' }, { status: '' }, { change: { shortcut: { id: 'follow', value: { code: 'KeyF', ctrl: true } } } } ] );
+		const said = effects.filter( ( effect ) => !( 'armStatus' in effect ) );
+		expect( said.slice( 0, 3 ) ).toMatchObject( [ { status: 'Press the new shortcut for Follow, or Esc to cancel' }, { status: '' }, { change: { shortcut: { id: 'follow', value: { code: 'KeyF', ctrl: true } } } } ] );
 
 		// The row shows the warning, so it's only added for screen readers, after "Saved"
-		expect( effects[ 3 ] ).toEqual( { status: 'Saved', spokenExtra: 'Ctrl + F is also the browser\'s shortcut to find in the page. On SteamDB popups and the Steam store, it does Follow instead.' } );
+		expect( said[ 3 ] ).toEqual( { status: 'Saved', spokenExtra: 'Ctrl + F is also the browser\'s shortcut to find in the page. On SteamDB popups and the Steam store, it does Follow instead.' } );
 	} );
 
 	test( 'the × button turns the shortcut off and clears old refusals', async() =>
@@ -269,11 +271,11 @@ test( 'the About tab\'s buttons say what happened, and a blocked copy is an erro
 {
 	expect( ( await Feed( page, [ { type: 'details-copy' } ] ) ).effects ).toEqual( [ { copyDetails: true } ] );
 	expect( ( await Feed( page, [ { type: 'details-clear' } ] ) ).effects ).toEqual( [ { clearDetails: true } ] );
-	expect( ( await Feed( page, [ { type: 'details-clear-failed', message: 'Storage write failed' } ] ) ).effects ).toEqual( [ { status: 'Couldn\'t clear the key presses: Storage write failed', error: true } ] );
+	expect( ( await Feed( page, [ { type: 'details-clear-failed', message: 'Storage write failed' } ] ) ).effects ).toEqual( [ { status: 'Couldn\'t clear the shortcut presses: Storage write failed', error: true } ] );
 	expect( ( await Feed( page, [ { type: 'details-failed', message: 'Storage read failed' } ] ) ).effects ).toEqual( [ { status: 'Couldn\'t gather the details: Storage read failed', error: true } ] );
-	expect( ( await Feed( page, [ { type: 'details-copied' } ] ) ).effects ).toEqual( [ { status: 'Copied. Paste it into your bug report.' } ] );
+	expect( ( await Feed( page, [ { type: 'details-copied' } ] ) ).effects ).toEqual( [ { status: 'Copied, now paste it into your bug report' }, { armStatus: 3000 } ] );
 	expect( ( await Feed( page, [ { type: 'details-copy-blocked' } ] ) ).effects[ 0 ] ).toMatchObject( { error: true } );
-	expect( ( await Feed( page, [ { type: 'details-cleared' } ] ) ).effects ).toEqual( [ { status: 'Cleared the key presses' } ] );
+	expect( ( await Feed( page, [ { type: 'details-cleared' } ] ) ).effects ).toEqual( [ { status: 'Cleared the shortcut presses' }, { armStatus: 3000 } ] );
 } );
 
 test.describe( 'the switches and the sliders', () =>
@@ -312,7 +314,7 @@ test.describe( 'the switches and the sliders', () =>
 
 	test( 'a slider moved and then let go saves once, straight away', async() =>
 	{
-		const { state, effects } = await Feed( page, [ { type: 'slider-down', id: 'steamCooldownMs' }, Slide( 'steamCooldownMs', 800 ), Slide( 'steamCooldownMs', 900 ), { type: 'slider-release', id: 'steamCooldownMs' } ] );
+		const { state, effects } = await Feed( page, [ Slide( 'steamCooldownMs', 800 ), Slide( 'steamCooldownMs', 900 ), { type: 'slider-release', id: 'steamCooldownMs' } ] );
 
 		expect( effects ).toEqual( [
 			{ armSlider: { id: 'steamCooldownMs', ms: 400 } },
@@ -320,7 +322,7 @@ test.describe( 'the switches and the sliders', () =>
 			{ clearSlider: 'steamCooldownMs' },
 			{ change: { set: { id: 'steamCooldownMs', value: 900 } } },
 		] );
-		expect( state.sliders.steamCooldownMs ).toEqual( { dragging: false, pending: null } );
+		expect( state.sliders ).toEqual( {} );
 	} );
 
 	test( 'arrow keys: the save waits for the timer, and the timer after it does nothing', async() =>
@@ -332,10 +334,10 @@ test.describe( 'the switches and the sliders', () =>
 
 	test( 'moving away from a slider that was never moved saves nothing', async() =>
 	{
-		const { state, effects } = await Feed( page, [ { type: 'slider-down', id: 'steamCooldownMs' }, { type: 'slider-release', id: 'steamCooldownMs' } ] );
+		const { state, effects } = await Feed( page, [ { type: 'slider-release', id: 'steamCooldownMs' } ] );
 
 		expect( effects ).toEqual( [] );
-		expect( state.sliders.steamCooldownMs.dragging ).toBe( false );
+		expect( state.sliders ).toEqual( {} );
 	} );
 
 	test( 'while it\'s moved, the view shows where it is, not what\'s stored', async() =>
@@ -394,14 +396,14 @@ test.describe( 'the page around the shortcuts', () =>
 	// What the status line does on its own, decided here instead of by timers in options.js
 	test( 'a message fades when its time is up, an error stays until the next click or key', async() =>
 	{
-		const { saved, faded, error, stays, cleared } = await page.evaluate( () =>
+		const { saved, failedEffects, faded, error, stays, cleared } = await page.evaluate( () =>
 		{
 			const Step = ( state, event ) => SettingsPage( state, event, NormalizeSettings( {} ) );
 			const saved = Step( SETTINGS_PAGE_START, { type: 'saved', written: true } );
 			const failed = Step( SETTINGS_PAGE_START, { type: 'save-failed', message: 'Storage is full' } );
 
 			return {
-				saved: saved.effects,
+				saved: saved.effects, failedEffects: failed.effects,
 				faded: Step( saved.state, { type: 'status-timeout' } ).effects,
 				error: failed.state.statusError,
 				stays: Step( failed.state, { type: 'status-timeout' } ).effects,
@@ -409,7 +411,9 @@ test.describe( 'the page around the shortcuts', () =>
 			};
 		} );
 
-		expect( saved ).toEqual( [ { status: 'Saved' } ] );
+		// A message asks for a timer, an error doesn't
+		expect( saved ).toEqual( [ { status: 'Saved' }, { armStatus: 3000 } ] );
+		expect( failedEffects.some( ( effect ) => 'armStatus' in effect ) ).toBe( false );
 		expect( faded ).toEqual( [ { status: '' } ] );
 		expect( error ).toBe( true );
 		expect( stays ).toEqual( [] );

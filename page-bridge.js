@@ -6,11 +6,13 @@
 // which runs in Steam's page (Step), and from background.js, which opens store tabs (StoreStep). Both go the same
 // way: record, flash once the answer is known, give up after ANSWER_MS, and let a late answer still correct the
 // record. Follow carries those rules out for one press, with the timers and the flashing handed in by content.js.
-// Loaded after hover-target.js and before key-press.js, which picks the event to send (EventFor), and content.js,
-// which does the sending. It doesn't touch the page, so the tests run it in Node.
+// SendEvent and OpenStore are the two ways a press goes out, and carry out Step and StoreStep with Follow. The page's
+// own edges (listening for answers, dispatching the event, messaging background.js, opening a tab) are handed in too.
+// Loaded after hover-target.js and before key-press.js, which picks what to do (WayOf), and content.js,
+// which hands in the page's edges. It doesn't touch the page, so the tests run it in Node.
 //
 // steam-page-click.js can't load this file (it runs in the page's own context), so it spells the same names out
-// itself. tests/package.spec.js checks both sides match.
+// itself. tests/package-scripts.node.spec.js checks both sides match.
 //
 // Only PageBridge is shared. Everything else stays inside, because in Firefox all content scripts share one
 // global space.
@@ -45,22 +47,38 @@ var PageBridge = ( () =>
 	// waiting. content.js tells it with each event, since it can't load this file.
 	const PAGE_WAIT_MS = ANSWER_MS - 200;
 
-	// Every event steam-page-click.js listens for, by how an action is done (and which action, where it matters).
-	// The action is in the name because extra event data from the extension needs special handling in Firefox.
-	const PAGE_EVENTS = {
-		'page-click': 'hotkeys-steamdb:click',
-		'toggle wishlist': 'hotkeys-steamdb:toggle-wishlist',
-		'toggle ignore': 'hotkeys-steamdb:toggle-ignore',
-		'capsule wishlist': 'hotkeys-steamdb:capsule-wishlist',
-		'capsule ignore': 'hotkeys-steamdb:capsule-ignore',
+	// The one list of how an action is done, by the `how` hover-target.js puts on each action it finds (the finders
+	// write those names themselves, since hover-target.js loads first).
+	//  - run: what content.js does about it: open a store tab, click the element right here (SteamDB), or send an event
+	//    to steam-page-click.js, which does it from Steam's page
+	//  - events: for send, the event that does each action this way, or '*' when one event does any action. The action
+	//    is in the event's name because extra event data from the extension needs special handling in Firefox. An
+	//    action that's missing has no event (a capsule's menu has no "Played elsewhere", say).
+	const HOW = {
+		'open': { run: 'open' },
+		'click': { run: 'click' },
+		'page-click': { run: 'send', events: { '*': 'hotkeys-steamdb:click' } },
+		'toggle': { run: 'send', events: { wishlist: 'hotkeys-steamdb:toggle-wishlist', ignore: 'hotkeys-steamdb:toggle-ignore' } },
+		'capsule': { run: 'send', events: { wishlist: 'hotkeys-steamdb:capsule-wishlist', ignore: 'hotkeys-steamdb:capsule-ignore' } },
 	};
 
 	/**
-	 * The event that does this action this way in Steam's page, or undefined when steam-page-click.js has none
-	 * (a capsule's menu has no "Played elsewhere", say)
+	 * What to do for this action done this way: open, click, or send. For send, the event that does it in Steam's
+	 * page, or undefined when steam-page-click.js has none. A way nobody knows is a send with no event.
 	 * @param {string} how from the hover target @param {string} action
+	 * @returns {{run: 'open'|'click'|'send', event?: string}}
 	 */
-	const EventFor = ( how, action ) => PAGE_EVENTS[ how ] ?? PAGE_EVENTS[ `${how} ${action}` ];
+	const WayOf = ( how, action ) =>
+	{
+		const way = HOW[ how ];
+
+		if( way && way.run !== 'send' )
+		{
+			return { run: way.run };
+		}
+
+		return { run: 'send', event: way?.events[ action ] ?? way?.events[ '*' ] };
+	};
 
 	// Every result a step can record or settle
 	const RESULTS = {
@@ -156,7 +174,7 @@ var PageBridge = ( () =>
 	 * so an answer while sending is kept and goes along with { sent }.
 	 * The timers and what flashing and settling do are handed in, so the tests can run it with a pretend clock.
 	 *  - Apply( event ): the next thing that happened. Returns the step, whose record is what to record now.
-	 *  - Phase(): where it's at. OnStop( cleanUp ): called once it stops listening.
+	 *  - OnStop( cleanUp ): called once it stops listening.
 	 * @param {( phase: BridgePhase, event: object ) => BridgeStep} stepOf
 	 * @param {{flash: ( ok: boolean ) => void, settle: ( result: string ) => void, setTimer: ( run: () => void, ms: number ) => number, clearTimer: ( timer: number ) => void}} effects
 	 */
@@ -221,20 +239,87 @@ var PageBridge = ( () =>
 			return step;
 		};
 
-		return { Apply, Phase: () => phase, OnStop: ( cleanUp ) => onStop.push( cleanUp ) };
+		return { Apply, OnStop: ( cleanUp ) => onStop.push( cleanUp ) };
+	};
+
+	/**
+	 * What Follow needs, and the page's own edges for sending an action to Steam's page (SendEvent) or opening a
+	 * store tab (OpenStore). content.js hands in the real ones, the tests pretend ones.
+	 * @typedef {{flash: ( ok: boolean ) => void, settle: ( result: string ) => void, setTimer: ( run: () => void, ms: number ) => number, clearTimer: ( timer: number ) => void}} FollowEdges
+	 * @typedef {FollowEdges & {listen: ( type: string, handler: () => void ) => () => void, dispatch: ( name: string, attributes: Record<string, string> ) => void}} SendEdges
+	 * @typedef {FollowEdges & {send: () => Promise<{success?: boolean}|undefined>|undefined, openDirect: () => void}} StoreEdges
+	 */
+
+	/**
+	 * Sends an action to steam-page-click.js, which does it from the page's own context and answers. Step decides what
+	 * each answer, or the lack of one, means.
+	 *
+	 * The press's id and how long the page may take go along as attributes on the element (ATTRIBUTES), which both
+	 * sides can read in every browser (extra event data from an extension needs special handling in Firefox). dispatch
+	 * puts them on for the length of the event: the page reads them straight away. Its answer names the press
+	 * (AnswerEvent), and listen( type, handler ) gives back a way to stop listening. Buttons and list rows answer
+	 * before dispatch has finished.
+	 * @param {string} name the event, from WayOf @param {{id: string}} press @param {SendEdges} edges
+	 * @returns {string} the result for the record as far as it's known now: done, page-unavailable or waiting
+	 */
+	const SendEvent = ( name, press, edges ) =>
+	{
+		const waiting = Follow( Step, edges );
+
+		for( const answer of Object.keys( PAGE_ANSWERS ) )
+		{
+			waiting.OnStop( edges.listen( AnswerEvent( answer, press.id ), () => waiting.Apply( { answer } ) ) );
+		}
+
+		edges.dispatch( name, { [ ATTRIBUTES.press ]: press.id, [ ATTRIBUTES.wait ]: String( PAGE_WAIT_MS ) } );
+		return waiting.Apply( { sent: true } ).record;
+	};
+
+	/**
+	 * Opens a Steam store page in a new tab, through background.js, which can put it next to this tab and in the
+	 * background. StoreStep decides what each outcome means: blue once a tab opened, amber when background.js says no
+	 * or doesn't answer (then nothing more is opened, since the tab may already be there).
+	 *
+	 * The extension gone: after an update, tabs that were already open keep running the old copy of content.js, which
+	 * can't reach the extension any more, and send throws right away (Chrome; Firefox stops old scripts). Then
+	 * openDirect opens it. A page can only open tabs in front, so "background tab" can't apply there.
+	 * @param {StoreEdges} edges
+	 * @returns {string} the result for the record, as far as it's known now
+	 */
+	const OpenStore = ( edges ) =>
+	{
+		const waiting = Follow( StoreStep, edges );
+		let answer;
+
+		try
+		{
+			answer = edges.send();
+		}
+		catch
+		{
+			edges.openDirect();
+			return waiting.Apply( { threw: true } ).record;
+		}
+
+		const sent = waiting.Apply( { sent: true } );
+		Promise.resolve( answer ).then( ( response ) => waiting.Apply( { answer: response ?? {} } ), () => waiting.Apply( { lost: true } ) );
+		return sent.record;
 	};
 
 	return {
 		ANSWER_MS,
 		PAGE_WAIT_MS,
-		EVENTS: Object.values( PAGE_EVENTS ),
+		EVENTS: [ ...new Set( Object.values( HOW ).flatMap( ( { events } ) => Object.values( events ?? {} ) ) ) ],
+		HOWS: Object.keys( HOW ),
 		ANSWERS: Object.keys( PAGE_ANSWERS ),
 		ATTRIBUTES,
-		EventFor,
+		WayOf,
 		AnswerEvent,
 		Step,
 		StoreStep,
 		Follow,
+		SendEvent,
+		OpenStore,
 		RESULTS: Object.values( RESULTS ),
 	};
 } )();

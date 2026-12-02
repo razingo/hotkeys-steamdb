@@ -207,6 +207,7 @@ test( 'watch ends on the newest settings when reads finish out of order', async(
 	// A must not win.
 	await page.evaluate( async( [ a, b ] ) =>
 	{
+		window.__readsBefore = window.__settingsReads;
 		window.__readDelays = [ 0, 150 ];
 		await browser.storage.sync.set( { settings: a } );
 
@@ -219,7 +220,8 @@ test( 'watch ends on the newest settings when reads finish out of order', async(
 		await browser.storage.sync.set( { settings: b } );
 	}, [ SettingsWith( { shortcuts: { wishlist: Key( 'A' ) } } ), SettingsWith( { shortcuts: { wishlist: Key( 'B' ) } } ) ] );
 
-	await new Promise( ( resolve ) => setTimeout( resolve, 300 ) );
+	// Both refreshes have answered, the slow one last. Only then is it too late for A to show up.
+	await expect.poll( () => page.evaluate( () => window.__settingsReads - window.__readsBefore ) ).toBe( 2 );
 	expect( await page.evaluate( () => window.seen ) ).toEqual( [ 'W', 'B' ] );
 } );
 
@@ -239,7 +241,6 @@ test( 'two changes close together both land, one after the other', async() =>
 		] );
 	} );
 
-	await new Promise( ( resolve ) => setTimeout( resolve, 300 ) );
 	await page.evaluate( () => window.done );
 	expect( ( await Stored( page ) ).sync.settings ).toMatchObject( { storeInBackground: false, steamStorePages: false } );
 } );

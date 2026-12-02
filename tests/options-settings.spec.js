@@ -1,0 +1,164 @@
+// @ts-check
+'use strict';
+
+// The settings page's switches, cooldown slider, sync and Reset in a real page. What each one decides is tested in Node
+// (settings-page.node.spec.js, settings-store.node.spec.js); these check the page wires it up and storage ends up right.
+
+const { test, expect } = require( '@playwright/test' );
+const { OpenOptionsPage, Key, SettingsWith } = require( './helpers' );
+const { StoredSync, StoredLocal, KeyButton } = require( './options-page' );
+
+test( 'the switches are saved', async( { page } ) =>
+{
+	await OpenOptionsPage( page );
+
+	await page.locator( '#store-in-background' ).uncheck();
+	await page.locator( '#steam-store-pages' ).uncheck();
+
+	await expect.poll( () => StoredSync( page ) ).toMatchObject( { storeInBackground: false, steamStorePages: false } );
+} );
+
+test( '"Change the cooldown" shows a slider whose number follows it, and turning it off hides it but keeps your pick', async( { page } ) =>
+{
+	await OpenOptionsPage( page );
+
+	const toggle = page.getByRole( 'switch', { name: /Change the cooldown/ } );
+	const slider = page.getByRole( 'slider', { name: 'Cooldown' } );
+	const shown = page.locator( '#cooldown-value' );
+
+	await expect( toggle ).not.toBeChecked();
+	await expect( slider ).toBeHidden();
+
+	// The notes' numbers come from shared.js
+	await expect( toggle ).toHaveAccessibleDescription( /While this is off, it's 0\.5 seconds\./ );
+
+	await toggle.check();
+	await expect( slider ).toBeVisible();
+	await expect( slider ).toHaveValue( '500' );
+	await expect( shown ).toHaveText( '0.5 seconds' );
+	await expect( slider ).toHaveAttribute( 'min', '250' );
+	await expect( slider ).toHaveAttribute( 'max', '2000' );
+	await expect( slider ).toHaveAccessibleDescription( /own 1-second cooldown/ );
+
+	// Screen readers hear the slider's own value text, so the number next to it is hidden from them
+	await expect( shown ).toHaveAttribute( 'aria-hidden', 'true' );
+
+	await slider.fill( '1000' );
+	await expect( shown ).toHaveText( '1 second' );
+	await expect.poll( () => StoredSync( page ) ).toMatchObject( { customCooldown: true, steamCooldownMs: 1000 } );
+
+	await toggle.uncheck();
+	await expect( slider ).toBeHidden();
+	await expect.poll( () => StoredSync( page ) ).toMatchObject( { customCooldown: false, steamCooldownMs: 1000 } );
+} );
+
+test( 'a run of arrow presses on the slider is saved once, a moment after the last one, with one "Saved", and moving away saves it at once', async( { page } ) =>
+{
+	await OpenOptionsPage( page, { sync: { settings: SettingsWith( { customCooldown: true } ) } } );
+
+	const slider = page.getByRole( 'slider' );
+	const writes = await page.evaluate( () => window.__writes );
+	await slider.focus();
+	await page.keyboard.press( 'ArrowRight' );
+	await page.keyboard.press( 'ArrowRight' );
+	await page.keyboard.press( 'ArrowRight' );
+
+	await expect( page.locator( '#cooldown-value' ) ).toHaveText( '0.65 seconds' );
+	await expect( slider ).toHaveAttribute( 'aria-valuetext', '0.65 seconds' );
+	expect( ( await StoredSync( page ) ).steamCooldownMs ).toBe( 500 );
+
+	await page.clock.runFor( 500 );
+	await expect.poll( () => StoredSync( page ) ).toMatchObject( { steamCooldownMs: 650 } );
+	await expect( page.locator( '#status' ) ).toHaveText( 'Saved' );
+	expect( await page.evaluate( () => window.__writes ) ).toBe( writes + 1 );
+
+	// Moving away from the slider saves straight away, without waiting for the timer
+	await page.keyboard.press( 'ArrowLeft' );
+	await page.keyboard.press( 'Tab' );
+	await expect.poll( () => StoredSync( page ) ).toMatchObject( { steamCooldownMs: 600 } );
+} );
+
+test( 'a stored cooldown shows on the slider, and the bug report details say whether it\'s used', async( { page } ) =>
+{
+	await OpenOptionsPage( page, { sync: { settings: SettingsWith( { customCooldown: true, steamCooldownMs: 1500 } ) } } );
+
+	await expect( page.getByRole( 'slider' ) ).toHaveValue( '1500' );
+	await expect( page.locator( '#cooldown-value' ) ).toHaveText( '1.5 seconds' );
+
+	await page.getByRole( 'tab', { name: 'About' } ).click();
+	await page.getByRole( 'button', { name: 'Copy details for a bug report' } ).click();
+	await expect( page.getByRole( 'textbox', { name: 'Details for a bug report' } ) ).toHaveValue( /\n {2}customCooldown: on\n {2}steamCooldownMs: 1500\n/ );
+} );
+
+test( 'turning sync off keeps the settings, in this browser only', async( { page } ) =>
+{
+	const settings = SettingsWith( { shortcuts: { wishlist: Key( 'Z' ) } } );
+	await OpenOptionsPage( page, { sync: { settings } } );
+
+	await page.locator( '#sync-settings' ).uncheck();
+
+	await expect.poll( () => StoredLocal( page ) ).toMatchObject( { syncSettings: false, settings: { shortcuts: { wishlist: { code: 'KeyZ' } } } } );
+	await expect( page.getByText( 'Sync turned off' ) ).toBeVisible();
+
+	// Changes now go to local storage, and the synced copy stays as it was for other browsers
+	await KeyButton( page, 'Follow' ).click();
+	await page.keyboard.press( 'KeyG' );
+
+	await expect.poll( async() => ( await StoredLocal( page ) ).settings.shortcuts.follow.code ).toBe( 'KeyG' );
+	expect( ( await StoredSync( page ) ).shortcuts.follow.code ).toBe( 'KeyE' );
+} );
+
+test.describe( 'turning sync back on when the synced settings differ (the store and the page model have the rest of the cases)', () =>
+{
+	// This browser has Z for Wishlist, the synced settings have X
+	const storage = {
+		local: { syncSettings: false, settings: SettingsWith( { shortcuts: { wishlist: Key( 'Z' ) } } ) },
+		sync: { settings: SettingsWith( { shortcuts: { wishlist: Key( 'X' ) } } ) },
+	};
+
+	test( 'asks first, and changes nothing until you choose', async( { page } ) =>
+	{
+		await OpenOptionsPage( page, storage );
+		await page.locator( '#sync-settings' ).check();
+
+		await expect( page.getByText( 'Your synced settings are different from this browser\'s' ) ).toBeVisible();
+		await expect( KeyButton( page, 'Wishlist' ) ).toHaveText( 'Z' );
+		expect( ( await StoredLocal( page ) ).syncSettings ).toBe( false );
+		expect( ( await StoredSync( page ) ).shortcuts.wishlist.code ).toBe( 'KeyX' );
+	} );
+
+	test( '"Use synced" switches this browser to the synced settings', async( { page } ) =>
+	{
+		await OpenOptionsPage( page, storage );
+		await page.locator( '#sync-settings' ).check();
+		await page.getByRole( 'button', { name: 'Use synced' } ).click();
+
+		await expect( KeyButton( page, 'Wishlist' ) ).toHaveText( 'X' );
+		await expect( page.locator( '#sync-settings' ) ).toBeChecked();
+
+		// The question is gone, so keyboard focus goes back to the switch
+		await expect( page.locator( '#sync-settings' ) ).toBeFocused();
+		expect( ( await StoredSync( page ) ).shortcuts.wishlist.code ).toBe( 'KeyX' );
+		expect( ( await StoredLocal( page ) ).syncSettings ).toBe( true );
+	} );
+
+} );
+
+test( 'reset asks for a second click, then restores the defaults', async( { page } ) =>
+{
+	await OpenOptionsPage( page, { sync: { settings: SettingsWith( { shortcuts: { store: Key( 'Z' ) }, steamStorePages: false } ) } } );
+
+	const reset = page.locator( '#reset' );
+	await reset.click();
+
+	// The first click only asks
+	await expect( reset ).toHaveText( 'Click again to reset' );
+	await expect( KeyButton( page, 'Store' ) ).toHaveText( 'Z' );
+
+	await reset.click();
+
+	await expect( reset ).toHaveText( 'Reset to defaults' );
+	await expect( KeyButton( page, 'Store' ) ).toHaveText( 'Q' );
+	await expect( page.locator( '#steam-store-pages' ) ).toBeChecked();
+	await expect.poll( async() => ( await StoredSync( page ) ).shortcuts.store.code ).toBe( 'KeyQ' );
+} );

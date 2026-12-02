@@ -60,6 +60,7 @@ It also works on the Steam store. On game pages, <kbd>W</kbd>, <kbd>E</kbd>, <kb
 ## Install
 
 The extension isn't in the browser stores yet. Until it is, download it from GitHub's [Releases](https://github.com/razingo/hotkeys-steamdb/releases/latest): under **Assets**, take `popup-hotkeys-for-steamdb-<version>.zip`.
+
 ### Chrome, Edge, Brave, Opera
 
 1. Unzip the ZIP into a new, empty folder.
@@ -107,7 +108,7 @@ Settings save immediately and apply to open tabs without reloading.
 
 ## Privacy
 
-The extension collects no data and sends no requests of its own. On Steam's pages it only presses Steam's own buttons and menus, or calls the functions Steam's own menus use, so Steam receives exactly the requests it would get if you clicked. Your shortcut settings are stored with your browser's extension storage. So are your last 10 shortcut presses and what came of them (when, on which of the two sites, which shortcut, and the result, with no links or games), only in this browser and never synced, for the bug report details on the About tab. **Clear the key presses** there deletes them.
+The extension collects no data and sends no requests of its own. On Steam's pages it only presses Steam's own buttons and menus, or calls the functions Steam's own menus use, so Steam receives exactly the requests it would get if you clicked. Your shortcut settings are stored with your browser's extension storage. So are your last 10 shortcut presses and what came of them (when, on which of the two sites, which shortcut, and the result, with no links or games), only in this browser and never synced, for the bug report details on the About tab. **Clear the shortcut presses** there deletes them.
 
 Permissions:
 

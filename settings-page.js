@@ -31,8 +31,7 @@ var { SETTINGS_PAGE_START, SettingsPage, RowView, SecondsText, ApplyChange, Page
 	 * @property {RecorderState} recorder what the key recorder is doing
 	 * @property {string} note a warning about the key just recorded, said along with "Saved" once it's saved
 	 * @property {boolean} statusError the status line is showing an error, which stays until the next click or key
-	 * @property {Record<string, {dragging: boolean, pending: number|null}>} sliders per slider setting: held down right
-	 *   now, and the value moved to but not saved yet
+	 * @property {Record<string, number>} sliders per slider setting that was moved: the value moved to, not saved yet
 	 * @property {string} unreadable why the settings couldn't be read, or '' when they could. Until a read works,
 	 *   what's on screen are the defaults, not yours, so nothing can be changed.
 	 *
@@ -42,28 +41,29 @@ var { SETTINGS_PAGE_START, SettingsPage, RowView, SecondsText, ApplyChange, Page
 	 *   {type: 'reset-click'} | {type: 'reset-timeout'} | {type: 'reset-blur'} |
 	 *   {type: 'saved', written: boolean} | {type: 'save-failed', message: string} |
 	 *   {type: 'set', id: string, value: boolean|number} | {type: 'status-timeout'} | {type: 'pointer'} |
-	 *   {type: 'slider-down', id: string} | {type: 'slider-input', id: string, value: number} |
-	 *   {type: 'slider-release', id: string} | {type: 'slider-timeout', id: string} |
+	 *   {type: 'slider-input', id: string, value: number} | {type: 'slider-release', id: string} |
+	 *   {type: 'slider-timeout', id: string} |
 	 *   {type: 'details-copy'} | {type: 'details-copied'} | {type: 'details-copy-blocked'} |
 	 *   {type: 'details-failed', message: string} | {type: 'details-clear'} | {type: 'details-cleared'} |
 	 *   {type: 'details-clear-failed', message: string}} SettingsPageEvent
 	 *   clear: the row's × button. stored: the settings store's watch reported in. sync-done and sync-failed:
 	 *   SettingsStore.setSync finished. saved and save-failed: SettingsStore.update finished. set: a switch or the
-	 *   switch of one of SETTINGS (shared.js) changed. The slider events: pressed on, moved (arrow keys count), let go
-	 *   or moved away from, and the save timer ran out. status-timeout: a message was on for its few
-	 *   seconds. pointer: a click or key press is about to be handled (so a standing error can go). details-copy and details-clear: the About tab's bug report buttons; details-copied and the rest say how
-	 *   that went (the clipboard and storage are options.js's job).
+	 *   switch of one of SETTINGS (shared.js) changed. The slider events: moved (arrow keys count), let go or moved
+	 *   away from, and the save timer ran out. status-timeout: a message was on for its few seconds. pointer: a click or
+	 *   key press is about to be handled (so a standing error can go). details-copy and details-clear: the About
+	 *   tab's bug report buttons; details-copied and the rest say how that went (the clipboard and storage are
+	 *   options.js's job).
 	 *
 	 * @typedef {{change: SettingsChange} | {setSync: {on: boolean, keep?: string}} | {focus: string} |
-	 *   {status: string, error?: boolean, spokenOnly?: boolean, spokenExtra?: string} | {armReset: number} |
+	 *   {status: string, error?: boolean, spokenOnly?: boolean, spokenExtra?: string} | {armReset: number} | {armStatus: number} |
 	 *   {armSlider: {id: string, ms: number}} | {clearSlider: string} |
 	 *   {putBack: true} | {copyDetails: true} | {clearDetails: true}} SettingsPageEffect
 	 *   change: change the stored settings like this (ApplyChange). focus is an element id. status is also what screen
 	 *   readers hear: the status line is a polite live region, below the tabs so it shows on every tab. A message
-	 *   fades after a few seconds (call back with status-timeout); an error stays until the next click or key (the
-	 *   page says so with pointer). armReset: call back with reset-timeout after that many ms. armSlider: call back
-	 *   with slider-timeout for that slider after that many ms, replacing any timer it had. clearSlider: stop that timer. putBack: show the
-	 *   stored settings again, because the change on screen wasn't saved. A status of '' takes the current message
+	 *   fades after a few seconds (armStatus: call back with status-timeout after that many ms, replacing any
+	 *   timer it had); an error stays until the next click or key (the page says so with pointer). armReset: call back with reset-timeout after that many ms. armSlider: call back
+	 *   with slider-timeout for that slider after that many ms, replacing any timer it had. clearSlider: stop that
+	 *   timer. putBack: show the stored settings again, because the change on screen wasn't saved. A status of '' takes the current message
 	 *   away. spokenOnly: screen readers hear it, but it isn't drawn, because it only repeats what's already on the
 	 *   screen (a row's own error). spokenExtra: more for screen readers to hear after the drawn text.
 	 *
@@ -84,6 +84,9 @@ var { SETTINGS_PAGE_START, SettingsPage, RowView, SecondsText, ApplyChange, Page
 	// How long Reset waits for its second click
 	const RESET_CONFIRM_MS = 4000;
 
+	// How long a message stays on the status line
+	const STATUS_MS = 3000;
+
 	// A slider is saved once it's let go, or this long after the last move (arrow keys, or holding it still), so a drag
 	// or a run of arrow presses is one save and one "Saved"
 	const SLIDER_SAVE_MS = 400;
@@ -100,9 +103,16 @@ var { SETTINGS_PAGE_START, SettingsPage, RowView, SecondsText, ApplyChange, Page
 	{
 		const result = Page( state, event, settings );
 
-		// Whether an error is showing now, from the last thing said
+		// Whether an error is showing now, from the last thing said. A message fades; an error or an empty one doesn't.
 		const said = result.effects.findLast( ( effect ) => 'status' in effect );
-		return said ? { ...result, state: { ...result.state, statusError: !!said.error } } : result;
+
+		if( !said )
+		{
+			return result;
+		}
+
+		const fades = said.status !== '' && !said.error;
+		return { ...result, state: { ...result.state, statusError: !!said.error }, effects: fades ? [ ...result.effects, { armStatus: STATUS_MS } ] : result.effects };
 	};
 
 	/** Where an effect from the key recorder goes: a change to the settings */
@@ -117,9 +127,11 @@ var { SETTINGS_PAGE_START, SettingsPage, RowView, SecondsText, ApplyChange, Page
 		const Result = ( next = {}, effects = [], handled = false ) => ( { state: { ...state, ...next }, effects, handled } );
 
 		// Saves the value a slider was moved to, and forgets the move
-		const SaveSlider = ( from, id ) => Result(
-			{ sliders: { ...from.sliders, [ id ]: { dragging: !!from.sliders[ id ]?.dragging, pending: null } } },
-			[ { clearSlider: id }, { change: { set: { id, value: from.sliders[ id ].pending } } } ] );
+		const SaveSlider = ( id ) =>
+		{
+			const { [ id ]: value, ...rest } = state.sliders;
+			return Result( { sliders: rest }, [ { clearSlider: id }, { change: { set: { id, value } } } ] );
+		};
 
 		if( state.unreadable && CHANGING_EVENTS.has( event.type ) )
 		{
@@ -249,24 +261,16 @@ var { SETTINGS_PAGE_START, SettingsPage, RowView, SecondsText, ApplyChange, Page
 			case 'set':
 				return Result( {}, [ { change: { set: { id: event.id, value: event.value } } } ] );
 
-			case 'slider-down':
-				return Result( { sliders: { ...state.sliders, [ event.id ]: { ...state.sliders[ event.id ], dragging: true, pending: state.sliders[ event.id ]?.pending ?? null } } } );
-
 			// The number follows the slider as it moves, and the save waits for it to stop
 			case 'slider-input':
 				return Result(
-					{ sliders: { ...state.sliders, [ event.id ]: { dragging: !!state.sliders[ event.id ]?.dragging, pending: SliderSetting( event.id ).Valid( event.value ) } } },
+					{ sliders: { ...state.sliders, [ event.id ]: SliderSetting( event.id ).Valid( event.value ) } },
 					[ { armSlider: { id: event.id, ms: SLIDER_SAVE_MS } } ] );
 
-			// Let go, or moved away from: saved straight away if it hasn't been
+			// Let go, or moved away from, or the save timer ran out: saved now, if there's anything to save
 			case 'slider-release':
-			{
-				const released = { ...state, sliders: { ...state.sliders, [ event.id ]: { dragging: false, pending: state.sliders[ event.id ]?.pending ?? null } } };
-				return released.sliders[ event.id ].pending === null ? Result( { sliders: released.sliders } ) : SaveSlider( released, event.id );
-			}
-
 			case 'slider-timeout':
-				return state.sliders[ event.id ]?.pending == null ? Result() : SaveSlider( state, event.id );
+				return event.id in state.sliders ? SaveSlider( event.id ) : Result();
 
 			// A message that's been on for its few seconds goes. An error stays until the next click or key press.
 			case 'status-timeout':
@@ -287,17 +291,17 @@ var { SETTINGS_PAGE_START, SettingsPage, RowView, SecondsText, ApplyChange, Page
 				return Result( {}, [ { status: `Couldn't gather the details: ${event.message}`, error: true } ] );
 
 			case 'details-clear-failed':
-				return Result( {}, [ { status: `Couldn't clear the key presses: ${event.message}`, error: true } ] );
+				return Result( {}, [ { status: `Couldn't clear the shortcut presses: ${event.message}`, error: true } ] );
 
 			case 'details-copied':
-				return Result( {}, [ { status: 'Copied. Paste it into your bug report.' } ] );
+				return Result( {}, [ { status: 'Copied, now paste it into your bug report' } ] );
 
 			// The details are shown and selected below the buttons, so they can still be copied by hand
 			case 'details-copy-blocked':
-				return Result( {}, [ { status: `Copying was blocked here. The details below are selected, so press ${PLATFORM.mac ? 'Cmd' : 'Ctrl'} + C.`, error: true } ] );
+				return Result( {}, [ { status: `Copying was blocked here, but the details below are selected, so press ${PLATFORM.mac ? 'Cmd' : 'Ctrl'} + C`, error: true } ] );
 
 			case 'details-cleared':
-				return Result( {}, [ { status: 'Cleared the key presses' } ] );
+				return Result( {}, [ { status: 'Cleared the shortcut presses' } ] );
 
 			default:
 				return Result();
@@ -369,7 +373,7 @@ var { SETTINGS_PAGE_START, SettingsPage, RowView, SecondsText, ApplyChange, Page
 		return settings;
 	};
 
-	// What the Reset button says until it's clicked once, and the sync question's switch
+	// What the Reset button says until it's clicked once
 	const RESET_LABEL = 'Reset to defaults';
 
 	/**
@@ -414,7 +418,7 @@ var { SETTINGS_PAGE_START, SettingsPage, RowView, SecondsText, ApplyChange, Page
 			sliders: Object.fromEntries( Of( 'slider' ).map( ( setting ) => [ setting.id, {
 				hidden: !!setting.onlyWith && !settings[ setting.onlyWith ],
 				disabled,
-				...SliderView( setting, state.sliders[ setting.id ]?.pending ?? settings[ setting.id ] ),
+				...SliderView( setting, state.sliders[ setting.id ] ?? settings[ setting.id ] ),
 			} ] ) ),
 		};
 	};

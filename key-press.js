@@ -179,15 +179,15 @@ var DecidePress = ( () =>
 		}
 
 		const NothingDone = ( result ) => ( { action, result, prevent: true, flash: { element: todo.flash, ok: false } } );
-		const event = PageBridge.EventFor( todo.how, action );
+		const way = PageBridge.WayOf( todo.how, action );
 
 		// Known not to work before anything is sent, so these don't use up the cooldown
-		if( todo.how === 'open' && !IsSteamStoreLink( todo.href ) )
+		if( way.run === 'open' && !IsSteamStoreLink( todo.href ) )
 		{
 			return NothingDone( RESULTS.notAStoreLink );
 		}
 
-		if( todo.how !== 'open' && todo.how !== 'click' && !event )
+		if( way.run === 'send' && !way.event )
 		{
 			return { ...NothingDone( RESULTS.noListener ), warn: true };
 		}
@@ -202,7 +202,7 @@ var DecidePress = ( () =>
 
 		const go = { action, result: null, prevent: true, cooldown: group };
 
-		switch( todo.how )
+		switch( way.run )
 		{
 			case 'open':
 				return { ...go, run: { open: todo.href, flash: todo.flash } };
@@ -214,7 +214,7 @@ var DecidePress = ( () =>
 			// On Steam: a button, a game in Steam's older store sections (Steam's own functions), or one of
 			// Steam's newer capsules (sent to its "..." button, steam-page-click.js picks from its menu)
 			default:
-				return { ...go, run: { send: event, element: todo.element, flash: todo.flash } };
+				return { ...go, run: { send: way.event, element: todo.element, flash: todo.flash } };
 		}
 	};
 
