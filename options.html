@@ -23,7 +23,7 @@
 			<p>Hover over a game on steamdb.info or the Steam store and press <kbd>Q</kbd> to open its store page.</p>
 			<p class="muted small">If a key does nothing in a tab that was open before installing, reload that tab.</p>
 			<p class="muted small">Wishlist, Follow and Ignore need the <a href="https://github.com/SteamDatabase/BrowserExtension" target="_blank" rel="noopener noreferrer">SteamDB extension</a> on steamdb.info, with your Steam account linked to SteamDB. On the Steam store they need you to be signed in.</p>
-			<button type="button" id="welcome-close" class="icon-button welcome-close" aria-label="Close the welcome" title="Close the welcome">&times;</button>
+			<button type="button" id="welcome-close" class="icon-button welcome-close" aria-label="Close" title="Close">&times;</button>
 		</section>
 		<p id="unreadable" class="unreadable" role="alert" hidden></p>
 		<div role="tabpanel" id="panel-shortcuts" aria-labelledby="tab-shortcuts">
@@ -81,7 +81,7 @@
 						<button type="button" id="sync-keep-this" class="btn-steam" title="Replace the synced settings with this browser's">Use this browser's</button>
 						<button type="button" id="sync-keep-synced" class="btn-steam" title="Replace this browser's settings with the synced ones">Use synced</button>
 					</div>
-					<p class="muted small">The other ones are replaced. Sync turns on once you pick.</p>
+					<p class="muted small">The other settings are replaced. Sync turns on once you pick.</p>
 				</div>
 			</section>
 
@@ -94,7 +94,7 @@
 			<section aria-labelledby="about-heading">
 				<h2 id="about-heading">About</h2>
 				<div class="panel">
-					<p>Adds keyboard shortcuts for Store, Wishlist, Follow and Ignore to the game popup on steamdb.info and to the Steam store, so you don't have to chase buttons with your mouse. On Steam game pages, one more marks a game as played elsewhere.</p>
+					<p>Adds keyboard shortcuts for Store, Wishlist, Follow and Ignore to the game popup on steamdb.info and to the Steam store. On Steam game pages, one more marks a game as played elsewhere.</p>
 					<p>Made by <a href="https://github.com/razingo" target="_blank" rel="noopener noreferrer">razingo</a>. Source code, bug reports and ideas: <a href="https://github.com/razingo/hotkeys-steamdb" target="_blank" rel="noopener noreferrer">github.com/razingo/hotkeys-steamdb</a>.</p>
 					<p class="muted small">Version <span id="version">unknown</span></p>
 				</div>
@@ -103,9 +103,9 @@
 			<section aria-labelledby="report-heading">
 				<h2 id="report-heading">Reporting a problem</h2>
 				<div class="panel">
-					<p>If a shortcut does nothing, copy these details into your bug report. They show which shortcuts are active and why your last few shortcut presses did or didn't work. They stay on this computer until you paste them somewhere; nothing is sent anywhere.</p>
+					<p>If a shortcut does nothing, copy these details into your bug report. They show which shortcuts are active and why your last 10 shortcut presses did or didn't work. They stay on this computer until you paste them somewhere; nothing is sent anywhere.</p>
 					<div class="report-buttons">
-						<button type="button" id="copy-details" class="btn-steam" title="Copies your shortcuts, settings and last few shortcut presses, ready to paste into a bug report">Copy details for a bug report</button>
+						<button type="button" id="copy-details" class="btn-steam" title="Copies your shortcuts, settings and last 10 shortcut presses, ready to paste into a bug report">Copy details for a bug report</button>
 						<button type="button" id="clear-details" class="btn-steam" title="Deletes the last 10 shortcut presses saved for bug reports">Clear the shortcut presses</button>
 					</div>
 					<textarea id="details" class="details" rows="12" readonly hidden aria-label="Details for a bug report"></textarea>

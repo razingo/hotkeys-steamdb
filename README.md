@@ -134,7 +134,7 @@ How it finds games on each page, how the code is organised, how to run the tests
 - You're on steamdb.info with the popup open, or on the Steam store with the mouse over a game (or on a game's page) while signed in to Steam, and you're not typing in a text field.
 - The part of the store you're on offers that action. Sale pages have no Ignore, Follow works on game pages and on boxes with their own Follow button, and "Played on Another Platform" only works on game pages.
 - If only <kbd>Q</kbd> works, and the game flashes amber when you press the others, your Steam account has to be linked to SteamDB and the SteamDB extension installed (see Requirements).
-- If it still doesn't work, the site may have changed its buttons. Please open an issue. In the settings, the **About** tab's **Copy details for a bug report** button gives you text to paste into it: which shortcuts are active and why your last few shortcut presses did or didn't work, each with its reason in plain words. It stays on your computer until you paste it.
+- If it still doesn't work, the site may have changed its buttons. Please open an issue. In the settings, the **About** tab's **Copy details for a bug report** button gives you text to paste into it: which shortcuts are active and why your last 10 shortcut presses did or didn't work, each with its reason in plain words. It stays on your computer until you paste it.
 
 **A key flashes amber and does nothing.** Most often it's the cooldown: the key was pressed too soon after the one before. Wait a moment and press it again. The bug report details say "the cooldown" next to that press. If Steam starts refusing requests (the "not valid JSON" error above), turn on **Change the cooldown** in the settings and give it a longer one.
 

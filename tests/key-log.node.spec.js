@@ -5,7 +5,7 @@
 // Start and read, on the pretend extension storage, in Node.
 
 const { test, expect } = require( '@playwright/test' );
-const { NodePage, InstallFakeExtensionApi } = require( './helpers' );
+const { NodePage, InstallFakeExtensionApi, Read } = require( './helpers' );
 
 /** The scripts behind the pretend extension storage, fresh for each test, with a page-like evaluate (helpers.js) */
 let page;
@@ -80,6 +80,16 @@ test.describe( 'KeyLog records', () =>
 		const { list } = await Recorded( Array.from( { length: 14 }, ( _, i ) => [ i % 2 ? 'store' : 'wishlist', 'done' ] ) );
 
 		expect( list ).toHaveLength( 10 );
+	} );
+
+	// The page and the README name the number, so it can't drift from what's really kept
+	test( 'every place that says how many presses are kept says the number that really is', async() =>
+	{
+		const { list } = await Recorded( Array.from( { length: 40 }, () => [ 'store', 'done' ] ) );
+		const said = [ Read( 'options.html' ), Read( 'README.md' ) ].flatMap( ( text ) => [ ...text.matchAll( /last (\d+) shortcut presses/g ) ].map( ( found ) => Number( found[ 1 ] ) ) );
+
+		expect( said.length, 'the page and the README both say it' ).toBeGreaterThanOrEqual( 2 );
+		expect( said.every( ( number ) => number === list.length ) ).toBe( true );
 	} );
 
 	test( 'a press that fails later is settled in its own record, and a record that\'s gone stays gone', async() =>
