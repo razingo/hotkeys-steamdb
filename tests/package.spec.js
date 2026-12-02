@@ -421,11 +421,11 @@ test( 'every way hover-target.js says an action is done is one page-bridge.js kn
 } );
 
 // The helper scripts keep their top-level names to a few each (everything else is inside the script, because in
-// Firefox all content scripts share one global space). shared.js and rulebook.js are the exception, they're the
-// common vocabulary, so only their lists are written out here too.
+// Firefox all content scripts share one global space). shared.js is the exception, it's the common vocabulary.
 test( 'each script shares exactly these names, and nothing leaks', () =>
 {
 	const SHARES = {
+		'rulebook.js': [ 'DetectPlatform', 'PLATFORM', 'ModifierNames', 'FormatShortcut', 'BrowserShortcutFor', 'JudgeShortcut', 'JudgeSettings', 'JudgeNewKey', 'ActionForKey' ],
 		'hover-target.js': [ 'FindHoverTarget' ],
 		'page-bridge.js': [ 'PageBridge' ],
 		'key-press.js': [ 'KeyGate', 'DecidePress', 'PressSession' ],
