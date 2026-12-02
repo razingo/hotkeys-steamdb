@@ -7,13 +7,11 @@
 const { test, expect } = require( '@playwright/test' );
 const { NodePage } = require( './helpers' );
 
-test.skip( ( { browserName } ) => browserName !== 'chromium', 'No browser needed, runs once' );
-
 /** The scripts, fresh for each test, run in Node with a page-like evaluate (helpers.js) */
 let page;
 test.beforeEach( () =>
 {
-	page = NodePage( [ 'shared.js', 'rulebook.js', 'settings-page.js' ] );
+	page = NodePage( [ 'shared.js', 'rulebook.js', 'key-recorder.js', 'settings-page.js' ] );
 } );
 
 /** Runs the events from the start (sync off, as reported by the store) and collects every effect */
@@ -308,6 +306,47 @@ test.describe( 'the switches and the sliders', () =>
 
 		expect( Object.values( view.switches ).every( ( { disabled } ) => disabled ) ).toBe( true );
 		expect( view.sliders.steamCooldownMs.disabled ).toBe( true );
+	} );
+
+	const Slide = ( id, value ) => ( { type: 'slider-input', id, value } );
+
+	test( 'a slider moved and then let go saves once, straight away', async() =>
+	{
+		const { state, effects } = await Feed( page, [ { type: 'slider-down', id: 'steamCooldownMs' }, Slide( 'steamCooldownMs', 800 ), Slide( 'steamCooldownMs', 900 ), { type: 'slider-release', id: 'steamCooldownMs' } ] );
+
+		expect( effects ).toEqual( [
+			{ armSlider: { id: 'steamCooldownMs', ms: 400 } },
+			{ armSlider: { id: 'steamCooldownMs', ms: 400 } },
+			{ clearSlider: 'steamCooldownMs' },
+			{ change: { set: { id: 'steamCooldownMs', value: 900 } } },
+		] );
+		expect( state.sliders.steamCooldownMs ).toEqual( { dragging: false, pending: null } );
+	} );
+
+	test( 'arrow keys: the save waits for the timer, and the timer after it does nothing', async() =>
+	{
+		const { effects } = await Feed( page, [ Slide( 'steamCooldownMs', 550 ), Slide( 'steamCooldownMs', 600 ), { type: 'slider-timeout', id: 'steamCooldownMs' }, { type: 'slider-timeout', id: 'steamCooldownMs' } ] );
+
+		expect( effects.filter( ( effect ) => 'change' in effect ) ).toEqual( [ { change: { set: { id: 'steamCooldownMs', value: 600 } } } ] );
+	} );
+
+	test( 'moving away from a slider that was never moved saves nothing', async() =>
+	{
+		const { state, effects } = await Feed( page, [ { type: 'slider-down', id: 'steamCooldownMs' }, { type: 'slider-release', id: 'steamCooldownMs' } ] );
+
+		expect( effects ).toEqual( [] );
+		expect( state.sliders.steamCooldownMs.dragging ).toBe( false );
+	} );
+
+	test( 'while it\'s moved, the view shows where it is, not what\'s stored', async() =>
+	{
+		const view = await page.evaluate( () =>
+		{
+			const { state } = SettingsPage( SETTINGS_PAGE_START, { type: 'slider-input', id: 'steamCooldownMs', value: 1200 } );
+			return SettingsView( state, NormalizeSettings( { customCooldown: true, steamCooldownMs: 500 } ) ).sliders.steamCooldownMs;
+		} );
+
+		expect( view ).toMatchObject( { value: 1200, text: '1.2 seconds' } );
 	} );
 
 	test( 'times are written one way everywhere: 0.5 seconds, 1 second, and 1-second before a noun', async() =>

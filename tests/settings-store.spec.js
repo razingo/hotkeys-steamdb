@@ -1,22 +1,15 @@
 // @ts-check
 'use strict';
 
-// SettingsStore from store.js, on a blank page with the pretend extension storage from helpers.js.
+// SettingsStore from store.js, run in Node with the pretend extension storage (fake-extension-api.js).
 // No settings page and no clicking: each test calls the store and looks at what ended up in storage.
 
-const path = require( 'node:path' );
 const { test, expect } = require( '@playwright/test' );
-const { BUILT, InstallFakeExtensionApi, Key, SettingsWith } = require( './helpers' );
+const { NodePage, Key, SettingsWith } = require( './helpers' );
+const { InstallFakeExtensionApi } = require( './fake-extension-api' );
 
-/** @param {import('@playwright/test').Page} page @param {{sync?: object, local?: object}} storage */
-const OpenStore = async( page, storage ) =>
-{
-	await page.addInitScript( InstallFakeExtensionApi, storage );
-	await page.route( 'https://extension.test/', ( route ) => route.fulfill( { contentType: 'text/html', body: '<!doctype html><title>test</title>' } ) );
-	await page.goto( 'https://extension.test/' );
-	await page.addScriptTag( { path: path.join( BUILT, 'shared.js' ) } );
-	await page.addScriptTag( { path: path.join( BUILT, 'store.js' ) } );
-};
+/** The store's scripts in Node, with the pretend extension storage. @param {{sync?: object, local?: object}} storage */
+const OpenStore = ( storage ) => NodePage( [ 'shared.js', 'store.js' ], { before: [ [ InstallFakeExtensionApi, storage ] ] } );
 
 const Stored = ( page ) => page.evaluate( () => window.__storage );
 const Writes = ( page ) => page.evaluate( () => window.__writes );
@@ -26,33 +19,33 @@ const SYNCED = SettingsWith( { shortcuts: { wishlist: Key( 'X' ) } } );
 
 test.describe( 'the sync switch', () =>
 {
-	test( 'off: this browser keeps the settings it had, now stored locally', async( { page } ) =>
+	test( 'off: this browser keeps the settings it had, now stored locally', async() =>
 	{
-		await OpenStore( page, { sync: { settings: SYNCED } } );
+		const page = await OpenStore( { sync: { settings: SYNCED } } );
 
 		expect( await page.evaluate( () => SettingsStore.setSync( false ) ) ).toBe( 'kept' );
 		expect( ( await Stored( page ) ).local ).toEqual( { syncSettings: false, settings: SYNCED } );
 	} );
 
-	test( 'on, with nothing synced yet: this browser\'s settings are uploaded', async( { page } ) =>
+	test( 'on, with nothing synced yet: this browser\'s settings are uploaded', async() =>
 	{
-		await OpenStore( page, { local: { syncSettings: false, settings: MINE } } );
+		const page = await OpenStore( { local: { syncSettings: false, settings: MINE } } );
 
 		expect( await page.evaluate( () => SettingsStore.setSync( true ) ) ).toBe( 'uploaded' );
 		expect( await Stored( page ) ).toMatchObject( { sync: { settings: MINE }, local: { syncSettings: true } } );
 	} );
 
-	test( 'on, with the same settings synced: it just turns on', async( { page } ) =>
+	test( 'on, with the same settings synced: it just turns on', async() =>
 	{
-		await OpenStore( page, { local: { syncSettings: false, settings: MINE }, sync: { settings: MINE } } );
+		const page = await OpenStore( { local: { syncSettings: false, settings: MINE }, sync: { settings: MINE } } );
 
 		expect( await page.evaluate( () => SettingsStore.setSync( true ) ) ).toBe( 'same' );
 		expect( ( await Stored( page ) ).local.syncSettings ).toBe( true );
 	} );
 
-	test( 'on, with different settings synced: nothing changes until you choose', async( { page } ) =>
+	test( 'on, with different settings synced: nothing changes until you choose', async() =>
 	{
-		await OpenStore( page, { local: { syncSettings: false, settings: MINE }, sync: { settings: SYNCED } } );
+		const page = await OpenStore( { local: { syncSettings: false, settings: MINE }, sync: { settings: SYNCED } } );
 
 		expect( await page.evaluate( () => SettingsStore.setSync( true ) ) ).toBe( 'conflict' );
 		expect( await Stored( page ) ).toEqual( { local: { syncSettings: false, settings: MINE }, sync: { settings: SYNCED } } );
@@ -62,19 +55,19 @@ test.describe( 'the sync switch', () =>
 		expect( await Stored( page ) ).toMatchObject( { sync: { settings: MINE }, local: { syncSettings: true } } );
 	} );
 
-	test( 'on, choosing the synced settings: this browser switches to them', async( { page } ) =>
+	test( 'on, choosing the synced settings: this browser switches to them', async() =>
 	{
-		await OpenStore( page, { local: { syncSettings: false, settings: MINE }, sync: { settings: SYNCED } } );
+		const page = await OpenStore( { local: { syncSettings: false, settings: MINE }, sync: { settings: SYNCED } } );
 
 		expect( await page.evaluate( () => SettingsStore.setSync( true, 'synced' ) ) ).toBe( 'adopted' );
 		expect( await Stored( page ) ).toMatchObject( { sync: { settings: SYNCED }, local: { syncSettings: true } } );
 		expect( await page.evaluate( async() => ( await SettingsStore.read() ).settings ) ).toEqual( SYNCED );
 	} );
 
-	test( 'a different switch counts when comparing, because the comparison is built from SETTINGS', async( { page } ) =>
+	test( 'a different switch counts when comparing, because the comparison is built from SETTINGS', async() =>
 	{
 		const other = SettingsWith( { shortcuts: { wishlist: Key( 'Z' ) }, steamStorePages: false } );
-		await OpenStore( page, { local: { syncSettings: false, settings: MINE }, sync: { settings: other } } );
+		const page = await OpenStore( { local: { syncSettings: false, settings: MINE }, sync: { settings: other } } );
 
 		expect( await page.evaluate( () => SettingsStore.setSync( true ) ) ).toBe( 'conflict' );
 	} );
@@ -82,9 +75,9 @@ test.describe( 'the sync switch', () =>
 
 test.describe( 'changing settings', () =>
 {
-	test( 'a change is made to what\'s stored now, not to an older copy', async( { page } ) =>
+	test( 'a change is made to what\'s stored now, not to an older copy', async() =>
 	{
-		await OpenStore( page, { sync: { settings: SettingsWith() } } );
+		const page = await OpenStore( { sync: { settings: SettingsWith() } } );
 
 		// Another window or computer changes Follow, then this one turns the Steam store off
 		await page.evaluate( ( follow ) => browser.storage.sync.set( { settings: follow } ), SettingsWith( { shortcuts: { follow: Key( 'G' ) } } ) );
@@ -97,9 +90,9 @@ test.describe( 'changing settings', () =>
 		expect( ( await Stored( page ) ).sync.settings ).toEqual( SettingsWith( { shortcuts: { follow: Key( 'G' ) }, steamStorePages: false } ) );
 	} );
 
-	test( 'nothing is written when nothing changed', async( { page } ) =>
+	test( 'nothing is written when nothing changed', async() =>
 	{
-		await OpenStore( page, { sync: { settings: SettingsWith( { shortcuts: { ignore: null } } ) } } );
+		const page = await OpenStore( { sync: { settings: SettingsWith( { shortcuts: { ignore: null } } ) } } );
 
 		// Turning off a shortcut that's already off
 		const written = await page.evaluate( () => SettingsStore.update( ( s ) =>
@@ -111,10 +104,10 @@ test.describe( 'changing settings', () =>
 		expect( await Writes( page ) ).toBe( 0 );
 	} );
 
-	test( 'a new label for the same key still counts as a change', async( { page } ) =>
+	test( 'a new label for the same key still counts as a change', async() =>
 	{
 		const quote = ( label ) => ( { code: 'Quote', label, ctrl: false, alt: false, shift: false, meta: false } );
-		await OpenStore( page, { sync: { settings: SettingsWith( { shortcuts: { follow: quote( '\'' ) } } ) } } );
+		const page = await OpenStore( { sync: { settings: SettingsWith( { shortcuts: { follow: quote( '\'' ) } } ) } } );
 
 		await page.evaluate( ( shortcut ) => SettingsStore.update( ( s ) =>
 		{
@@ -124,18 +117,18 @@ test.describe( 'changing settings', () =>
 		expect( ( await Stored( page ) ).sync.settings.shortcuts.follow.label ).toBe( 'Ä' );
 	} );
 
-	test( 'Reset can hand back whole new settings', async( { page } ) =>
+	test( 'Reset can hand back whole new settings', async() =>
 	{
-		await OpenStore( page, { sync: { settings: MINE } } );
+		const page = await OpenStore( { sync: { settings: MINE } } );
 
 		await page.evaluate( () => SettingsStore.update( () => CloneDefaults() ) );
 
 		expect( ( await Stored( page ) ).sync.settings ).toEqual( SettingsWith() );
 	} );
 
-	test( 'when the settings can\'t be read, nothing is written and the caller hears about it', async( { page } ) =>
+	test( 'when the settings can\'t be read, nothing is written and the caller hears about it', async() =>
 	{
-		await OpenStore( page, { sync: { settings: MINE } } );
+		const page = await OpenStore( { sync: { settings: MINE } } );
 
 		const result = await page.evaluate( async() =>
 		{
@@ -161,9 +154,9 @@ test.describe( 'changing settings', () =>
 	} );
 } );
 
-test( 'watch hands over the settings and whether sync is on, now and after changes', async( { page } ) =>
+test( 'watch hands over the settings and whether sync is on, now and after changes', async() =>
 {
-	await OpenStore( page, { local: { syncSettings: false, settings: MINE } } );
+	const page = await OpenStore( { local: { syncSettings: false, settings: MINE } } );
 
 	await page.evaluate( () =>
 	{
@@ -176,9 +169,9 @@ test( 'watch hands over the settings and whether sync is on, now and after chang
 	await expect.poll( () => page.evaluate( () => window.seen.at( -1 ) ) ).toEqual( { wishlist: 'Z', syncOn: true } );
 } );
 
-test( 'when the read fails, watch hands over the defaults and says why, so they aren\'t taken for yours', async( { page } ) =>
+test( 'when the read fails, watch hands over the defaults and says why, so they aren\'t taken for yours', async() =>
 {
-	await OpenStore( page, { sync: { settings: MINE } } );
+	const page = await OpenStore( { sync: { settings: MINE } } );
 
 	await page.evaluate( () =>
 	{
@@ -198,10 +191,9 @@ test( 'when the read fails, watch hands over the defaults and says why, so they 
 	await expect.poll( () => page.evaluate( () => window.seen.at( -1 ) ) ).toEqual( { wishlist: 'Y', readError: '' } );
 } );
 
-test( 'watch ends on the newest settings when reads finish out of order', async( { page } ) =>
+test( 'watch ends on the newest settings when reads finish out of order', async() =>
 {
-	await page.clock.install();
-	await OpenStore( page, { sync: { settings: SettingsWith() } } );
+	const page = await OpenStore( { sync: { settings: SettingsWith() } } );
 
 	await page.evaluate( () =>
 	{
@@ -227,15 +219,14 @@ test( 'watch ends on the newest settings when reads finish out of order', async(
 		await browser.storage.sync.set( { settings: b } );
 	}, [ SettingsWith( { shortcuts: { wishlist: Key( 'A' ) } } ), SettingsWith( { shortcuts: { wishlist: Key( 'B' ) } } ) ] );
 
-	await page.clock.runFor( 300 );
+	await new Promise( ( resolve ) => setTimeout( resolve, 300 ) );
 	expect( await page.evaluate( () => window.seen ) ).toEqual( [ 'W', 'B' ] );
 } );
 
 // Two switches flipped one after the other: both changes read before either wrote, and the second undid the first
-test( 'two changes close together both land, one after the other', async( { page } ) =>
+test( 'two changes close together both land, one after the other', async() =>
 {
-	await page.clock.install();
-	await OpenStore( page, { sync: { settings: SettingsWith() } } );
+	const page = await OpenStore( { sync: { settings: SettingsWith() } } );
 
 	await page.evaluate( () =>
 	{
@@ -248,14 +239,14 @@ test( 'two changes close together both land, one after the other', async( { page
 		] );
 	} );
 
-	await page.clock.runFor( 300 );
+	await new Promise( ( resolve ) => setTimeout( resolve, 300 ) );
 	await page.evaluate( () => window.done );
 	expect( ( await Stored( page ) ).sync.settings ).toMatchObject( { storeInBackground: false, steamStorePages: false } );
 } );
 
-test( 'a change that fails doesn\'t stop the next one', async( { page } ) =>
+test( 'a change that fails doesn\'t stop the next one', async() =>
 {
-	await OpenStore( page, { sync: { settings: SettingsWith() } } );
+	const page = await OpenStore( { sync: { settings: SettingsWith() } } );
 
 	const results = await page.evaluate( async() =>
 	{
@@ -271,9 +262,9 @@ test( 'a change that fails doesn\'t stop the next one', async( { page } ) =>
 
 test.describe( 'what was stored, made into settings', () =>
 {
-	test( 'a stored cooldown that is not a number, is out of range or off a step is made into one the slider can show', async( { page } ) =>
+	test( 'a stored cooldown that is not a number, is out of range or off a step is made into one the slider can show', async() =>
 	{
-		await OpenStore( page, {} );
+		const page = await OpenStore( {} );
 
 		const stored = await page.evaluate( () => [ 750, 10, 99999, 777, '300', NaN, undefined ]
 			.map( ( steamCooldownMs ) => NormalizeSettings( { steamCooldownMs } ).steamCooldownMs ) );
@@ -281,17 +272,17 @@ test.describe( 'what was stored, made into settings', () =>
 		expect( stored ).toEqual( [ 750, 250, 2000, 800, 500, 500, 500 ] );
 	} );
 
-	test( 'a switch that is not true or false keeps its default', async( { page } ) =>
+	test( 'a switch that is not true or false keeps its default', async() =>
 	{
-		await OpenStore( page, {} );
+		const page = await OpenStore( {} );
 
 		expect( await page.evaluate( () => NormalizeSettings( { storeInBackground: 'no', steamStorePages: false } ) ) ).toMatchObject( { storeInBackground: true, steamStorePages: false } );
 	} );
 
 	// Otherwise turning sync on could ask "which settings?" over a slider neither side uses
-	test( 'sync ignores a different cooldown while "Change the cooldown" is off on both sides, and not otherwise', async( { page } ) =>
+	test( 'sync ignores a different cooldown while "Change the cooldown" is off on both sides, and not otherwise', async() =>
 	{
-		await OpenStore( page, {} );
+		const page = await OpenStore( {} );
 
 		const same = await page.evaluate( () => [
 			SameSettings( { customCooldown: false, steamCooldownMs: 800 }, { customCooldown: false, steamCooldownMs: 1500 } ),

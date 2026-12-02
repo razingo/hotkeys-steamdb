@@ -11,13 +11,38 @@ const { ROOT, BUILT, ExtensionFiles, LoadScripts } = require( './helpers' );
 const manifest = JSON.parse( fs.readFileSync( path.join( ROOT, 'manifest.json' ), 'utf8' ) );
 const Read = ( file ) => fs.readFileSync( path.join( ROOT, file ), 'utf8' );
 
-/** The top-level names a script shares: its `var`s, including ones taken from an object like `var { A, B } = ...` */
-const SharedNames = ( file ) => [ ...Read( file ).matchAll( /^var (?:(\w+)|\{ ([\w, ]+) \})/gm ) ].flatMap( ( match ) => match[ 1 ] ? [ match[ 1 ] ] : match[ 2 ].split( ', ' ) );
+// What each script needs loaded first to run in Node. The ones that need a page (content.js, options.js and so on)
+// aren't here: they share nothing, and SharedNames reads them as text instead.
+const LOADS_AFTER = {
+	'shared.js': [],
+	'rulebook.js': [ 'shared.js' ],
+	'store.js': [ 'shared.js' ],
+	'hover-target.js': [],
+	'page-bridge.js': [],
+	'key-press.js': [ 'shared.js', 'rulebook.js', 'page-bridge.js' ],
+	'key-recorder.js': [ 'shared.js', 'rulebook.js' ],
+	'settings-page.js': [ 'shared.js', 'rulebook.js', 'key-recorder.js' ],
+	'diagnostics.js': [ 'shared.js', 'rulebook.js', 'store.js' ],
+};
+
+/**
+ * The names a script shares with the others: what it adds to the global space when it's loaded, in the order it
+ * defines them. Found by running the real script, so nothing it leaks by accident can hide. A script that needs a page
+ * can't run in Node, so its `var`s are read from its text.
+ */
+const SharedNames = ( file ) =>
+{
+	if( file in LOADS_AFTER )
+	{
+		const before = new Set( Object.keys( LoadScripts( LOADS_AFTER[ file ], { dir: ROOT } ) ) );
+		return Object.keys( LoadScripts( [ ...LOADS_AFTER[ file ], file ], { dir: ROOT } ) ).filter( ( name ) => !before.has( name ) );
+	}
+
+	return [ ...Read( file ).matchAll( /^var (?:(\w+)|\{ ([\w, ]+) \})/gm ) ].flatMap( ( match ) => match[ 1 ] ? [ match[ 1 ] ] : match[ 2 ].split( ', ' ) );
+};
 
 /** Runs these scripts together in Node and gives back what they share, so the checks use the real lists */
 const Shared = ( ...files ) => LoadScripts( files, { dir: ROOT } );
-
-test.skip( ( { browserName } ) => browserName !== 'chromium', 'No browser needed, runs once' );
 
 // What the ZIP should hold, written out by hand on purpose: build.ps1 works the list out from manifest.json and
 // options.html, and this checks it got exactly this. A new file means adding it here too, which is the point.
@@ -32,6 +57,7 @@ const SHIPPED = [
 	'icons/icon-32.png',
 	'icons/icon-48.png',
 	'key-press.js',
+	'key-recorder.js',
 	'manifest.json',
 	'options.css',
 	'options.html',
@@ -170,8 +196,8 @@ test( 'every script and stylesheet options.html loads is packaged, with shared.j
 	const scripts = loaded.filter( ( file ) => file.endsWith( '.js' ) );
 	expect( scripts[ 0 ] ).toBe( 'shared.js' );
 
-	for( const [ file, needs ] of [ [ 'rulebook.js', [ 'shared.js' ] ], [ 'store.js', [ 'shared.js' ] ], [ 'settings-page.js', [ 'rulebook.js' ] ],
-		[ 'diagnostics.js', [ 'rulebook.js', 'store.js' ] ], [ 'options.js', [ 'store.js', 'settings-page.js', 'diagnostics.js' ] ] ] )
+	for( const [ file, needs ] of [ [ 'rulebook.js', [ 'shared.js' ] ], [ 'store.js', [ 'shared.js' ] ], [ 'key-recorder.js', [ 'rulebook.js' ] ], [ 'settings-page.js', [ 'rulebook.js', 'key-recorder.js' ] ],
+		[ 'diagnostics.js', [ 'rulebook.js', 'store.js' ] ], [ 'options.js', [ 'store.js', 'key-recorder.js', 'settings-page.js', 'diagnostics.js' ] ] ] )
 	{
 		expect( scripts.indexOf( file ), `${file} is loaded` ).toBeGreaterThan( 0 );
 
@@ -204,10 +230,11 @@ test( 'every setting in SETTINGS has exactly one control on the settings page, o
 } );
 
 // Only the settings page records keys and has a sync switch, so Steam and SteamDB pages don't load those files
-test( 'settings-page.js and diagnostics.js aren\'t content scripts', () =>
+test( 'key-recorder.js, settings-page.js and diagnostics.js aren\'t content scripts', () =>
 {
 	const contentScripts = manifest.content_scripts.flatMap( ( entry ) => entry.js );
 
+	expect( contentScripts ).not.toContain( 'key-recorder.js' );
 	expect( contentScripts ).not.toContain( 'settings-page.js' );
 	expect( contentScripts ).not.toContain( 'diagnostics.js' );
 } );
@@ -231,6 +258,16 @@ test( 'every shortcut action has a default key and a cooldown group with a lengt
 	const lengths = CooldownsOf( DEFAULT_SETTINGS );
 
 	expect( Object.keys( DEFAULT_SETTINGS.shortcuts ).sort() ).toEqual( SHORTCUT_ACTIONS.map( ( { id } ) => id ).sort() );
+
+	// Each action starts on its own letter, which is where the defaults come from
+	const letters = SHORTCUT_ACTIONS.map( ( { defaultKey } ) => defaultKey );
+	expect( letters.every( ( letter ) => /^[A-Z]$/.test( letter ) ) ).toBe( true );
+	expect( new Set( letters ).size ).toBe( letters.length );
+
+	for( const { id, defaultKey } of SHORTCUT_ACTIONS )
+	{
+		expect( DEFAULT_SETTINGS.shortcuts[ id ], `${id} starts on ${defaultKey}` ).toMatchObject( { code: `Key${defaultKey}`, label: defaultKey } );
+	}
 
 	for( const { id, cooldown } of SHORTCUT_ACTIONS )
 	{
@@ -298,7 +335,7 @@ test( 'the README names every switch on the settings page the way the page does'
 // way the settings page writes them (SecondsText), so changing a number in shared.js means changing the docs too.
 test( 'the README gives the same cooldown and wait lengths as the code', () =>
 {
-	const { STEAM_COOLDOWN, STORE_COOLDOWN_MS, SecondsText, DecidePress } = Shared( 'shared.js', 'rulebook.js', 'page-bridge.js', 'key-press.js', 'settings-page.js' );
+	const { STEAM_COOLDOWN, STORE_COOLDOWN_MS, SecondsText, DecidePress } = Shared( 'shared.js', 'rulebook.js', 'page-bridge.js', 'key-press.js', 'key-recorder.js', 'settings-page.js' );
 	const readme = Read( 'README.md' );
 
 	for( const phrase of [
@@ -362,25 +399,37 @@ test( 'every content script helper declares its top-level names with var, so Fir
 } );
 
 // Everything else in hover-target.js stays inside it, so it can't clash with names in the page or other scripts
-test( 'hover-target.js shares only FindHoverTarget', () =>
+// content.js says which site it is (FindHoverTarget( site )), so the finders can be tested on any mock page
+test( 'hover-target.js is told the site and never reads the address bar for it', () =>
 {
-	const shared = SharedNames( 'hover-target.js' );
-
-	expect( shared ).toEqual( [ 'FindHoverTarget' ] );
+	expect( Read( 'hover-target.js' ) ).not.toMatch( /location\.hostname/ );
 } );
 
-test( 'key-press.js shares only KeyGate and DecidePress', () =>
+// The helper scripts keep their top-level names to a few each (everything else is inside the script, because in
+// Firefox all content scripts share one global space). shared.js and rulebook.js are the exception, they're the
+// common vocabulary, so only their lists are written out here too.
+test( 'each script shares exactly these names, and nothing leaks', () =>
 {
-	const shared = SharedNames( 'key-press.js' );
+	const SHARES = {
+		'hover-target.js': [ 'FindHoverTarget' ],
+		'page-bridge.js': [ 'PageBridge' ],
+		'key-press.js': [ 'KeyGate', 'DecidePress', 'PressSession' ],
+		'key-recorder.js': [ 'RecordKey', 'RECORDER_START' ],
+		'settings-page.js': [ 'SETTINGS_PAGE_START', 'SettingsPage', 'RowView', 'SecondsText', 'ApplyChange', 'PageView', 'SettingsView' ],
+		'store.js': [ 'KeyLog', 'SettingsStore' ],
+		'diagnostics.js': [ 'KEY_RESULTS', 'BrowserName', 'BugReportDetails', 'BugReportText' ],
+	};
 
-	expect( shared ).toEqual( [ 'KeyGate', 'DecidePress' ] );
-} );
+	for( const [ file, names ] of Object.entries( SHARES ) )
+	{
+		expect( SharedNames( file ), file ).toEqual( names );
+	}
 
-test( 'page-bridge.js shares only PageBridge', () =>
-{
-	const shared = SharedNames( 'page-bridge.js' );
-
-	expect( shared ).toEqual( [ 'PageBridge' ] );
+	// Scripts that run in a page add nothing at all
+	for( const file of [ 'content.js', 'steam-page-click.js', 'tabs.js', 'options.js' ] )
+	{
+		expect( SharedNames( file ), file ).toEqual( [] );
+	}
 } );
 
 // The bug report details explain each result in words. Every module that makes results lists them, so the lists
@@ -397,7 +446,7 @@ test( 'every result a key press can be recorded with has a sentence in KEY_RESUL
 test( 'every script\'s "Needs:" line lists exactly the shared names it uses', () =>
 {
 	const files = [ 'shared.js', 'rulebook.js', 'store.js', 'hover-target.js', 'key-press.js', 'page-bridge.js', 'content.js', 'steam-page-click.js',
-		'background.js', 'settings-page.js', 'diagnostics.js', 'tabs.js', 'options.js' ];
+		'background.js', 'key-recorder.js', 'settings-page.js', 'diagnostics.js', 'tabs.js', 'options.js' ];
 	const Code = ( file ) => Read( file ).replace( /\/\*[\s\S]*?\*\//g, '' ).replace( /^\s*\/\/.*$/gm, '' );
 	const sharedBy = Object.fromEntries( files.map( ( file ) => [ file, SharedNames( file ) ] ) );
 

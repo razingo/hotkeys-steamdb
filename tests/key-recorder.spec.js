@@ -1,19 +1,17 @@
 // @ts-check
 'use strict';
 
-// RecordKey (the key recorder, in settings-page.js), fed lists of events in Node. No settings page, no real keys, no timing:
+// RecordKey (the key recorder, in key-recorder.js), fed lists of events in Node. No settings page, no real keys, no timing:
 // each test says what happens and checks where the recorder ends up and what it asked to save.
 
 const { test, expect } = require( '@playwright/test' );
 const { NodePage } = require( './helpers' );
 
-test.skip( ( { browserName } ) => browserName !== 'chromium', 'No browser needed, runs once' );
-
 /** The scripts, fresh for each test, run in Node with a page-like evaluate (helpers.js) */
 let page;
 test.beforeEach( () =>
 {
-	page = NodePage( [ 'shared.js', 'rulebook.js', 'settings-page.js' ] );
+	page = NodePage( [ 'shared.js', 'rulebook.js', 'key-recorder.js' ] );
 } );
 
 // Short ways to write events

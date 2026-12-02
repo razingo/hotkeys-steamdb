@@ -2,6 +2,26 @@
 
 What changed in each version. The newest is at the top.
 
+## 1.11.9
+
+### Changed
+
+- In Windows high contrast mode, the buttons have borders, the top and bottom bars and the message line use the system colours, and the key being recorded, the Reset button waiting for its second click and the open tab are highlighted. The Cooldown label is easy to read there.
+- The cooldown slider's track shows at its lowest value, and a shortcut that works but has a warning (such as Ctrl + F) has an amber edge on its key, so it doesn't look like a healthy one.
+- The Steam store note in the settings is shorter, and the welcome heading is a bit bigger.
+- The README says one thing about where to get the extension and uses one name for the T shortcut (Ignore: played elsewhere). <kbd>Tab</kbd> is described as cancelling, like <kbd>Esc</kbd>. The developer and release steps and the technical "How it works" moved to `docs/ARCHITECTURE.md`.
+
+### For developers
+
+- `PressSession` in `key-press.js` keeps the cooldowns and when a popup was last seen, and runs the wait for a popup that's being redrawn. `content.js` only gives it the page and does the plan. A plan has a `warn` flag instead of `content.js` checking for a result.
+- `SettingsPage` decides when a moved slider is saved (`slider-down`, `slider-input`, `slider-release`, `slider-timeout`, and the `armSlider` and `clearSlider` effects). `options.js` only runs the timer.
+- `Step` and `StoreStep` in `page-bridge.js` are one state machine with two meanings for an answer.
+- `FindHoverTarget( site )` is told the site by `content.js` instead of reading the address.
+- `defaultKey` is on each `SHORTCUT_ACTIONS` entry, and the defaults are built from the list. Settings are copied with `structuredClone`.
+- `key-recorder.js` is new, split out of `settings-page.js`. Both share only a few names now.
+- A package test runs each script and checks which names it adds to the global space, instead of reading its text.
+- Tests of plain scripts, now including the settings store, run in a `node` Playwright project with no browser. The pretend extension API is in `tests/fake-extension-api.js`.
+
 ## 1.11.8
 
 ### Changed

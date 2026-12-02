@@ -10,8 +10,6 @@ const path = require( 'node:path' );
 const { test, expect } = require( '@playwright/test' );
 const { ROOT, RunPowerShell } = require( './helpers' );
 
-test.skip( ( { browserName } ) => browserName !== 'chromium', 'No browser needed, runs once' );
-
 const FORM = '.github/ISSUE_TEMPLATE/bug_report.yml';
 
 /** A temporary folder with bump.ps1 and the files it changes, at version 1.7.5, optionally with a local hook */

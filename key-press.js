@@ -1,14 +1,14 @@
 'use strict';
 
-// Needs: SHORTCUT_ACTIONS and IsSteamStoreLink from shared.js; ActionForKey from rulebook.js; PageBridge from page-bridge.js
+// Needs: SHORTCUT_ACTIONS, CooldownsOf and IsSteamStoreLink from shared.js; ActionForKey from rulebook.js; PageBridge from page-bridge.js
 //
 // What one key press does, worked out without touching the page: KeyGate says whether it counts and as which
 // shortcut, then DecidePress what to do with it. Loaded after page-bridge.js, before content.js. content.js listens
 // for the keys and carries out what DecidePress says: keep the key from the page, flash, open, click or send, and
 // record the result.
 //
-// Only KeyGate and DecidePress are shared. Everything else stays inside, because in Firefox all content scripts
-// share one global space.
+// Only KeyGate, DecidePress and PressSession are shared. Everything else stays inside, because in Firefox all content
+// scripts share one global space.
 
 /**
  * The key gate: should this key press count, and as which action? The cheap checks come first, so typing in a
@@ -72,6 +72,8 @@ var KeyGate = ( () =>
  *  - cooldown: the cooldown group to start now.
  *  - flash: the element to flash right away, blue (ok) or amber. Something sent to Steam's page, or a store page
  *    asked of background.js, flashes once the answer comes instead (page-bridge.js), so blue always means it happened.
+ *  - warn: the press can't work because of this extension, not the page (the page script has no listener for it), so
+ *    it's worth a line in the console
  *  - run: open a store page, click a button right here (SteamDB), or send an event to steam-page-click.js
  *  - wait: on SteamDB, no popup right now but there was one a moment ago, so it's probably being redrawn. Keep the
  *    key and wait this many ms for it to come back, then decide again. If it doesn't, the plan's result stands.
@@ -79,6 +81,7 @@ var KeyGate = ( () =>
  * @property {string} action
  * @property {string|null} result
  * @property {boolean} prevent
+ * @property {boolean} [warn]
  * @property {string} [cooldown]
  * @property {{element: HTMLElement, ok: boolean}} [flash]
  * @property {{open: string, flash: HTMLElement} | {click: HTMLElement} | {send: string, element: HTMLElement, flash: HTMLElement}} [run]
@@ -186,7 +189,7 @@ var DecidePress = ( () =>
 
 		if( todo.how !== 'open' && todo.how !== 'click' && !event )
 		{
-			return NothingDone( RESULTS.noListener );
+			return { ...NothingDone( RESULTS.noListener ), warn: true };
 		}
 
 		// Too soon after the previous one: the press is ignored, with an amber flash so it's clear why
@@ -226,3 +229,96 @@ var DecidePress = ( () =>
 	// So tests can check every result has its sentence in KEY_RESULTS, and use the real waits and flash
 	return Object.assign( Decide, { RESULTS: Object.values( RESULTS ), POPUP_WAIT_MS, AfterWait, FLASH } );
 } )();
+
+/**
+ * What one tab remembers between key presses, and how a press is decided and waited for with it: when each cooldown
+ * group last started, when a popup was last seen on SteamDB, and the wait for a popup that's being redrawn. content.js
+ * gives it the page (findTarget, and how to watch for changes) and carries out what comes back, so none of this
+ * touches the page and the clock can be a pretend one.
+ * @param {{site: 'steam'|'steamdb', findTarget: () => HoverTarget|null, now?: () => number}} page
+ */
+var PressSession = ( { site, findTarget, now = () => performance.now() } ) =>
+{
+	/** When each cooldown group last started, on the clock of now() @type {Record<string, number>} */
+	const lastUsed = {};
+
+	// When findTarget last found something on SteamDB, so DecidePress can tell a popup being redrawn from no popup at all
+	let popupSeenAt = -Infinity;
+
+	const Find = () =>
+	{
+		const target = findTarget();
+
+		if( target && site === 'steamdb' )
+		{
+			popupSeenAt = now();
+		}
+
+		return target;
+	};
+
+	/**
+	 * Decides one press. at is the time it was decided, to give back to Started and Wait.
+	 * @param {{action?: string, skip?: string}} gate @param {Settings} settings
+	 * @returns {{at: number, plan: PressPlan|null}}
+	 */
+	const Decide = ( gate, settings ) =>
+	{
+		const at = now();
+
+		// popupSeenAt is read here, before this press searches the page
+		return { at, plan: DecidePress( gate, { site, steamOn: settings.steamStorePages, findTarget: Find, now: at, popupSeenAt, lastUsed, cooldowns: CooldownsOf( settings ) } ) };
+	};
+
+	/** The plan is being carried out: its cooldown starts */
+	const Started = ( plan, at ) =>
+	{
+		if( plan.cooldown )
+		{
+			lastUsed[ plan.cooldown ] = at;
+		}
+	};
+
+	/**
+	 * Waits for the popup a plan with a wait is expecting. Each time the page changes (watch calls back), the press is
+	 * decided again; once the answer is anything but "still nothing under the mouse", it's carried out. If the wait runs
+	 * out, the waiting plan is carried out as it was. Either way it happens once, and watching stops.
+	 * @param {{action?: string, skip?: string}} gate @param {() => Settings} settings @param {PressPlan} waiting
+	 * @param {{watch: ( changed: () => void ) => () => void, setTimer: ( run: () => void, ms: number ) => any, clearTimer: ( timer: any ) => void, carry: ( plan: PressPlan, at: number ) => void}} how
+	 *        watch starts calling changed when the page changes, and gives back a way to stop
+	 */
+	const Wait = ( gate, settings, waiting, { watch, setTimer, clearTimer, carry } ) =>
+	{
+		let over = false;
+		let stop = () => {};
+		let timer;
+
+		const Finish = ( plan, at ) =>
+		{
+			if( over )
+			{
+				return;
+			}
+
+			over = true;
+			stop();
+			clearTimer( timer );
+			carry( plan, at );
+		};
+
+		stop = watch( () =>
+		{
+			const { at, plan } = Decide( gate, settings() );
+			const decided = DecidePress.AfterWait( waiting, plan );
+
+			if( decided )
+			{
+				Finish( decided, at );
+			}
+		} );
+
+		timer = setTimer( () => Finish( waiting, now() ), waiting.wait );
+	};
+
+	return { Decide, Started, Wait };
+};

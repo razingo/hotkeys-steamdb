@@ -87,21 +87,41 @@ var PageBridge = ( () =>
 	const LATE_MS = 10 * ANSWER_MS;
 
 	/**
-	 * The next step for one press, given what just happened
-	 * @param {BridgePhase} phase @param {BridgeEvent} event @returns {BridgeStep}
+	 * The next step for one press, given what just happened. Both kinds of press go the same way, so there's one
+	 * machine, and only what an answer means differs: Meaning( answer ) gives the result to record and whether it
+	 * counts as done (a blue flash). A lost answer, or none in time, opens nothing more for a store tab, since it may be
+	 * open already, and blue always means it happened.
+	 * @param {( answer: any ) => {result: string, ok: boolean}} Meaning
+	 * @returns {( phase: BridgePhase, event: BridgeEvent | StoreEvent ) => BridgeStep}
 	 */
-	const Step = ( phase, event ) =>
+	const Machine = ( Meaning ) => ( phase, event ) =>
 	{
+		// Sending threw straight away (Store only): the page opens it itself
+		if( phase === 'sending' && 'threw' in event )
+		{
+			return { phase: 'answered', record: RESULTS.openedDirectly, flash: true, stop: true };
+		}
+
 		if( phase === 'sending' && 'sent' in event )
 		{
-			return event.answer
-				? { phase: 'answered', record: PAGE_ANSWERS[ event.answer ], flash: event.answer === 'done', stop: true }
-				: { phase: 'waiting', record: RESULTS.waiting };
+			if( !event.answer )
+			{
+				return { phase: 'waiting', record: RESULTS.waiting };
+			}
+
+			const { result, ok } = Meaning( event.answer );
+			return { phase: 'answered', record: result, flash: ok, stop: true };
 		}
 
 		if( phase === 'waiting' && 'answer' in event )
 		{
-			return { phase: 'answered', settle: PAGE_ANSWERS[ event.answer ], flash: event.answer === 'done', stop: true };
+			const { result, ok } = Meaning( event.answer );
+			return { phase: 'answered', settle: result, flash: ok, stop: true };
+		}
+
+		if( phase === 'waiting' && 'lost' in event )
+		{
+			return { phase: 'answered', settle: RESULTS.noAnswer, flash: false, stop: true };
 		}
 
 		if( phase === 'waiting' && 'deadline' in event )
@@ -112,47 +132,7 @@ var PageBridge = ( () =>
 		// It worked (or didn't) after all: the record says so, without another flash
 		if( phase === 'timed-out' && 'answer' in event )
 		{
-			return { phase: 'answered', settle: PAGE_ANSWERS[ event.answer ], stop: true };
-		}
-
-		return { phase };
-	};
-
-	/** What background.js's answer means: it opened the tab, or it said no */
-	const StoreAnswer = ( answer ) => answer.success ? RESULTS.done : RESULTS.extensionSaidNo;
-
-	/**
-	 * The next step for one Store press. Q flashes once, when background.js answers, like the other shortcuts, so
-	 * blue always means a tab opened. A lost answer, or none in time, opens nothing more: the tab may be open already.
-	 * @param {BridgePhase} phase @param {StoreEvent} event @returns {BridgeStep}
-	 */
-	const StoreStep = ( phase, event ) =>
-	{
-		if( phase === 'sending' && 'threw' in event )
-		{
-			return { phase: 'answered', record: RESULTS.openedDirectly, flash: true, stop: true };
-		}
-
-		if( phase === 'sending' && 'sent' in event )
-		{
-			return { phase: 'waiting', record: RESULTS.waiting };
-		}
-
-		if( phase === 'waiting' && 'answer' in event )
-		{
-			return { phase: 'answered', settle: StoreAnswer( event.answer ), flash: !!event.answer.success, stop: true };
-		}
-
-		if( phase === 'waiting' && ( 'lost' in event || 'deadline' in event ) )
-		{
-			return 'lost' in event
-				? { phase: 'answered', settle: RESULTS.noAnswer, flash: false, stop: true }
-				: { phase: 'timed-out', settle: RESULTS.noAnswer, flash: false, stopAfter: LATE_MS };
-		}
-
-		if( phase === 'timed-out' && 'answer' in event )
-		{
-			return { phase: 'answered', settle: StoreAnswer( event.answer ), stop: true };
+			return { phase: 'answered', settle: Meaning( event.answer ).result, stop: true };
 		}
 
 		if( phase === 'timed-out' && 'lost' in event )
@@ -162,6 +142,12 @@ var PageBridge = ( () =>
 
 		return { phase };
 	};
+
+	/** Steam's page answered done, or said it couldn't ('unavailable') */
+	const Step = Machine( ( answer ) => ( { result: PAGE_ANSWERS[ answer ], ok: answer === 'done' } ) );
+
+	/** background.js answered: it opened the tab, or said no */
+	const StoreStep = Machine( ( answer ) => ( { result: answer.success ? RESULTS.done : RESULTS.extensionSaidNo, ok: !!answer.success } ) );
 
 	/**
 	 * Follows one press while it waits for an answer, step by step, as stepOf (Step or StoreStep) decides: flashes

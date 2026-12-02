@@ -211,7 +211,7 @@ var { KeyLog, SettingsStore } = ( () =>
 			read: Read,
 			edit: ( { settings, syncOn } ) =>
 			{
-				const copy = JSON.parse( JSON.stringify( settings ) );
+				const copy = structuredClone( settings );
 				return { settings: NormalizeSettings( change( copy ) ?? copy ), syncOn };
 			},
 			same: ( before, after ) => JSON.stringify( before.settings ) === JSON.stringify( after.settings ),
