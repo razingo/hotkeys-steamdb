@@ -126,7 +126,7 @@ body:
     attributes:
       label: Extension version
       description: Shown on the About tab of the extension's settings. Skip this if you pasted the details above.
-      placeholder: 1.11.12
+      placeholder: 1.11.13
 
   - type: textarea
     id: screenshots
