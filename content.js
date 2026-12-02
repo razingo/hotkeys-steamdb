@@ -106,59 +106,29 @@
 		},
 	} );
 
-	/**
-	 * Runs what DecidePress planned, and gives the result to record, as far as it's known now. A SteamDB click is done
-	 * as soon as it's clicked, so its result is the plan's own ("done"); opening and sending say how they went.
-	 */
-	const Run = ( plan, press ) =>
-	{
-		const { run } = plan;
-
-		if( 'open' in run )
-		{
-			return PageBridge.OpenStore( {
-				...FollowEdges( press, run.flash ),
-				send: () => ExtApi.runtime.sendMessage( StoreRequest( run.open, settings.storeInBackground ) ),
-				openDirect: () => window.open( run.open, '_blank', 'noopener' ),
-			} );
-		}
-
-		if( 'click' in run )
-		{
-			run.click.click();
-			return plan.result;
-		}
-
-		return PageBridge.SendEvent( run.send, press, { ...FollowEdges( press, run.flash ), ...PageEdges( run.element ) } );
-	};
-
 	const session = PressSession( { site: SITE, findTarget: () => FindHoverTarget( SITE ) } );
 
-	/** Keeps the key from the page, flashes and starts the cooldown as the plan says, then runs it and records how it went */
-	const Carry = ( plan, now, e ) =>
-	{
-		if( plan.prevent && e )
+	/**
+	 * Carries out a plan. PageBridge.Perform decides the order (hold the key, start the cooldown, flash, record, run);
+	 * these are the page's own parts it uses: the key event, the flash, the console, the log, Steam's page, the
+	 * extension's messages, new tabs and a click.
+	 */
+	const Carry = ( plan, now, e ) => PageBridge.Perform( plan, {
+		hold: e && ( () =>
 		{
 			e.preventDefault();
 			e.stopPropagation();
-		}
-
-		session.Started( plan, now );
-
-		if( plan.flash )
-		{
-			Flash( plan.flash.element, plan.flash.ok ? FLASH.ok : FLASH.nothingDone );
-		}
-
-		if( plan.warn )
-		{
-			console.warn( `${LOG_PREFIX} steam-page-click.js has nothing for ${plan.action} here` );
-		}
-
-		const press = KeyLog.Start( { action: plan.action, site: SITE } );
-		press.record( plan.run ? Run( plan, press ) : plan.result );
-	};
-
+		} ),
+		started: () => session.Started( plan, now ),
+		flash: ( element, ok ) => Flash( element, ok ? FLASH.ok : FLASH.nothingDone ),
+		warn: () => console.warn( `${LOG_PREFIX} steam-page-click.js has nothing for ${plan.action} here` ),
+		start: () => KeyLog.Start( { action: plan.action, site: SITE } ),
+		follow: FollowEdges,
+		page: PageEdges,
+		sendStore: ( url ) => ExtApi.runtime.sendMessage( StoreRequest( url, settings.storeInBackground ) ),
+		openDirect: ( url ) => window.open( url, '_blank', 'noopener' ),
+		click: ( element ) => element.click(),
+	} );
 	/**
 	 * Tells the session when the page changes, for a press that's waiting on a popup being redrawn. The page is
 	 * searched once per frame at most, however many changes the redraw makes. Gives back a way to stop.

@@ -306,6 +306,78 @@ var PageBridge = ( () =>
 		return sent.record;
 	};
 
+	// The ways a plan from DecidePress can run, as its run object says: { open }, { click } or { send }
+	const RUN_KINDS = [ 'open', 'click', 'send' ];
+
+	/**
+	 * What Perform needs from the page. content.js hands in the real ones, the tests pretend ones.
+	 *  - hold: keeps the key from the page (left out when there's no key event to hold, like a press that waited)
+	 *  - started: the cooldown starts. flash( element, ok ) and warn(): what the plan asks to show and say.
+	 *  - start(): begins the press's record, giving back { id, record, settle }
+	 *  - follow( press, element ) and page( element ): the edges for OpenStore and SendEvent
+	 *  - sendStore( url ), openDirect( url ) and click( element ): asking background.js, opening a tab, a SteamDB click
+	 * @typedef {{hold?: () => void, started: () => void, flash: ( element: HTMLElement, ok: boolean ) => void, warn: () => void,
+	 *   start: () => {id: string, record: ( result: string ) => void, settle: ( result: string ) => void},
+	 *   follow: ( press: object, element: HTMLElement ) => FollowEdges, page: ( element: HTMLElement ) => {listen: SendEdges['listen'], dispatch: SendEdges['dispatch']},
+	 *   sendStore: ( url: string ) => Promise<{success?: boolean}>|undefined, openDirect: ( url: string ) => void, click: ( element: HTMLElement ) => void}} PerformEdges
+	 */
+
+	/**
+	 * Carries out a plan from DecidePress, in the order that matters: keep the key from the page, start the cooldown,
+	 * flash and warn as the plan says, begin the record, then run it and record how it went as far as that's known.
+	 * An unknown way to run is refused before anything is done, so a new kind of press can't be sent as an event
+	 * with no name.
+	 * @param {{prevent?: boolean, flash?: {element: HTMLElement, ok: boolean}, warn?: boolean, result: string|null, run?: object}} plan
+	 * @param {PerformEdges} edges
+	 */
+	const Perform = ( plan, edges ) =>
+	{
+		const { run } = plan;
+
+		if( run && !RUN_KINDS.some( ( kind ) => kind in run ) )
+		{
+			throw new Error( `page-bridge.js doesn't know how to run ${Object.keys( run ).join( ', ' ) || 'nothing'}` );
+		}
+
+		if( plan.prevent )
+		{
+			edges.hold?.();
+		}
+
+		edges.started();
+
+		if( plan.flash )
+		{
+			edges.flash( plan.flash.element, plan.flash.ok );
+		}
+
+		if( plan.warn )
+		{
+			edges.warn();
+		}
+
+		const press = edges.start();
+
+		if( !run )
+		{
+			press.record( plan.result );
+		}
+		else if( 'open' in run )
+		{
+			press.record( OpenStore( { ...edges.follow( press, run.flash ), send: () => edges.sendStore( run.open ), openDirect: () => edges.openDirect( run.open ) } ) );
+		}
+		else if( 'click' in run )
+		{
+			// A SteamDB click is done as soon as it's clicked, so its result is the plan's own
+			edges.click( run.click );
+			press.record( plan.result );
+		}
+		else
+		{
+			press.record( SendEvent( run.send, press, { ...edges.follow( press, run.flash ), ...edges.page( run.element ) } ) );
+		}
+	};
+
 	return {
 		ANSWER_MS,
 		PAGE_WAIT_MS,
@@ -320,6 +392,7 @@ var PageBridge = ( () =>
 		Follow,
 		SendEvent,
 		OpenStore,
+		Perform,
 		RESULTS: Object.values( RESULTS ),
 	};
 } )();
