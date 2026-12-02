@@ -92,11 +92,11 @@ var KeyGate = ( () =>
  * The press decision. Takes KeyGate's answer and what's needed to know about the page. findTarget is
  * FindHoverTarget, asked only when it's needed, so with Steam turned off the page isn't searched on every key.
  * lastUsed is when each cooldown group last started, on the same clock as now, and cooldowns is how long each group
- * stays shut (CooldownsOf in shared.js). popupSeenAt is when findTarget last found something on SteamDB, on the
+ * stays shut (CooldownsOf in shared.js). busy is the groups whose last press is still waiting for its answer. popupSeenAt is when findTarget last found something on SteamDB, on the
  * same clock, read before this press searched. Returns null when there's nothing to record: repeats, keys that aren't your
  * shortcuts, and typing on Steam while it's turned off.
  * @param {{action?: string, skip?: string}} gate
- * @param {{site: 'steam'|'steamdb', steamOn: boolean, background?: boolean, findTarget: () => HoverTarget|null, now: number, popupSeenAt?: number, lastUsed: Record<string, number>, cooldowns: Record<string, number>}} context
+ * @param {{site: 'steam'|'steamdb', steamOn: boolean, background?: boolean, findTarget: () => HoverTarget|null, now: number, popupSeenAt?: number, lastUsed: Record<string, number>, cooldowns: Record<string, number>, busy?: Set<string>}} context
  * @returns {PressPlan|null}
  */
 var DecidePress = ( () =>
@@ -133,7 +133,7 @@ var DecidePress = ( () =>
 	// What KeyGate says to skip for, which is already a result (KEY_RESULT_KINDS lists them as made by the gate)
 	const PASSED_THROUGH = new Set( Object.keys( KEY_RESULT_KINDS ).filter( ( result ) => KEY_RESULT_KINDS[ result ].by.includes( 'gate' ) ) );
 
-	const Decide = ( gate, { site, steamOn, background = true, findTarget, now, popupSeenAt = -Infinity, lastUsed, cooldowns } ) =>
+	const Decide = ( gate, { site, steamOn, background = true, findTarget, now, popupSeenAt = -Infinity, lastUsed, cooldowns, busy = new Set() } ) =>
 	{
 		const { action } = gate;
 
@@ -193,10 +193,11 @@ var DecidePress = ( () =>
 			return { ...NothingDone( RESULTS.noListener ), warn: true };
 		}
 
-		// Too soon after the previous one: the press is ignored, with an amber flash so it's clear why
+		// Too soon after the previous one, or the previous one hasn't been answered yet (a second press on a capsule would
+		// close the first press's menu): the press is ignored, with an amber flash so it's clear why
 		const group = SHORTCUT_ACTIONS.find( ( { id } ) => id === action ).cooldown;
 
-		if( now - ( lastUsed[ group ] ?? -Infinity ) < cooldowns[ group ] )
+		if( busy.has( group ) || now - ( lastUsed[ group ] ?? -Infinity ) < cooldowns[ group ] )
 		{
 			return NothingDone( RESULTS.cooldown );
 		}
@@ -243,6 +244,12 @@ var PressSession = ( { site, findTarget, now = () => performance.now() } ) =>
 	/** When each cooldown group last started, on the clock of now() @type {Record<string, number>} */
 	const lastUsed = {};
 
+	// The groups whose last press is still waiting for its answer, and when it started. page-bridge.js gives up on an answer
+	// after ANSWER_MS, so one that is never reported finished stops counting a little after that.
+	/** @type {Record<string, number>} */
+	const waitingSince = {};
+	const STALE_MS = 2 * PageBridge.ANSWER_MS;
+
 	// Which shortcuts are active, worked out once per settings change instead of on every key press. The settings
 	// store hands out a new object for each change, so the object itself tells when to work them out again.
 	let judged = { settings: null, verdicts: {} };
@@ -283,7 +290,9 @@ var PressSession = ( { site, findTarget, now = () => performance.now() } ) =>
 		const at = now();
 
 		// popupSeenAt is read here, before this press searches the page
-		return { at, plan: DecidePress( gate, { site, steamOn: settings.steamStorePages, background: settings.storeInBackground, findTarget: Find, now: at, popupSeenAt, lastUsed, cooldowns: CooldownsOf( settings ) } ) };
+		const busy = new Set( Object.keys( waitingSince ).filter( ( group ) => at - waitingSince[ group ] < STALE_MS ) );
+
+		return { at, plan: DecidePress( gate, { site, steamOn: settings.steamStorePages, background: settings.storeInBackground, findTarget: Find, now: at, popupSeenAt, lastUsed, cooldowns: CooldownsOf( settings ), busy } ) };
 	};
 
 	/** The plan is being carried out: its cooldown starts */
@@ -292,6 +301,21 @@ var PressSession = ( { site, findTarget, now = () => performance.now() } ) =>
 		if( plan.cooldown )
 		{
 			lastUsed[ plan.cooldown ] = at;
+
+			// Something sent or opened gets an answer later, and until then the group stays shut
+			if( plan.run && ( 'open' in plan.run || 'send' in plan.run ) )
+			{
+				waitingSince[ plan.cooldown ] = at;
+			}
+		}
+	};
+
+	/** The press started at t has its answer (or was given up on): its group can be used again once its cooldown is over */
+	const Finished = ( plan, at ) =>
+	{
+		if( plan.cooldown && waitingSince[ plan.cooldown ] === at )
+		{
+			delete waitingSince[ plan.cooldown ];
 		}
 	};
 
@@ -299,7 +323,9 @@ var PressSession = ( { site, findTarget, now = () => performance.now() } ) =>
 	 * Waits for the popup a plan with a wait is expecting. Each time the page changes (watch calls back), the press is
 	 * decided again; once the answer is anything but "still nothing under the mouse", it's carried out. If the wait runs
 	 * out, the waiting plan is carried out as it was. Either way it happens once, and watching stops.
-	 * @param {{action?: string, skip?: string}} gate @param {() => Settings} settings @param {PressPlan} waiting
+	 * The settings are looked at again each time. If they can't be read any more, or the shortcut has been turned off in
+	 * the meantime, the press is dropped. gate is the key's answer, or a function that gives it for the current settings.
+	 * @param {{action?: string, skip?: string}|(( settings: Settings ) => {action?: string, skip?: string})} gate @param {() => Settings|null} settings @param {PressPlan} waiting
 	 * @param {{watch: ( changed: () => void ) => () => void, setTimer: ( run: () => void, ms: number ) => any, clearTimer: ( timer: any ) => void, carry: ( plan: PressPlan, at: number ) => void}} how
 	 *        watch starts calling changed when the page changes, and gives back a way to stop
 	 */
@@ -308,6 +334,19 @@ var PressSession = ( { site, findTarget, now = () => performance.now() } ) =>
 		let over = false;
 		let stop = () => {};
 		let timer;
+
+		const GateFor = typeof gate === 'function' ? gate : () => gate;
+
+		// Settings gone (a read failed) or the shortcut turned off: the press is no longer yours to carry out
+		const Drop = () =>
+		{
+			if( !over )
+			{
+				over = true;
+				stop();
+				clearTimer( timer );
+			}
+		};
 
 		const Finish = ( plan, at ) =>
 		{
@@ -324,7 +363,16 @@ var PressSession = ( { site, findTarget, now = () => performance.now() } ) =>
 
 		stop = watch( () =>
 		{
-			const { at, plan } = Decide( gate, settings() );
+			const current = settings();
+			const latest = current && GateFor( current );
+
+			if( !latest?.action )
+			{
+				Drop();
+				return;
+			}
+
+			const { at, plan } = Decide( latest, current );
 			const decided = DecidePress.AfterWait( waiting, plan );
 
 			if( decided )
@@ -333,7 +381,7 @@ var PressSession = ( { site, findTarget, now = () => performance.now() } ) =>
 			}
 		} );
 
-		timer = setTimer( () => Finish( waiting, now() ), waiting.wait );
+		timer = setTimer( () => settings() ? Finish( waiting, now() ) : Drop(), waiting.wait );
 	};
 
 	/**
@@ -368,12 +416,12 @@ var PressSession = ( { site, findTarget, now = () => performance.now() } ) =>
 		if( plan.wait )
 		{
 			hold();
-			Wait( gate, settings, plan, { watch, setTimer, clearTimer, carry } );
+			Wait( ( latest ) => KeyGate( key, { focus, shortcuts: latest.shortcuts, verdicts: VerdictsFor( latest ) } ), settings, plan, { watch, setTimer, clearTimer, carry } );
 			return;
 		}
 
 		carry( plan, at, hold );
 	};
 
-	return { Press, Decide, Started, Wait };
+	return { Press, Decide, Started, Finished, Wait };
 };

@@ -198,8 +198,10 @@ var { SETTINGS_PAGE_START, SettingsPage, RowView, SecondsText, ApplyChange, Page
 						Object.keys( state.sliders ).map( ( id ) => ( { clearSlider: id } ) ) );
 				}
 
-				// While asking which settings to keep, the switch shows "on" before sync really is, so leave it be
-				return Result( { unreadable: '', ...( state.asking ? {} : { switchOn: event.syncOn } ) } );
+				// While asking which settings to keep, or while a sync change is running (turning sync on writes to synced storage
+				// first, so the page re-reads while the flag still says off), the switch shows "on" before sync really is, so
+				// leave it be: the end of the change decides
+				return Result( { unreadable: '', ...( state.asking || state.syncBusy ? {} : { switchOn: event.syncOn } ) } );
 
 			case 'sync-switch':
 				// One sync change at a time: a flick while one is running is undone on screen, so a late

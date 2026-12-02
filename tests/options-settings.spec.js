@@ -241,6 +241,29 @@ test.describe( 'the page keeps its shape', () =>
 		expect( outside, 'nothing runs past the right edge' ).toEqual( [] );
 	} );
 
+	test( 'a long message in the status line, a switch label or the unreadable notice wraps at 320 px', async( { page } ) =>
+	{
+		await page.setViewportSize( { width: 320, height: 700 } );
+		await OpenOptionsPage( page );
+
+		const { scroll, client } = await page.evaluate( () =>
+		{
+			const long = 'Something_went_wrong_'.repeat( 8 );
+			document.querySelector( '.status' ).textContent = long;
+			document.querySelector( '.toggle > span' ).textContent = long;
+			const notice = document.querySelector( '.unreadable' );
+
+			if( notice )
+			{
+				notice.hidden = false;
+				notice.textContent = long;
+			}
+
+			return { scroll: document.documentElement.scrollWidth, client: document.documentElement.clientWidth };
+		} );
+
+		expect( scroll, 'no sideways scrolling' ).toBeLessThanOrEqual( client );
+	} );
 	test( 'a long key combination wraps inside its key and nothing sticks out, even at 320 px', async( { page } ) =>
 	{
 		await page.setViewportSize( { width: 320, height: 700 } );
@@ -273,9 +296,10 @@ test.describe( 'the page keeps its shape', () =>
 	{
 		await OpenOptionsPage( page, { sync: { settings: SettingsWith( { storeInBackground: true } ) } } );
 
-		// A bigger knob than the real one, to show the track and the slide follow it. No transitions, so the knob is measured
-		// where it ends up and not part way along.
-		await page.addStyleTag( { content: ':root { --knob: 20px } *, *::before { transition: none !important }' } );
+		// A bigger knob than the real one (14px), to show the track and the slide follow it. No transitions, so the knob is
+		// measured where it ends up and not part way along.
+		const KNOB = 20;
+		await page.addStyleTag( { content: `:root { --knob: ${KNOB}px } *, *::before { transition: none !important }` } );
 
 		const sizes = await page.locator( '#store-in-background' ).evaluate( ( el ) =>
 		{
@@ -284,10 +308,11 @@ test.describe( 'the page keeps its shape', () =>
 			return { width: parseFloat( track.width ), height: parseFloat( track.height ), slide: knob.m41 };
 		} );
 
-		// The track's content box is its width less the 1px border on each side (the sizes are border-box)
-		expect( sizes ).toEqual( { width: 48, height: 26, slide: 22 } );
+		// The sizes are border-box: the knob with 2px round it and the 1px border outside that, so the track is 2 * knob + 8px
+		// wide and knob + 6px tall, and the knob slides knob + 2px
+		expect( sizes ).toEqual( { width: 2 * KNOB + 8, height: KNOB + 6, slide: KNOB + 2 } );
 		// 2px gap + knob + the slide + 2px gap + 2 borders = the width
-		expect( 2 + 20 + sizes.slide + 2 + 2 ).toBe( sizes.width );
+		expect( 2 + KNOB + sizes.slide + 2 + 2 ).toBe( sizes.width );
 	} );
 
 	test( 'in forced colours the footer buttons still have an edge', async( { page } ) =>
@@ -302,6 +327,65 @@ test.describe( 'the page keeps its shape', () =>
 		}
 
 		await expect( page.locator( '.btn-footer' ) ).toHaveCount( 2 );
+	} );
+
+	test( 'with reduced motion nothing on the page animates or moves when pressed', async( { page } ) =>
+	{
+		await page.emulateMedia( { reducedMotion: 'reduce' } );
+		await OpenOptionsPage( page, { sync: { settings: SettingsWith( { shortcuts: { wishlist: null } } ) } } );
+
+		const found = await page.evaluate( () =>
+		{
+			const durations = ( selector ) => [ ...document.querySelectorAll( selector ) ].map( ( el ) => getComputedStyle( el ).transitionDuration );
+			const knob = getComputedStyle( document.querySelector( '.toggle input[role="switch"]' ), '::before' ).transitionDuration;
+			return { switches: durations( '.toggle input[role="switch"]' ), knob, tabs: durations( '.tabs [role="tab"]' ), buttons: durations( '.btn-steam, .btn-footer, .icon-button' ), off: durations( '.key.off' ) };
+		} );
+
+		for( const [ name, list ] of Object.entries( { ...found, knob: [ found.knob ] } ) )
+		{
+			expect( list.length, `${name} found` ).toBeGreaterThan( 0 );
+			expect( list.every( ( value ) => parseFloat( value ) === 0 ), `${name} has no transition` ).toBe( true );
+		}
+
+		// Pressed down is the other kind of motion: a key and a button stay where they are
+		const key = page.locator( '#key-wishlist' );
+		await key.hover();
+		await page.mouse.down();
+		expect( await key.evaluate( ( el ) => getComputedStyle( el ).transform ) ).toBe( 'none' );
+		await page.mouse.up();
+	} );
+
+	test( 'in forced colours the recording key and the selected tab use the system colours', async( { page } ) =>
+	{
+		await page.emulateMedia( { forcedColors: 'active' } );
+		await OpenOptionsPage( page );
+
+		const found = await page.evaluate( () =>
+		{
+			const colourOf = ( value, property ) =>
+			{
+				const probe = document.createElement( 'span' );
+				probe.style[ property ] = value;
+				document.body.append( probe );
+				const computed = getComputedStyle( probe )[ property ];
+				probe.remove();
+				return computed;
+			};
+
+			const key = document.querySelector( '.key' );
+			key.classList.add( 'recording' );
+			const tab = document.querySelector( '.tabs [role="tab"][aria-selected="true"]' );
+
+			return {
+				recording: { background: getComputedStyle( key ).backgroundColor, text: getComputedStyle( key ).color },
+				tab: { text: getComputedStyle( tab ).color, edge: getComputedStyle( tab ).borderBottomColor },
+				highlight: colourOf( 'Highlight', 'color' ),
+				highlightText: colourOf( 'HighlightText', 'color' ),
+			};
+		} );
+
+		expect( found.recording ).toEqual( { background: found.highlight, text: found.highlightText } );
+		expect( found.tab ).toEqual( { text: found.highlight, edge: found.highlight } );
 	} );
 } );
 // The tabs, the keys, the buttons and the slider have tooltips, so the switches do too

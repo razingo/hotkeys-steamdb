@@ -119,7 +119,7 @@
 		flash: FlashResult,
 		warn: () => console.warn( `${LOG_PREFIX} steam-page-click.js has nothing for ${plan.action} here` ),
 		start: () => KeyLog.Start( { action: plan.action, site: SITE } ),
-		follow: FollowEdges,
+		follow: ( press, element ) => ( { ...FollowEdges( press, element ), finished: () => session.Finished( plan, now ) } ),
 		page: PageEdges,
 		sendStore: ( url, background ) => ExtApi.runtime.sendMessage( StoreRequest( url, background ) ),
 		openDirect: ( url ) => window.open( url, '_blank', 'noopener' ),

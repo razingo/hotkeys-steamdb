@@ -311,6 +311,23 @@ test.describe( 'what was stored, made into settings', () =>
 		expect( await shortcuts( 'wishlist', null ) ).toBe( null );
 	} );
 
+	// The label goes into the bug report people paste into issues, so a line break in it could fake a line there
+	test( 'a synced shortcut with a line break or control character in its key name or label keeps its default', async() =>
+	{
+		const page = await OpenStore( {} );
+		const shortcuts = ( id, shortcut ) => page.evaluate( ( [ id, shortcut ] ) => NormalizeSettings( { shortcuts: { [ id ]: shortcut } } ).shortcuts[ id ], [ id, shortcut ] );
+		const wishlist = { code: 'KeyZ', label: 'Z', ctrl: false, alt: false, shift: false, meta: false };
+
+		for( const bad of [ 'Z\nBug report line', 'Z\r', 'Z\u2028x', 'Z\u0000', 'Z\u007f' ] )
+		{
+			expect( await shortcuts( 'wishlist', { ...wishlist, label: bad } ), JSON.stringify( bad ) ).toMatchObject( { code: 'KeyW' } );
+			expect( await shortcuts( 'wishlist', { ...wishlist, code: bad } ), JSON.stringify( bad ) ).toMatchObject( { code: 'KeyW' } );
+		}
+
+		// Real labels, with spaces, symbols and accents, are fine
+		expect( await shortcuts( 'wishlist', { ...wishlist, label: 'Ctrl + Ä' } ) ).toMatchObject( { label: 'Ctrl + Ä' } );
+	} );
+
 	// Otherwise turning sync on could ask "which settings?" over a slider neither side uses
 	test( 'sync ignores a different cooldown while "Change the cooldown" is off on both sides, and not otherwise', async() =>
 	{

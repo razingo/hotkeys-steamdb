@@ -8,7 +8,7 @@
 const { test, expect } = require( '@playwright/test' );
 const { LoadScripts } = require( './helpers' );
 
-const { DecidePress, PressSession, CooldownsOf, NormalizeSettings, IsInUse, SETTINGS: SETTING_LIST } =LoadScripts( [ 'shared.js', 'rulebook.js', 'page-bridge.js', 'key-press.js' ] );
+const { DecidePress, PressSession, CooldownsOf, NormalizeSettings, IsInUse, SHORTCUT_ACTIONS, SETTINGS: SETTING_LIST } =LoadScripts( [ 'shared.js', 'rulebook.js', 'page-bridge.js', 'key-press.js' ] );
 
 // Stand-ins for the elements the hover target points at
 const button = { name: 'button' };
@@ -186,6 +186,22 @@ test( 'Wishlist, Follow and both Ignores share a cooldown, Store has its own', (
 	expect( Decide( { action: 'wishlist' }, { target, lastUsed, now: 10100 } ) ).toMatchObject( { result: 'done', cooldown: 'steam-request' } );
 } );
 
+// The groups are named on each shortcut and their lengths are written out in CooldownsOf, so a group added to a
+// shortcut without a length would have no cooldown at all (a missing number makes "too soon" quietly false)
+test( 'every cooldown group a shortcut names has a length', () =>
+{
+	const lengths = CooldownsOf( NormalizeSettings( {} ) );
+	const groups = [ ...new Set( SHORTCUT_ACTIONS.map( ( { cooldown } ) => cooldown ) ) ];
+
+	expect( groups.length ).toBeGreaterThan( 1 );
+
+	for( const group of groups )
+	{
+		expect( lengths[ group ], group ).toBeGreaterThan( 0 );
+	}
+
+	expect( Object.keys( lengths ).sort(), 'no length for a group nothing uses' ).toEqual( [ ...groups ].sort() );
+} );
 test( 'the Steam cooldown is your own only while "Change the cooldown" is on; Store keeps its own', () =>
 {
 	const yours = NormalizeSettings( { customCooldown: true, steamCooldownMs: 1500 } );
@@ -247,6 +263,54 @@ test( 'a session starts a cooldown with Started, and the next press inside it is
 	expect( session.Decide( { action: 'wishlist' }, SETTINGS ).plan ).toMatchObject( { result: 'done' } );
 } );
 
+// Steam can take up to 0.8 s to answer a press that opens a menu, longer than the cooldown, and a second press on the
+// same capsule would close that menu again
+const SteamSession = () =>
+{
+	const target = Target( { wishlist: { how: 'page-click', element: button, flash: button } } );
+	return Session( { site: 'steam', target } );
+};
+
+test( 'on Steam, a request that has no answer yet keeps its group shut past the cooldown, until it is answered', () =>
+{
+	const { clock, session } = SteamSession();
+	const first = session.Decide( { action: 'wishlist' }, SETTINGS );
+	session.Started( first.plan, first.at );
+
+	clock.time += 700;
+	expect( session.Decide( { action: 'wishlist' }, SETTINGS ).plan ).toMatchObject( { result: 'cooldown' } );
+
+	session.Finished( first.plan, first.at );
+	expect( session.Decide( { action: 'wishlist' }, SETTINGS ).plan ).toMatchObject( { result: null } );
+} );
+
+test( 'a request nobody reports finished stops holding its group after twice the answer time', () =>
+{
+	const { clock, session } = SteamSession();
+	const first = session.Decide( { action: 'wishlist' }, SETTINGS );
+	session.Started( first.plan, first.at );
+
+	clock.time += 1999;
+	expect( session.Decide( { action: 'wishlist' }, SETTINGS ).plan ).toMatchObject( { result: 'cooldown' } );
+
+	clock.time += 2;
+	expect( session.Decide( { action: 'wishlist' }, SETTINGS ).plan ).toMatchObject( { result: null } );
+} );
+
+test( 'finishing an old press does not free the group of a newer one', () =>
+{
+	const { clock, session } = SteamSession();
+	const first = session.Decide( { action: 'wishlist' }, SETTINGS );
+	session.Started( first.plan, first.at );
+
+	clock.time += 2100;
+	const second = session.Decide( { action: 'wishlist' }, SETTINGS );
+	session.Started( second.plan, second.at );
+	session.Finished( first.plan, first.at );
+
+	clock.time += 600;
+	expect( session.Decide( { action: 'wishlist' }, SETTINGS ).plan ).toMatchObject( { result: 'cooldown' } );
+} );
 test( 'a plan that is decided but not started leaves the cooldown alone', () =>
 {
 	const { session } = Session();
@@ -425,6 +489,63 @@ test( 'a redrawn SteamDB popup: the key is held once, waited for, and carried ou
 	expect( seen.carried[ 0 ].plan ).toMatchObject( { action: 'store', run: { open: STORE_LINK } } );
 	expect( seen.carried[ 0 ].hold, 'it was held already' ).toBeUndefined();
 	expect( seen.held ).toBe( 1 );
+} );
+
+// While a key waits for SteamDB's popup, settings can go missing (a failed read) or the shortcut can be turned off
+// (in another tab). Either way the press is dropped, and nothing throws.
+test.describe( 'a key waiting for a redrawn popup, when the settings change under it', () =>
+{
+	const Waiting = () =>
+	{
+		const popup = SteamDbPopup();
+		const pressing = Pressing( { target: popup } );
+
+		pressing.press( 'KeyQ' );
+		pressing.seen.carried.length = 0;
+		popup.find = () => null;
+		pressing.clock.time += 200;
+		pressing.press( 'KeyQ' );
+
+		return { ...pressing, popup };
+	};
+
+	test( 'settings that can\'t be read any more: the press is dropped, the watching stops, and nothing throws', () =>
+	{
+		const { popup, seen, page } = Waiting();
+
+		seen.settings = null;
+		popup.find = SteamDbPopup().find;
+
+		expect( () => page.changed() ).not.toThrow();
+		expect( seen.carried ).toEqual( [] );
+		expect( page.stopped ).toBe( 1 );
+
+		// The timer running out later doesn't carry it out either
+		page.timer.run();
+		expect( seen.carried ).toEqual( [] );
+	} );
+
+	test( 'settings missing when the time runs out: the press is dropped', () =>
+	{
+		const { seen, page } = Waiting();
+
+		seen.settings = null;
+		page.timer.run();
+
+		expect( seen.carried ).toEqual( [] );
+	} );
+
+	test( 'the shortcut turned off meanwhile: the press is dropped, not carried out', () =>
+	{
+		const { popup, seen, page } = Waiting();
+
+		seen.settings = NormalizeSettings( { shortcuts: { store: null } } );
+		popup.find = SteamDbPopup().find;
+		page.changed();
+
+		expect( seen.carried ).toEqual( [] );
+		expect( page.stopped ).toBe( 1 );
+	} );
 } );
 
 test( 'a new settings object means the shortcuts are judged again', () =>

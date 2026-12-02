@@ -176,13 +176,15 @@ var PageBridge = ( () =>
 	 *  - Apply( event ): the next thing that happened. Returns the step, whose record is what to record now.
 	 *  - OnStop( cleanUp ): called once it stops listening.
 	 * @param {( phase: BridgePhase, event: object ) => BridgeStep} stepOf
-	 * @param {{flash: ( ok: boolean ) => void, settle: ( result: string ) => void, setTimer: ( run: () => void, ms: number ) => number, clearTimer: ( timer: number ) => void}} effects
+	 * @param {{flash: ( ok: boolean ) => void, settle: ( result: string ) => void, setTimer: ( run: () => void, ms: number ) => number, clearTimer: ( timer: number ) => void, finished?: () => void}} effects
+	 * finished is called once, when the press has its answer or has given up waiting
 	 */
-	const Follow = ( stepOf, { flash, settle, setTimer, clearTimer } ) =>
+	const Follow = ( stepOf, { flash, settle, setTimer, clearTimer, finished } ) =>
 	{
 		let phase = 'sending';
 		let timer = 0;
 		let stopped = false;
+		let told = false;
 		let early;
 		const onStop = [];
 
@@ -222,6 +224,13 @@ var PageBridge = ( () =>
 				settle( step.settle );
 			}
 
+			// The press has its answer, or gave up waiting (a late answer after that only corrects the record): once only
+			if( !told && ( phase === 'answered' || phase === 'timed-out' ) )
+			{
+				told = true;
+				finished?.();
+			}
+
 			if( step.stop )
 			{
 				Stop();
@@ -245,7 +254,7 @@ var PageBridge = ( () =>
 	/**
 	 * What Follow needs, and the page's own edges for sending an action to Steam's page (SendEvent) or opening a
 	 * store tab (OpenStore). content.js hands in the real ones, the tests pretend ones.
-	 * @typedef {{flash: ( ok: boolean ) => void, settle: ( result: string ) => void, setTimer: ( run: () => void, ms: number ) => number, clearTimer: ( timer: number ) => void}} FollowEdges
+	 * @typedef {{flash: ( ok: boolean ) => void, settle: ( result: string ) => void, setTimer: ( run: () => void, ms: number ) => number, clearTimer: ( timer: number ) => void, finished?: () => void}} FollowEdges
 	 * @typedef {FollowEdges & {listen: ( type: string, handler: () => void ) => () => void, dispatch: ( name: string, attributes: Record<string, string> ) => void}} SendEdges
 	 * @typedef {FollowEdges & {send: () => Promise<{success?: boolean}|undefined>|undefined, openDirect: () => void}} StoreEdges
 	 */
