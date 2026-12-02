@@ -9,7 +9,7 @@ The extension (everything that goes into the ZIP):
 | File | Purpose |
 |------|---------|
 | `manifest.json` | Extension manifest (Manifest V3, Chrome and Firefox) |
-| `shared.js` | The facts about the extension: the shortcut list and default keys, the other settings (`SETTINGS`), how long the cooldowns are, what a stored setting may be (a synced shortcut is rebuilt from its six fields, and one with a very long key name or label keeps its default), the open-store message and which links it may open (https, the Steam store host, no username or port). Most other scripts use it, and `background.js` uses only this |
+| `shared.js` | The facts about the extension: the shortcut list and default keys, the other settings (`SETTINGS`), how long the cooldowns are, what a stored setting may be (a synced shortcut is rebuilt from its six fields, and one with a very long key name or label keeps its default), the results a press can end as (`KEY_RESULT_KINDS`: who makes each, and which ones collapse into one line in the bug report), the open-store message and which links it may open (https, the Steam store host, no username or port). Most other scripts use it, and `background.js` uses only this |
 | `rulebook.js` | Which keys can be used and which the browser keeps for itself on each OS and browser, who wins a shared key, how keys are named, and which action a key press is |
 | `store.js` | Everything kept in extension storage: the settings (loading, saving, sync) and the last few shortcut presses for bug reports |
 | `hover-target.js` | Finds the game under the mouse on steamdb.info and the Steam store, and how each shortcut works there. `content.js` tells it which of the two sites it's on |

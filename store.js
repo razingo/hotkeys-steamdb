@@ -1,6 +1,6 @@
 'use strict';
 
-// Needs: NormalizeSettings, SameSettings, CloneDefaults, ErrorText, ExtApi and LOG_PREFIX from shared.js
+// Needs: NormalizeSettings, SameSettings, CloneDefaults, ErrorText, KEY_RESULT_KINDS, ExtApi and LOG_PREFIX from shared.js
 //
 // Everything kept in extension storage: the settings (SettingsStore) and the last few shortcut presses for bug reports
 // (KeyLog). Used by content.js, options.js and diagnostics.js. Loaded after shared.js. Both go through Changed, so a
@@ -82,9 +82,10 @@ var { KeyLog, SettingsStore } = ( () =>
 		// Results that say the same thing every time, so a run of them on one site is one record: the first, saying
 		// when the run started. Typing a search can't push out the press you wanted to report. For not-here the key
 		// matters (W, E and R on a SteamDB popup without the SteamDB extension are three different questions), so its runs
-		// are per key too.
-		const RUNS = new Set( [ 'typing', 'steam-off', 'not-here' ] );
-		const RUNS_PER_KEY = new Set( [ 'not-here' ] );
+		// are per key too. Which results those are is in KEY_RESULT_KINDS (shared.js).
+		const Collapsing = ( kind ) => new Set( Object.keys( KEY_RESULT_KINDS ).filter( ( result ) => KEY_RESULT_KINDS[ result ].run === kind ) );
+		const RUNS_PER_KEY = Collapsing( 'site-and-key' );
+		const RUNS = new Set( [ ...Collapsing( 'site' ), ...RUNS_PER_KEY ] );
 
 		/**
 		 * The list after adding a record. A record that only continues a run leaves the list as it was, the very same

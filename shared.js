@@ -4,7 +4,7 @@
 //
 // Used by most of the other scripts, and the only one background.js loads. The facts about the extension itself: the
 // shortcut actions, the settings, the cooldown lengths, what a stored setting may be, the open-store message,
-// ExtApi and ErrorText. The rulebook for which keys can be used is rulebook.js and the storage is store.js.
+// the results a press can end as, ExtApi and ErrorText. The rulebook for which keys can be used is rulebook.js and the storage is store.js.
 //
 // Top-level names use `var`, not `const`: Firefox runs each content script file separately,
 // and a top-level `const` or `let` from one file can't be seen from the next, so content.js would fail.
@@ -143,6 +143,30 @@ var IsSteamStoreLink = ( url ) =>
 
 /** What to say about something that was thrown. Usually an Error, but anything can be thrown. */
 var ErrorText = ( error ) => error instanceof Error ? error.message : String( error );
+
+/**
+ * Every result a shortcut press can end as, and who makes it: the key gate (typing and composing, passed through
+ * by key-press.js), key-press.js itself (`press`), or page-bridge.js (`bridge`, the answers that come later).
+ * `run` says a result that repeats collapses into one record in the key log: `site` is one per site, `site-and-key`
+ * one per site and shortcut. The bug report's sentences for them are in diagnostics.js (KEY_RESULTS), which
+ * Steam pages never load. tests/package-scripts.node.spec.js checks all of these lists against each other.
+ */
+var KEY_RESULT_KINDS = {
+	'done': { by: [ 'press', 'bridge' ] },
+	'typing': { by: [ 'gate' ], run: 'site' },
+	'composing': { by: [ 'gate' ] },
+	'steam-off': { by: [ 'press' ], run: 'site' },
+	'no-target': { by: [ 'press' ] },
+	'not-here': { by: [ 'press' ], run: 'site-and-key' },
+	'cooldown': { by: [ 'press' ] },
+	'not-a-store-link': { by: [ 'press' ] },
+	'no-listener': { by: [ 'press' ] },
+	'waiting': { by: [ 'bridge' ] },
+	'page-unavailable': { by: [ 'bridge' ] },
+	'no-answer': { by: [ 'bridge' ] },
+	'extension-said-no': { by: [ 'bridge' ] },
+	'opened-directly': { by: [ 'bridge' ] },
+};
 
 /** @returns {Settings} */
 var CloneDefaults = () => structuredClone( DEFAULT_SETTINGS );

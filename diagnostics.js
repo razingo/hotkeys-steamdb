@@ -11,9 +11,10 @@
 // says so instead of showing the defaults as if they were yours. Nothing here is sent anywhere; you paste it yourself.
 
 /**
- * Every result a key record can have, and what it means in plain words, for the bug report details. key-press.js
- * (DecidePress.RESULTS, with typing and composing passed through from KeyGate) and page-bridge.js
- * (PageBridge.RESULTS) list the ones they make, and tests/package-scripts.node.spec.js checks those lists match this one exactly.
+ * Every result a key record can have, and what it means in plain words, for the bug report details. The results
+ * themselves, and who makes them, are KEY_RESULT_KINDS in shared.js. key-press.js (DecidePress.RESULTS, with typing
+ * and composing passed through from KeyGate) and page-bridge.js (PageBridge.RESULTS) list the ones they make, and
+ * tests/package-scripts.node.spec.js checks all of these lists match this one exactly.
  * Only the bug report uses the sentences, so they live here and Steam pages never load them.
  */
 var KEY_RESULTS = {
