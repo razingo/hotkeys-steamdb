@@ -7,7 +7,7 @@
 const fs = require( 'node:fs' );
 const path = require( 'node:path' );
 const { test, expect } = require( '@playwright/test' );
-const { ROOT, LoadScripts, Shared, Read } = require( './helpers' );
+const { ROOT, LoadScripts, Shared, Read, manifest } = require( './helpers' );
 
 // What each script needs loaded first to run in Node. The ones that need a page (content.js, options.js and so on)
 // aren't here: they share nothing, and SharedNames reads them as text instead.
@@ -228,4 +228,62 @@ test( 'every script\'s "Needs:" line lists exactly the shared names it uses', ()
 			}
 		}
 	}
+} );
+
+// key-press.js reads the settings by name, and a renamed setting would quietly read undefined there (the cooldown or
+// the Steam switch just stops working), so every name it reads has to be one SETTINGS has
+test( 'every setting key-press.js reads off the settings is one SETTINGS has, or the shortcuts', () =>
+{
+	const { SETTINGS } = Shared( 'shared.js' );
+	const known = new Set( [ ...SETTINGS.map( ( { id } ) => id ), 'shortcuts' ] );
+	const code = Read( 'key-press.js' ).replace( /\/\*[\s\S]*?\*\//g, '' ).replace( /\/\/.*$/gm, '' );
+	const read = new Set( [ ...code.matchAll( /\b(?:settings|latest|current)\.(\w+)/g ) ].map( ( match ) => match[ 1 ] ) );
+
+	expect( read.size, 'it found some' ).toBeGreaterThan( 2 );
+
+	for( const name of read )
+	{
+		expect( known.has( name ), `settings.${name}` ).toBe( true );
+	}
+} );
+
+// The extension only reads keys and clicks buttons that are already on the page. None of it fetches anything, talks to
+// other frames or pages, or turns text into HTML or code, so a page can't slip anything in through it.
+test( 'no extension script talks to the network or other frames, or turns text into HTML or code', () =>
+{
+	const BANNED = {
+		'network': /\bfetch\(|\bXMLHttpRequest\b|\bWebSocket\b/,
+		'other frames and pages': /\biframe\b|\bpostMessage\b/,
+		'text into HTML': /\binnerHTML\b|\bouterHTML\b|\binsertAdjacentHTML\b/,
+		'text into code': /\beval\(|\bnew Function\b/,
+	};
+
+	// options.js makes one span, for the part of a status message only screen readers hear
+	const MAKES_ELEMENTS = { 'options.js': 1 };
+
+	const scripts = new Set( [
+		...manifest.background.scripts,
+		manifest.background.service_worker,
+		...manifest.content_scripts.flatMap( ( entry ) => entry.js ),
+		...[ ...Read( 'options.html' ).matchAll( /<script src="([\w.-]+)"/g ) ].map( ( match ) => match[ 1 ] ),
+	] );
+	const Code = ( file ) => Read( file ).replace( /\/\*[\s\S]*?\*\//g, '' ).replace( /^\s*\/\/.*$/gm, '' );
+
+	expect( scripts.size, 'it found them' ).toBeGreaterThan( 10 );
+
+	for( const file of scripts )
+	{
+		const code = Code( file );
+
+		for( const [ why, pattern ] of Object.entries( BANNED ) )
+		{
+			expect( code.match( pattern )?.[ 0 ], `${file}: ${why}` ).toBeUndefined();
+		}
+
+		expect( code.match( /document\.createElement\(/g )?.length ?? 0, `${file} makes elements` ).toBe( MAKES_ELEMENTS[ file ] ?? 0 );
+	}
+
+	// And nothing in the extension can be loaded or messaged by a web page
+	expect( manifest ).not.toHaveProperty( 'web_accessible_resources' );
+	expect( manifest ).not.toHaveProperty( 'externally_connectable' );
 } );
