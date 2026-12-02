@@ -26,7 +26,7 @@
 	--column: 520px;
 	--gutter: 16px;
 
-	/* The spacing scale: padding, margins and gaps are one of these, or 0, 1px or 2px */
+	/* The spacing scale: padding, margins and gaps are one of these, or 0, 1px or 2px. The two other values on purpose are the status bar's 20px (its shadow reaches that far) and the welcome's 36px (room for its close button). tests/contrast.node.spec.js keeps the list. */
 	--space-1: 4px;
 	--space-2: 8px;
 	--space-3: 12px;
