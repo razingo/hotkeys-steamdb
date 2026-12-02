@@ -49,6 +49,7 @@ test( 'steam-page-click.js answers every event page-bridge.js can send, named af
 
 	// Nothing here can really be done (no Steam functions, no menus), so every answer is "unavailable", which is still an
 	// answer. The ones that wait for a menu are given 50 ms. The button's own event is the one that does something.
+	// Each waits for its first answer, then a moment longer to be sure no second one follows.
 	const answers = await page.evaluate( async( { events, attributes, names } ) =>
 	{
 		const results = {};
@@ -69,7 +70,14 @@ test( 'steam-page-click.js answers every event page-bridge.js can send, named af
 			element.dataset[ attributes.press ] = id;
 			element.dataset[ attributes.wait ] = '50';
 			element.dispatchEvent( new CustomEvent( event, { bubbles: true } ) );
-			await new Promise( ( resolve ) => setTimeout( resolve, 150 ) );
+			const deadline = Date.now() + 2000;
+
+			while( !heard.length && Date.now() < deadline )
+			{
+				await new Promise( ( resolve ) => setTimeout( resolve, 10 ) );
+			}
+
+			await new Promise( ( resolve ) => setTimeout( resolve, 60 ) );
 			results[ event ] = heard;
 		}
 

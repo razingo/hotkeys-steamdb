@@ -47,8 +47,8 @@ var { SETTINGS_PAGE_START, SettingsPage, RowView, SecondsText, ApplyChange, Page
 	 *   {type: 'details-failed', message: string} | {type: 'details-clear'} | {type: 'details-cleared'} |
 	 *   {type: 'details-clear-failed', message: string}} SettingsPageEvent
 	 *   clear: the row's × button. stored: the settings store's watch reported in. sync-done and sync-failed:
-	 *   SettingsStore.setSync finished. saved and save-failed: SettingsStore.update finished. set: a switch or the
-	 *   switch of one of SETTINGS (shared.js) changed. The slider events: moved (arrow keys count), let go or moved
+	 *   SettingsStore.setSync finished. saved and save-failed: SettingsStore.update finished. set: a switch or a slider of
+	 *   SETTINGS (shared.js) changed to a new value. The slider events: moved (arrow keys count), let go or moved
 	 *   away from, and the save timer ran out. status-timeout: a message was on for its few seconds. pointer: a click or
 	 *   key press is about to be handled (so a standing error can go). details-copy and details-clear: the About
 	 *   tab's bug report buttons; details-copied and the rest say how that went (the clipboard and storage are

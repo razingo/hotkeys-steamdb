@@ -47,8 +47,8 @@ var SETTINGS = ( () =>
 	/**
 	 * A slider setting: a number from min to max in steps. What's stored is made into one the slider can show (in
 	 * range, on a step), and anything that isn't a number gives null, so the default stays.
-	 * unit: how the number is written for people, 'ms' is seconds. onlyWith: the switch whose control shows it.
-	 * @param {string} id @param {{default: number, min: number, max: number, step: number, unit: 'ms', onlyWith?: string}} range
+	 * onlyWith: the switch whose control shows it.
+	 * @param {string} id @param {{default: number, min: number, max: number, step: number, onlyWith?: string}} range
 	 */
 	var Slider = ( id, range ) => ( {
 		id,
@@ -69,7 +69,7 @@ var SETTINGS = ( () =>
 		Switch( 'steamStorePages', true ),
 		// Use your own cooldown for Wishlist, Follow and Ignore instead of the default
 		Switch( 'customCooldown', false ),
-		Slider( 'steamCooldownMs', { ...STEAM_COOLDOWN, unit: 'ms', onlyWith: 'customCooldown' } ),
+		Slider( 'steamCooldownMs', { ...STEAM_COOLDOWN, onlyWith: 'customCooldown' } ),
 	];
 } )();
 

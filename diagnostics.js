@@ -23,14 +23,14 @@ var KEY_RESULTS = {
 	'composing': 'you were typing an accent or in another language, so the key was left to the page',
 	'steam-off': '"Also on the Steam store" is turned off',
 	'no-target': 'nothing under the mouse',
-	'not-here': 'the game here has no button for this. On SteamDB, Wishlist, Follow and Ignore need the SteamDB extension; Ignore: played elsewhere only works on Steam game pages',
+	'not-here': 'the game here has no button for this (on SteamDB, Wishlist, Follow and Ignore need the SteamDB extension, and Ignore: played elsewhere only works on Steam game pages)',
 	'cooldown': 'too soon after the one before (the cooldown, which you can change in the settings)',
-	'not-a-store-link': 'the link is not a Steam store page',
+	'not-a-store-link': 'the link isn\'t a Steam store page',
 	'no-listener': 'this page has nothing that shortcut can press',
 	'waiting': 'sent, but the tab was closed or reloaded before an answer came',
-	'page-unavailable': 'Steam\'s page could not do it: the button or menu option was not there',
+	'page-unavailable': 'Steam\'s page couldn\'t do it: the button or menu option wasn\'t there',
 	'no-answer': 'no answer in time',
-	'extension-said-no': 'the extension would not open it',
+	'extension-said-no': 'the extension wouldn\'t open it',
 	'opened-directly': 'opened without the extension\'s help, in a tab left open while it updated',
 };
 

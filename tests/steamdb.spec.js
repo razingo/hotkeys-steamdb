@@ -356,6 +356,7 @@ test.describe( 'settings', () =>
 		expect( await page.evaluate( () => window.__opened ) ).toBe( 'https://store.steampowered.com/app/730/' );
 	} );
 
+	// What a broken stored value becomes is tested in settings-store.node.spec.js. This checks the page still works on it.
 	test( 'a broken stored shortcut keeps its default', async( { page } ) =>
 	{
 		const settings = SettingsWith( { shortcuts: { wishlist: { code: 'KeyZ' } } } );
@@ -364,17 +365,5 @@ test.describe( 'settings', () =>
 		await page.keyboard.press( 'KeyW' );
 
 		expect( ( await Clicks( page ) ).wishlist ).toBe( 1 );
-	} );
-
-	test( 'broken stored settings fall back to the defaults', async( { page } ) =>
-	{
-		const settings = { shortcuts: 'nonsense', storeInBackground: 'yes' };
-		await OpenWithContentScript( page, { url: URL, html: SteamDbPage(), storage: { sync: { settings } } } );
-
-		await page.keyboard.press( 'KeyQ' );
-
-		expect( await SentMessages( page ) ).toEqual( [
-			{ type: 'open-store', url: 'https://store.steampowered.com/app/730/', background: true },
-		] );
 	} );
 } );

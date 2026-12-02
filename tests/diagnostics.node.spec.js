@@ -53,7 +53,7 @@ test( 'the details say the version, browser, OS, every shortcut with its verdict
 		'  customCooldown: off',
 		'  steamCooldownMs: 500 (not used, customCooldown is off)',
 		'Last shortcut presses (times in UTC):',
-		'  2026-12-01 10:20:30 steam wishlist: page-unavailable (Steam\'s page could not do it: the button or menu option was not there)',
+		'  2026-12-01 10:20:30 steam wishlist: page-unavailable (Steam\'s page couldn\'t do it: the button or menu option wasn\'t there)',
 	].join( '\n' ) );
 } );
 
