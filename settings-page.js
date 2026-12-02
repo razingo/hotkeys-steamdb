@@ -130,6 +130,8 @@ var { SETTINGS_PAGE_START, SettingsPage, RowView, SecondsText, ApplyChange, Page
 
 	const SliderSetting = ( id ) => SETTINGS.find( ( setting ) => setting.id === id );
 
+	// The real work behind SettingsPage: one event in, the new state and the effects out. It never arms the status
+	// line's fade itself, SettingsPage adds that from whatever was said last.
 	const Page = ( state, event, settings ) =>
 	{
 		const Result = ( next = {}, effects = [], handled = false ) => ( { state: { ...state, ...next }, effects, handled } );

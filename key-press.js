@@ -133,6 +133,9 @@ var DecidePress = ( () =>
 	// What KeyGate says to skip for, which is already a result (KEY_RESULT_KINDS lists them as made by the gate)
 	const PASSED_THROUGH = new Set( Object.keys( KEY_RESULT_KINDS ).filter( ( result ) => KEY_RESULT_KINDS[ result ].by.includes( 'gate' ) ) );
 
+	// In order: not a shortcut, Steam pages turned off, the gate's own skips, nothing under the mouse (or a popup about
+	// to come back), this page can't do it, a link or listener that can't work, and the cooldown. Whatever's left is a
+	// plan to carry out.
 	const Decide = ( gate, { site, steamOn, background = true, findTarget, now, popupSeenAt = -Infinity, lastUsed, cooldowns, busy = new Set() } ) =>
 	{
 		const { action } = gate;
