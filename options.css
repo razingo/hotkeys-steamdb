@@ -218,22 +218,33 @@ strong {
 	gap: 4px;
 }
 
-.row-error {
-	flex-basis: 100%;
-	color: var(--danger);
-}
-
+/* The two lines under a row. They sit the same distance below it (no margin of their own: p + p above would give the
+   warning one), and each starts with a sign, so neither depends on its colour alone (forced colours drop it). */
+.row-error,
 .row-warning {
 	flex-basis: 100%;
-	color: var(--warning);
+	margin: 0;
 
 	/* A second line starts under the text, not under the sign */
 	padding-left: 1.3em;
 	text-indent: -1.3em;
 }
 
+.row-error {
+	color: var(--danger);
+}
+
+.row-warning {
+	color: var(--warning);
+}
+
+/* The signs are decoration: the empty text after the slash keeps screen readers from reading them out */
+.row-error::before {
+	content: "✕ " / "";
+}
+
 .row-warning::before {
-	content: "⚠ ";
+	content: "⚠ " / "";
 }
 
 button {
@@ -387,8 +398,9 @@ kbd {
 	transform: translateX(16px);
 }
 
-/* The whole row is clickable, so the whole row answers the mouse */
-.toggle:hover:not(:has( input:disabled )) {
+/* The whole row is clickable, so the whole row answers the mouse. A switch inside a .toggle-group is left to the group,
+   which lights up the switch and its slider as one block (below), so the switch half isn't painted twice. */
+.toggles > .toggle:hover:not(:has( input:disabled )) {
 	background: var(--row-hover);
 }
 
@@ -688,6 +700,11 @@ body:not(.ready) .toggle input[role="switch"]::before {
 .btn-steam:disabled,
 .toggle:has( input:disabled ) {
 	opacity: 0.5;
+	cursor: default;
+}
+
+/* A locked switch isn't something to click, so no hand over it either */
+.toggle input[role="switch"]:disabled {
 	cursor: default;
 }
 

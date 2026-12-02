@@ -162,3 +162,58 @@ test( 'reset asks for a second click, then restores the defaults', async( { page
 	await expect( page.locator( '#steam-store-pages' ) ).toBeChecked();
 	await expect.poll( async() => ( await StoredSync( page ) ).shortcuts.store.code ).toBe( 'KeyQ' );
 } );
+
+// What the eye sees, which only a real page can show: the computed styles of the rough edges fixed in 1.11.11
+test.describe( 'how the rows and switches look', () =>
+{
+	test( 'the cooldown switch and its slider light up as one block, with the group painting it and not the switch twice', async( { page } ) =>
+	{
+		await OpenOptionsPage( page, { sync: { settings: SettingsWith( { customCooldown: true } ) } } );
+
+		await page.locator( '.toggle-group .toggle' ).hover();
+
+		const Background = ( selector ) => page.locator( selector ).evaluate( ( element ) => getComputedStyle( element ).backgroundColor );
+
+		expect( await Background( '.toggle-group' ) ).not.toBe( 'rgba(0, 0, 0, 0)' );
+		expect( await Background( '.toggle-group .toggle' ) ).toBe( 'rgba(0, 0, 0, 0)' );
+
+		// A plain switch still lights up under the mouse
+		await page.locator( '#store-in-background' ).locator( 'xpath=ancestor::label' ).hover();
+		expect( await Background( 'label.toggle:hover:not(.toggle-group *)' ) ).not.toBe( 'rgba(0, 0, 0, 0)' );
+	} );
+
+	test( 'a refusal and a warning sit the same distance under their row, and each starts with a sign, so colour isn\'t the only cue', async( { page } ) =>
+	{
+		await OpenOptionsPage( page );
+
+		const looks = await page.evaluate( () =>
+		{
+			const row = document.querySelector( '#shortcuts .row' );
+			const [ error, warning ] = [ '.row-error', '.row-warning' ].map( ( selector ) =>
+			{
+				const element = row.querySelector( selector );
+				element.hidden = false;
+				element.textContent = 'x';
+				return element;
+			} );
+			const Look = ( element ) => ( { margin: getComputedStyle( element ).marginTop, sign: getComputedStyle( element, '::before' ).content } );
+
+			return { error: Look( error ), warning: Look( warning ) };
+		} );
+
+		expect( looks.error.margin ).toBe( '0px' );
+		expect( looks.warning.margin ).toBe( '0px' );
+		expect( looks.error.sign ).toContain( '✕' );
+		expect( looks.warning.sign ).toContain( '⚠' );
+	} );
+
+	test( 'a locked switch doesn\'t show a hand', async( { page } ) =>
+	{
+		await page.addInitScript( () => window.__failReads = true );
+		await OpenOptionsPage( page, { sync: { settings: SettingsWith( {} ) } } );
+		await expect( page.locator( '#store-in-background' ) ).toBeDisabled();
+
+		const cursor = await page.locator( '#store-in-background' ).evaluate( ( element ) => getComputedStyle( element ).cursor );
+		expect( cursor ).toBe( 'default' );
+	} );
+} );
