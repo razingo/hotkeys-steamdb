@@ -437,5 +437,8 @@ var { SETTINGS_PAGE_START, SettingsPage, RowView, SecondsText, ApplyChange, Page
 		};
 	};
 
+	// The waits, for the tests to read instead of copying them (the page tests run on a pretend clock)
+	Object.assign( SettingsPage, { TIMINGS: { RESET_CONFIRM_MS, STATUS_MS, SLIDER_SAVE_MS } } );
+
 	return { SETTINGS_PAGE_START, SettingsPage, RowView, SecondsText, ApplyChange, PageView, SettingsView };
 } )();
