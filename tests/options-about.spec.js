@@ -170,7 +170,7 @@ test( 'opened after installing, the page welcomes you and says to reload a tab o
 
 	await expect( welcome ).toBeVisible();
 	await expect( welcome ).toContainText( 'Hover over a game on steamdb.info or the Steam store and press Q' );
-	await expect( welcome ).toContainText( 'If a key does nothing in a tab that was open before installing, reload that tab' );
+	await expect( welcome ).toContainText( 'If a key does nothing in a tab the browser had put to sleep, reload that tab' );
 	await expect( welcome.getByRole( 'link', { name: 'SteamDB extension' } ) ).toHaveAttribute( 'href', 'https://github.com/SteamDatabase/BrowserExtension' );
 
 	await page.getByRole( 'button', { name: 'Close' } ).click();
