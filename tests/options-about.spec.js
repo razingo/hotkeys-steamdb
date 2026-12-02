@@ -32,7 +32,7 @@ test( 'the About tab shows what it gathered for a bug report, and says when it w
 	await expect( Details( page ) ).toBeVisible();
 	await expect( Details( page ) ).toHaveValue( /^Popup Hotkeys for SteamDB test\n/ );
 	await expect( Details( page ) ).toHaveValue( /\n {2}Follow: off\n/ );
-	await expect( Details( page ) ).toHaveValue( /2026-12-01 10:20:30 steamdb wishlist: no-target/ );
+	await expect( Details( page ) ).toHaveValue( /2026-12-01 10:20 steamdb wishlist: no-target/ );
 	await expect( page.locator( '#status' ) ).toHaveText( 'Copied, now paste it into your bug report' );
 } );
 

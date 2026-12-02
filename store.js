@@ -1,6 +1,6 @@
 'use strict';
 
-// Needs: NormalizeSettings, SameSettings, CloneDefaults, ErrorText, KEY_RESULT_KINDS, ExtApi and LOG_PREFIX from shared.js
+// Needs: NormalizeSettings, SameSettings, CloneDefaults, ErrorText, KEY_RESULT_KINDS, PlainText, ExtApi and LOG_PREFIX from shared.js
 //
 // Everything kept in extension storage: the settings (SettingsStore) and the last few shortcut presses for bug reports
 // (KeyLog). Used by content.js, options.js and diagnostics.js. Loaded after shared.js. Both go through Changed, so a
@@ -123,10 +123,11 @@ var { KeyLog, SettingsStore } = ( () =>
 		{
 			const stored = ( await ExtApi.storage.local.get( KEY ) )[ KEY ];
 
-			// Storage is only trusted for what it should hold: a list of records with text in every field the report prints.
-			// Anything else is left out, so one bad value can't stop the log or break the bug report.
+			// Storage is only trusted for what it should hold: a list of records with short plain text (PlainText, shared.js)
+			// in every field the report prints. Anything else is left out, so one bad value can't stop the log or add a fake
+			// line to the bug report.
 			return Array.isArray( stored )
-				? stored.filter( ( record ) => record && [ 'time', 'site', 'action', 'result' ].every( ( field ) => typeof record[ field ] === 'string' ) )
+				? stored.filter( ( record ) => record && [ 'time', 'site', 'action', 'result' ].every( ( field ) => PlainText( record[ field ] ) ) )
 				: [];
 		};
 

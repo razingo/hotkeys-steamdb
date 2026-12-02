@@ -91,12 +91,16 @@ var BugReportDetails = ( { version, browser, platform, syncOn, settings, recent,
 		lines.push( `Settings: couldn't be read: ${errors.settings ?? 'unknown error'}` );
 	}
 
-	lines.push( 'Last shortcut presses (times in UTC):' );
+	// To the minute: enough to match a press to what you remember, without a trail of exactly when you were on Steam
+	lines.push( 'Last shortcut presses (times in UTC, to the minute):' );
+
+	// Only a result's own sentence: a stored result named after something every object has ("toString") gets none
+	const Meaning = ( result ) => Object.hasOwn( KEY_RESULTS, result ) ? ` (${KEY_RESULTS[ result ]})` : '';
 
 	if( recent )
 	{
 		lines.push( ...( recent.length
-			? recent.map( ( record ) => `  ${record.time.replace( 'T', ' ' ).slice( 0, 19 )} ${record.site} ${record.action}: ${record.result}${KEY_RESULTS[ record.result ] ? ` (${KEY_RESULTS[ record.result ]})` : ''}` )
+			? recent.map( ( record ) => `  ${record.time.replace( 'T', ' ' ).slice( 0, 16 )} ${record.site} ${record.action}: ${record.result}${Meaning( record.result )}` )
 			: [ '  (none yet)' ] ) );
 	}
 	else
