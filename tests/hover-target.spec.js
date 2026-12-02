@@ -306,7 +306,7 @@ test.describe( 'the finders stop before they press the wrong game\'s button', ()
 
 	test( 'SteamDB: with two popups the newest one is the target', async( { page } ) =>
 	{
-		const second = '<div class="hover"><div class="hover-buttons"><a href="https://store.steampowered.com/app/999/">Store</a><button>Wishlist</button><button>Follow</button><button>Ignore</button></div><div class="hover-screenshot"><div>Click to view screenshots â†‘</div></div></div>';
+		const second = '<div class="hover"><div class="hover-buttons"><a href="https://store.steampowered.com/app/999/">Store</a><button>Wishlist</button><button>Follow</button><button>Ignore</button></div><div class="hover-screenshot"><div>Click to view screenshots ↑</div></div></div>';
 		await OpenWithContentScript( page, { url: STEAMDB, html: SteamDbPage().replace( '<script>', `${second}<script>` ) } );
 
 		expect( await Target( page ) ).toMatchObject( { store: { href: 'https://store.steampowered.com/app/999/' } } );
@@ -339,7 +339,7 @@ test.describe( 'the finders stop before they press the wrong game\'s button', ()
 
 	test( 'a capsule whose container has more than one button has no menu to press', async( { page } ) =>
 	{
-		await OpenWithContentScript( page, { url: STORE_FRONT, html: Page( `<div class="Focusable" style="height: 80px">${GameLink( 5, 'Capsule', 'class="Focusable" id="capsule"' )}<button>â‹¯</button><button>Other</button></div>` ) } );
+		await OpenWithContentScript( page, { url: STORE_FRONT, html: Page( `<div class="Focusable" style="height: 80px">${GameLink( 5, 'Capsule', 'class="Focusable" id="capsule"' )}<button>⋯</button><button>Other</button></div>` ) } );
 		await page.hover( '#capsule' );
 
 		expect( Object.keys( await Target( page ) ) ).toEqual( [ 'store' ] );

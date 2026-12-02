@@ -296,9 +296,10 @@ test.describe( 'the page keeps its shape', () =>
 	{
 		await OpenOptionsPage( page, { sync: { settings: SettingsWith( { storeInBackground: true } ) } } );
 
-		// A bigger knob than the real one, to show the track and the slide follow it. No transitions, so the knob is measured
-		// where it ends up and not part way along.
-		await page.addStyleTag( { content: ':root { --knob: 20px } *, *::before { transition: none !important }' } );
+		// A bigger knob than the real one (14px), to show the track and the slide follow it. No transitions, so the knob is
+		// measured where it ends up and not part way along.
+		const KNOB = 20;
+		await page.addStyleTag( { content: `:root { --knob: ${KNOB}px } *, *::before { transition: none !important }` } );
 
 		const sizes = await page.locator( '#store-in-background' ).evaluate( ( el ) =>
 		{
@@ -307,10 +308,11 @@ test.describe( 'the page keeps its shape', () =>
 			return { width: parseFloat( track.width ), height: parseFloat( track.height ), slide: knob.m41 };
 		} );
 
-		// The track's content box is its width less the 1px border on each side (the sizes are border-box)
-		expect( sizes ).toEqual( { width: 48, height: 26, slide: 22 } );
+		// The sizes are border-box: the knob with 2px round it and the 1px border outside that, so the track is 2 * knob + 8px
+		// wide and knob + 6px tall, and the knob slides knob + 2px
+		expect( sizes ).toEqual( { width: 2 * KNOB + 8, height: KNOB + 6, slide: KNOB + 2 } );
 		// 2px gap + knob + the slide + 2px gap + 2 borders = the width
-		expect( 2 + 20 + sizes.slide + 2 + 2 ).toBe( sizes.width );
+		expect( 2 + KNOB + sizes.slide + 2 + 2 ).toBe( sizes.width );
 	} );
 
 	test( 'in forced colours the footer buttons still have an edge', async( { page } ) =>
