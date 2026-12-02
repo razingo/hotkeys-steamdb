@@ -60,9 +60,10 @@ const NodePage = ( files, options ) =>
 	};
 };
 
-// The extension's own defaults and timings, read by running its plain scripts here, so the tests can't drift from
-// them. From the source folder, since the build may not be there yet when this file is first loaded.
-const SHARED = LoadScripts( [ 'shared.js', 'rulebook.js', 'store.js', 'page-bridge.js', 'key-press.js', 'key-recorder.js', 'settings-page.js' ], { dir: ROOT } );
+// What the extension's plain scripts put in the global space, run once here: its own defaults, timings and helpers,
+// so the tests can't drift from them. From the source folder, since the build may not be there yet when this file is
+// first loaded.
+const SCRIPT_GLOBALS = LoadScripts( [ 'shared.js', 'rulebook.js', 'store.js', 'page-bridge.js', 'key-press.js', 'key-recorder.js', 'settings-page.js' ], { dir: ROOT } );
 
 /** A plain key shortcut, as the extension stores it */
 const Key = ( letter, modifiers = {} ) => ( { code: `Key${letter}`, label: letter, ctrl: false, alt: false, shift: false, meta: false, ...modifiers } );
@@ -73,27 +74,27 @@ const Key = ( letter, modifiers = {} ) => ( { code: `Key${letter}`, label: lette
  */
 const SettingsWith = ( { shortcuts = {}, ...options } = {} ) =>
 {
-	const defaults = JSON.parse( JSON.stringify( SHARED.DEFAULT_SETTINGS ) );
+	const defaults = JSON.parse( JSON.stringify( SCRIPT_GLOBALS.DEFAULT_SETTINGS ) );
 	return { ...defaults, shortcuts: { ...defaults.shortcuts, ...shortcuts }, ...options };
 };
 
 // The flash colours, from the extension itself, as the browser reports them
 const Rgb = ( hex ) => `rgb(${[ 1, 3, 5 ].map( ( i ) => parseInt( hex.slice( i, i + 2 ), 16 ) ).join( ', ' )})`;
-const FLASH = { done: Rgb( SHARED.DecidePress.FLASH.ok ), nothingDone: Rgb( SHARED.DecidePress.FLASH.nothingDone ) };
+const FLASH = { done: Rgb( SCRIPT_GLOBALS.DecidePress.FLASH.ok ), nothingDone: Rgb( SCRIPT_GLOBALS.DecidePress.FLASH.nothingDone ) };
 
 // How long a flash stays on
-const FLASH_MS = SHARED.DecidePress.FLASH.ms;
+const FLASH_MS = SCRIPT_GLOBALS.DecidePress.FLASH.ms;
 
 // From the extension itself. A little past the longest default cooldown (Store's, the Steam one is shorter), to skip
 // any of them with the pretend clock. How long content.js waits for Steam's page to answer, and on SteamDB for a
 // popup that's being redrawn.
-const PAST_COOLDOWN_MS = Math.max( ...Object.values( SHARED.CooldownsOf( SHARED.DEFAULT_SETTINGS ) ) ) + 100;
-const ANSWER_MS = SHARED.PageBridge.ANSWER_MS;
-const POPUP_WAIT_MS = SHARED.DecidePress.POPUP_WAIT_MS;
+const PAST_COOLDOWN_MS = Math.max( ...Object.values( SCRIPT_GLOBALS.CooldownsOf( SCRIPT_GLOBALS.DEFAULT_SETTINGS ) ) ) + 100;
+const ANSWER_MS = SCRIPT_GLOBALS.PageBridge.ANSWER_MS;
+const POPUP_WAIT_MS = SCRIPT_GLOBALS.DecidePress.POPUP_WAIT_MS;
 
 // The settings page's own waits, and the two window sizes the page tests use: a phone-narrow window and the toolbar popup
-const { STATUS_MS, SLIDER_SAVE_MS, RESET_CONFIRM_MS } = SHARED.SettingsPage.TIMINGS;
+const { STATUS_MS, SLIDER_SAVE_MS, RESET_CONFIRM_MS } = SCRIPT_GLOBALS.SettingsPage.TIMINGS;
 const NARROW = { width: 320, height: 700 };
 const POPUP = { width: 400, height: 600 };
 
-module.exports = { ROOT, BUILT, LoadScripts, NodePage, SHARED, Key, SettingsWith, FLASH, FLASH_MS, PAST_COOLDOWN_MS, ANSWER_MS, POPUP_WAIT_MS, STATUS_MS, SLIDER_SAVE_MS, RESET_CONFIRM_MS, NARROW, POPUP };
+module.exports = { ROOT, BUILT, LoadScripts, NodePage, SCRIPT_GLOBALS, Key, SettingsWith, FLASH, FLASH_MS, PAST_COOLDOWN_MS, ANSWER_MS, POPUP_WAIT_MS, STATUS_MS, SLIDER_SAVE_MS, RESET_CONFIRM_MS, NARROW, POPUP };

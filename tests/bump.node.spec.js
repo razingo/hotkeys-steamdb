@@ -44,15 +44,15 @@ const Copy = ( { hook = false } = {} ) =>
 	};
 };
 
-test( 'patch, minor and major work the number out from the manifest', async() =>
+for( const [ kind, expected ] of [ [ 'patch', '1.7.6' ], [ 'minor', '1.8.0' ], [ 'major', '2.0.0' ] ] )
 {
-	for( const [ kind, expected ] of [ [ 'patch', '1.7.6' ], [ 'minor', '1.8.0' ], [ 'major', '2.0.0' ] ] )
+	test( `${kind} works the number out from the manifest: 1.7.5 becomes ${expected}`, async() =>
 	{
 		const copy = Copy();
 		copy.Bump( kind );
-		expect( JSON.parse( copy.Read( 'manifest.json' ) ).version, kind ).toBe( expected );
-	}
-} );
+		expect( JSON.parse( copy.Read( 'manifest.json' ) ).version ).toBe( expected );
+	} );
+}
 
 test( 'it writes the version everywhere and adds an empty changelog section to fill in', async() =>
 {
@@ -65,15 +65,21 @@ test( 'it writes the version everywhere and adds an empty changelog section to f
 	expect( copy.Read( 'CHANGELOG.md' ) ).toBe( '# Changelog\n\nWhat changed in each version.\n\n## 1.9.0\n\n### Added\n\n- \n\n## 1.7.5\n\n### Fixed\n\n- Something.\n' );
 } );
 
-test( 'it refuses a version that isn\'t higher, or anything it doesn\'t understand, and changes nothing', async() =>
+// The version now is 1.7.5: the same one, a lower one, and something that isn't a version
+for( const [ given, error ] of [
+	[ '1.7.5', /isn't higher than the current version, 1\.7\.5/ ],
+	[ '1.0.0', /isn't higher/ ],
+	[ 'bigger', /Give patch, minor, major or a version/ ],
+] )
 {
-	const copy = Copy();
+	test( `it refuses "${given}" and changes nothing`, async() =>
+	{
+		const copy = Copy();
 
-	expect( () => copy.Bump( '1.7.5' ) ).toThrow( /isn't higher than the current version, 1\.7\.5/ );
-	expect( () => copy.Bump( '1.0.0' ) ).toThrow( /isn't higher/ );
-	expect( () => copy.Bump( 'bigger' ) ).toThrow( /Give patch, minor, major or a version/ );
-	expect( JSON.parse( copy.Read( 'manifest.json' ) ).version ).toBe( '1.7.5' );
-} );
+		expect( () => copy.Bump( given ) ).toThrow( error );
+		expect( JSON.parse( copy.Read( 'manifest.json' ) ).version ).toBe( '1.7.5' );
+	} );
+}
 
 test( 'a changelog section that\'s already there is left alone', async() =>
 {

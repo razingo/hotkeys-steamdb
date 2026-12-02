@@ -7,7 +7,7 @@
 
 const { test, expect } = require( '@playwright/test' );
 const { OpenOptionsPage, Key, SettingsWith } = require( './helpers' );
-const { StoredSync, KeyButton } = require( './options-page' );
+const { StoredSync, Row, KeyButton } = require( './options-page' );
 
 test( 'shows the default shortcuts and switches', async( { page } ) =>
 {
@@ -43,15 +43,15 @@ test( 'records a new shortcut, with modifiers', async( { page } ) =>
 	expect( ( await StoredSync( page ) ).shortcuts.wishlist ).toMatchObject( { code: 'KeyQ', label: 'Q', alt: true, ctrl: false } );
 } );
 
-test( 'refuses a key that another shortcut uses', async( { page } ) =>
+// The prompt says how to get out again, on the status line and as the key's own name, so a screen reader hears it either way
+test( 'while a key is being recorded, the page says to press the new shortcut, or Esc or Tab to cancel', async( { page } ) =>
 {
 	await OpenOptionsPage( page );
 
 	await KeyButton( page, 'Wishlist' ).click();
-	await page.keyboard.press( 'KeyQ' );
 
-	await expect( page.locator( '.row' ).getByText( 'Q is already used by Store.' ) ).toBeVisible();
-	await expect( KeyButton( page, 'Wishlist' ) ).toHaveText( 'W' );
+	await expect( page.locator( '#status' ) ).toHaveText( 'Press the new shortcut for Wishlist, or Esc or Tab to cancel' );
+	await expect( KeyButton( page, 'Wishlist' ) ).toHaveAccessibleName( 'Press the new shortcut for Wishlist, or Esc or Tab to cancel' );
 } );
 
 // A screen reader hears a refusal or warning when it happens, through the status line (a polite live region),
@@ -68,7 +68,9 @@ test( 'refusals and warnings are read out, and each key is described by its own 
 
 	// Read out, but not drawn a second time: the row already shows it in red
 	expect( ( await page.locator( '#status' ).boundingBox() ).height ).toBeLessThanOrEqual( 1 );
-	await expect( page.locator( '.row' ).getByText( 'Q is already used by Store. Pick another key.' ) ).toBeVisible();
+	await expect( Row( page, 'Wishlist' ).locator( '.row-error' ) ).toBeVisible();
+	await expect( Row( page, 'Wishlist' ).locator( '.row-error' ) ).toHaveText( 'Q is already used by Store. Pick another key.' );
+	await expect( KeyButton( page, 'Wishlist' ), 'the refused key isn\'t saved' ).toHaveText( 'W' );
 	await expect( KeyButton( page, 'Wishlist' ) ).toHaveAccessibleDescription( /Add to or remove from wishlist.*Q is already used by Store\. Pick another key\./ );
 
 	// A key saved with a warning says so along with "Saved"
@@ -106,7 +108,8 @@ test( 'shows the warning for stored shortcuts too', async( { page } ) =>
 {
 	await OpenOptionsPage( page, { sync: { settings: SettingsWith( { shortcuts: { wishlist: { code: 'Space', label: 'Space', ctrl: false, alt: false, shift: false, meta: false } } } ) } } );
 
-	await expect( page.locator( '.row' ).getByText( 'Space is also the browser\'s shortcut to scroll down.', { exact: false } ) ).toBeVisible();
+	await expect( Row( page, 'Wishlist' ).locator( '.row-warning' ) ).toBeVisible();
+	await expect( Row( page, 'Wishlist' ).locator( '.row-warning' ) ).toContainText( 'Space is also the browser\'s shortcut to scroll down.' );
 
 	// Its keycap shows it, and the others stay plain
 	await expect( KeyButton( page, 'Wishlist' ) ).toHaveClass( /\bwarned\b/ );
@@ -251,7 +254,7 @@ test( 'the key being recorded stays blue with the mouse over it, in the keycap f
 	await key.click();
 	await key.hover();
 
-	await expect( key ).toHaveClass( /recording/ );
-	expect( await key.evaluate( ( el ) => getComputedStyle( el ).backgroundImage ) ).toMatch( /linear-gradient\(to right/ );
-	expect( await key.evaluate( ( el ) => getComputedStyle( el ).fontFamily ) ).toMatch( /monospace/ );
+	await expect( key ).toHaveClass( 'key recording' );
+	await expect( key ).toHaveCSS( 'background-image', 'linear-gradient(to right, rgb(37, 111, 191) 0%, rgb(26, 68, 194) 100%)' );
+	await expect( key ).toHaveCSS( 'font-family', 'ui-monospace, "Cascadia Mono", Consolas, monospace' );
 } );

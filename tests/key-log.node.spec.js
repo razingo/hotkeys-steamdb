@@ -5,7 +5,8 @@
 // Start and read, on the pretend extension storage, in Node.
 
 const { test, expect } = require( '@playwright/test' );
-const { NodePage, InstallFakeExtensionApi, Read } = require( './helpers' );
+const { NodePage, Read } = require( './helpers' );
+const { InstallFakeExtensionApi } = require( './fake-extension-api' );
 
 /** The scripts behind the pretend extension storage, fresh for each test, with a page-like evaluate (helpers.js) */
 let page;

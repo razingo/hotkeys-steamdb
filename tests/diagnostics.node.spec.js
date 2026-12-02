@@ -5,7 +5,8 @@
 // gathered from the pretend extension storage, including when reading it fails.
 
 const { test, expect } = require( '@playwright/test' );
-const { NodePage, InstallFakeExtensionApi, Key, SettingsWith } = require( './helpers' );
+const { NodePage, Key, SettingsWith } = require( './helpers' );
+const { InstallFakeExtensionApi } = require( './fake-extension-api' );
 
 /** The scripts the bug report details need, in Node, behind the pretend extension storage, with a page-like evaluate */
 let page;

@@ -209,10 +209,10 @@ test( 'the install step adds the content scripts to open tabs, and every key sti
 	await steamdb.keyboard.press( 'KeyQ' );
 	await expect.poll( () => context.pages().length ).toBe( pages + 1 );
 
-	// Nothing to wait for here: a second tab would be the failure, so give one a moment to show up
-	await steamdb.waitForTimeout( 500 );
+	// Each copy records its press as it hears the key, and settles it once background.js has opened the tab. So once Q's
+	// record says done, a second copy would have its own record by now, and its tab.
+	await expect.poll( async() => ( await Results() ).filter( ( result ) => result.startsWith( 'store ' ) ) ).toEqual( [ 'store done' ] );
 	expect( context.pages().length ).toBe( pages + 1 );
-	await expect.poll( Results ).toEqual( expect.arrayContaining( [ 'store done' ] ) );
 } );
 
 // Chrome stops an extension's background script after about 30 seconds of quiet. The next Q has to wake it, and

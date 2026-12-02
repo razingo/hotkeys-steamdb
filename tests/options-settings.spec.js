@@ -6,7 +6,7 @@
 
 const { test, expect } = require( '@playwright/test' );
 const { OpenOptionsPage, Key, SettingsWith, NARROW, SLIDER_SAVE_MS } = require( './helpers' );
-const { StoredSync, StoredLocal, KeyButton } = require( './options-page' );
+const { StoredSync, StoredLocal, Row, KeyButton } = require( './options-page' );
 
 test( 'the switches are saved', async( { page } ) =>
 {
@@ -45,6 +45,9 @@ test( '"Change the cooldown" shows a slider whose number follows it, and turning
 
 	await slider.fill( '1000' );
 	await expect( shown ).toHaveText( '1 second' );
+
+	// The slider saves once it's been still for a moment: skip ahead instead of waiting for it
+	await page.clock.runFor( SLIDER_SAVE_MS );
 	await expect.poll( () => StoredSync( page ) ).toMatchObject( { customCooldown: true, steamCooldownMs: 1000 } );
 
 	await toggle.uncheck();
@@ -98,7 +101,7 @@ test( 'turning sync off keeps the settings, in this browser only', async( { page
 	await page.locator( '#sync-settings' ).uncheck();
 
 	await expect.poll( () => StoredLocal( page ) ).toMatchObject( { syncSettings: false, settings: { shortcuts: { wishlist: { code: 'KeyZ' } } } } );
-	await expect( page.getByText( 'Sync turned off' ) ).toBeVisible();
+	await expect( page.locator( '#status' ) ).toHaveText( /^Sync turned off/ );
 
 	// Changes now go to local storage, and the synced copy stays as it was for other browsers
 	await KeyButton( page, 'Follow' ).click();
@@ -121,7 +124,8 @@ test.describe( 'turning sync back on when the synced settings differ (the store 
 		await OpenOptionsPage( page, storage );
 		await page.locator( '#sync-settings' ).check();
 
-		await expect( page.getByText( 'Your synced settings are different from this browser\'s' ) ).toBeVisible();
+		await expect( page.locator( '#sync-choice' ) ).toBeVisible();
+		await expect( page.locator( '#sync-choice-text' ) ).toHaveText( /^Your synced settings are different from this browser's/ );
 		await expect( KeyButton( page, 'Wishlist' ) ).toHaveText( 'Z' );
 		expect( ( await StoredLocal( page ) ).syncSettings ).toBe( false );
 		expect( ( await StoredSync( page ) ).shortcuts.wishlist.code ).toBe( 'KeyX' );
@@ -236,7 +240,8 @@ test.describe( 'the page keeps its shape', () =>
 		await OpenOptionsPage( page, { sync: { settings: SettingsWith( { customCooldown: true, shortcuts: { wishlist: space } } ) } }, '?welcome' );
 
 		await expect( page.getByRole( 'slider', { name: 'Cooldown' } ) ).toBeVisible();
-		await expect( page.locator( '.row' ).getByText( 'also the browser\'s shortcut', { exact: false } ) ).toBeVisible();
+		await expect( Row( page, 'Wishlist' ).locator( '.row-warning' ) ).toBeVisible();
+		await expect( Row( page, 'Wishlist' ).locator( '.row-warning' ) ).toContainText( 'also the browser\'s shortcut' );
 
 		const { scroll, client, outside } = await page.evaluate( () => ( {
 			scroll: document.documentElement.scrollWidth,

@@ -60,6 +60,16 @@ const Target = ( page ) => page.evaluate( ( site ) =>
 	} ] ) );
 }, SiteOf( page ) );
 
+/**
+ * The element each layout names as the game, which flashes amber when a key has no button on it. Named by each
+ * layout, never guessed: 'none' on a game page, where the whole page is the game, so Q there flashes nothing.
+ */
+const Game = ( page ) => page.evaluate( ( site ) =>
+{
+	const game = FindHoverTarget( site )?.game;
+	return game === undefined ? 'none' : game.dataset.dsAppid ? `game ${game.dataset.dsAppid}` : game.textContent.trim() || game.getAttribute( 'href' );
+}, SiteOf( page ) );
+
 test.describe( 'SteamDB popup', () =>
 {
 	test( 'with the SteamDB extension: Store opens the game, the others click their buttons', async( { page } ) =>
@@ -72,6 +82,7 @@ test.describe( 'SteamDB popup', () =>
 			follow: { how: 'click', element: 'Follow', flash: 'Follow' },
 			ignore: { how: 'click', element: 'Ignore', flash: 'Ignore' },
 		} );
+		expect( await Game( page ), 'the game' ).toBe( 'Store' );
 	} );
 
 	test( 'without it, only Store works', async( { page } ) =>
@@ -103,6 +114,7 @@ test.describe( 'Steam game page', () =>
 			ignore: { how: 'page-click', element: 'Ignore', flash: 'Ignore' },
 			ignoreElsewhere: { how: 'page-click', element: expect.stringMatching( /^Played on Another Platform/ ), flash: 'Ignore' },
 		} );
+		expect( await Game( page ), 'the game' ).toBe( 'none' );
 	} );
 
 	test( 'once done, the buttons that undo it are the ones used', async( { page } ) =>
@@ -160,6 +172,7 @@ test.describe( 'Steam store list', () =>
 			store: { how: 'open', href: expect.stringMatching( /\/app\/222\// ) },
 		} );
 		expect( target ).not.toHaveProperty( 'follow' );
+		expect( await Game( page ), 'the game' ).toBe( 'game 222' );
 	} );
 
 	test( 'signed out, a hovered row isn\'t a target', async( { page } ) =>
@@ -208,6 +221,7 @@ test.describe( 'Steam front page', () =>
 			wishlist: { how: 'page-click', element: 'Add to your wishlist', flash: 'Add to your wishlist' },
 			ignore: { how: 'page-click', element: 'Ignore', flash: 'Ignore' },
 		} );
+		expect( await Game( page ), 'the game is its link' ).toBe( 'Visit Product Page' );
 	} );
 
 	test( 'a capsule uses its ... menu for Wishlist and Ignore, and flashes the game', async( { page } ) =>
@@ -221,6 +235,7 @@ test.describe( 'Steam front page', () =>
 			wishlist: { how: 'capsule', element: 'button.menu-button', flash: link },
 			ignore: { how: 'capsule', element: 'button.menu-button', flash: link },
 		} );
+		expect( await Game( page ), 'the game' ).toBe( link );
 	} );
 
 	test( 'a plain game link only opens', async( { page } ) =>
@@ -253,6 +268,7 @@ test.describe( 'Steam sale page', () =>
 			store: { how: 'open', href: link, flash: link },
 			wishlist: { how: 'page-click', element: 'Add to wishlist', flash: 'Add to wishlist' },
 		} );
+		expect( await Game( page ), 'the game' ).toBe( link );
 	} );
 
 	test( 'signed out, the tile has no wishlist button, so only Store works', async( { page } ) =>
@@ -262,38 +278,6 @@ test.describe( 'Steam sale page', () =>
 
 		expect( Object.keys( await Target( page ) ) ).toEqual( [ 'store' ] );
 	} );
-} );
-
-// The element flashed amber when a key has no button on this game. Named by each layout, never guessed.
-test( 'each layout says which element is the game, and a game page says none', async( { page } ) =>
-{
-	const Game = () => page.evaluate( ( site ) =>
-	{
-		const game = FindHoverTarget( site )?.game;
-		return game === undefined ? 'none' : game.dataset.dsAppid ? `game ${game.dataset.dsAppid}` : game.textContent.trim() || game.getAttribute( 'href' );
-	}, SiteOf( page ) );
-
-	await OpenWithContentScript( page, { url: STEAMDB, html: SteamDbPage() } );
-	expect( await Game() ).toBe( 'Store' );
-
-	await OpenWithContentScript( page, { url: STORE_FRONT, html: SteamListPage() } );
-	await page.hover( '[data-ds-appid="222"]' );
-	expect( await Game() ).toBe( 'game 222' );
-
-	await OpenWithContentScript( page, { url: STORE_FRONT, html: SteamFrontPage() } );
-	await page.hover( 'a[href*="/app/444/"]' );
-	expect( await Game() ).toBe( 'https://store.steampowered.com/app/444/Doom/' );
-	// An older box: its link to the game
-	await page.hover( '.older-title' );
-	expect( await Game() ).toBe( 'Visit Product Page' );
-
-	await OpenWithContentScript( page, { url: SALE, html: SteamSalePage() } );
-	await page.hover( '.tile[data-app="2222"] img' );
-	expect( await Game() ).toBe( 'https://store.steampowered.com/app/2222/Lysfanga?snr=1_2300_4' );
-
-	// The whole page is the game, so Q there flashes nothing
-	await OpenWithContentScript( page, { url: GAME_PAGE, html: SteamStorePage() } );
-	expect( await Game() ).toBe( 'none' );
 } );
 
 // Each finder stops looking when it has walked out of the game under the mouse, so a key never presses another game's
