@@ -2,8 +2,11 @@
 'use strict';
 
 const { test, expect } = require( '@playwright/test' );
-const { OpenWithContentScript, Key, SettingsWith, KeyResults, FLASH, PAST_COOLDOWN_MS, POPUP_WAIT_MS, SettingsReads, SettingsDelivered, FLASH_MS, Clicks, KeysSeenByPage, SentMessages } = require( './helpers' );
+const { OpenWithContentScript, Key, SettingsWith, KeyResults, FLASH, PAST_COOLDOWN_MS, POPUP_WAIT_MS, SettingsDelivered, FLASH_MS, Clicks, KeysSeenByPage, SentMessages } = require( './helpers' );
 const { SteamDbPage } = require( './pages/steamdb' );
+
+/** How many times the settings have been read and handed over so far */
+const SettingsReads = ( page ) => page.evaluate( () => window.__settingsReads );
 
 const URL = 'https://steamdb.info/charts/';
 
