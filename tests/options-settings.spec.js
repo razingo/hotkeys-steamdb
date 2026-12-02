@@ -328,6 +328,65 @@ test.describe( 'the page keeps its shape', () =>
 
 		await expect( page.locator( '.btn-footer' ) ).toHaveCount( 2 );
 	} );
+
+	test( 'with reduced motion nothing on the page animates or moves when pressed', async( { page } ) =>
+	{
+		await page.emulateMedia( { reducedMotion: 'reduce' } );
+		await OpenOptionsPage( page, { sync: { settings: SettingsWith( { shortcuts: { wishlist: null } } ) } } );
+
+		const found = await page.evaluate( () =>
+		{
+			const durations = ( selector ) => [ ...document.querySelectorAll( selector ) ].map( ( el ) => getComputedStyle( el ).transitionDuration );
+			const knob = getComputedStyle( document.querySelector( '.toggle input[role="switch"]' ), '::before' ).transitionDuration;
+			return { switches: durations( '.toggle input[role="switch"]' ), knob, tabs: durations( '.tabs [role="tab"]' ), buttons: durations( '.btn-steam, .btn-footer, .icon-button' ), off: durations( '.key.off' ) };
+		} );
+
+		for( const [ name, list ] of Object.entries( { ...found, knob: [ found.knob ] } ) )
+		{
+			expect( list.length, `${name} found` ).toBeGreaterThan( 0 );
+			expect( list.every( ( value ) => parseFloat( value ) === 0 ), `${name} has no transition` ).toBe( true );
+		}
+
+		// Pressed down is the other kind of motion: a key and a button stay where they are
+		const key = page.locator( '#key-wishlist' );
+		await key.hover();
+		await page.mouse.down();
+		expect( await key.evaluate( ( el ) => getComputedStyle( el ).transform ) ).toBe( 'none' );
+		await page.mouse.up();
+	} );
+
+	test( 'in forced colours the recording key and the selected tab use the system colours', async( { page } ) =>
+	{
+		await page.emulateMedia( { forcedColors: 'active' } );
+		await OpenOptionsPage( page );
+
+		const found = await page.evaluate( () =>
+		{
+			const colourOf = ( value, property ) =>
+			{
+				const probe = document.createElement( 'span' );
+				probe.style[ property ] = value;
+				document.body.append( probe );
+				const computed = getComputedStyle( probe )[ property ];
+				probe.remove();
+				return computed;
+			};
+
+			const key = document.querySelector( '.key' );
+			key.classList.add( 'recording' );
+			const tab = document.querySelector( '.tabs [role="tab"][aria-selected="true"]' );
+
+			return {
+				recording: { background: getComputedStyle( key ).backgroundColor, text: getComputedStyle( key ).color },
+				tab: { text: getComputedStyle( tab ).color, edge: getComputedStyle( tab ).borderBottomColor },
+				highlight: colourOf( 'Highlight', 'color' ),
+				highlightText: colourOf( 'HighlightText', 'color' ),
+			};
+		} );
+
+		expect( found.recording ).toEqual( { background: found.highlight, text: found.highlightText } );
+		expect( found.tab ).toEqual( { text: found.highlight, edge: found.highlight } );
+	} );
 } );
 // The tabs, the keys, the buttons and the slider have tooltips, so the switches do too
 test( 'every switch row has a tooltip, and the cooldown notes name both Ignore keys', async( { page } ) =>
