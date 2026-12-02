@@ -345,6 +345,21 @@ test.describe( 'the finders stop before they press the wrong game\'s button', ()
 		expect( Object.keys( await Target( page ) ) ).toEqual( [ 'store' ] );
 	} );
 
+	test( 'a capsule takes the button marked as opening a menu, not a carousel arrow beside it', async( { page } ) =>
+	{
+		await OpenWithContentScript( page, { url: STORE_FRONT, html: Page( `<div class="Focusable" style="height: 80px">${GameLink( 5, 'Capsule', 'class="Focusable" id="capsule"' )}<button class="arrow">Next</button><button class="menu" aria-expanded="false" aria-label="Wishlist and ignore options">...</button></div>` ) } );
+		await page.hover( '#capsule' );
+
+		expect( await Target( page ) ).toMatchObject( { wishlist: { how: 'capsule', element: 'button.menu' }, ignore: { how: 'capsule', element: 'button.menu' } } );
+	} );
+
+	test( 'a button with only an icon is found by its label, though its markup has spaces and line breaks in it', async( { page } ) =>
+	{
+		await OpenWithContentScript( page, { url: STORE_FRONT, html: Page( `<div class="box" style="margin: 10px; height: 60px">${GameLink( 3, 'Visit Product Page' )} <div role="button" aria-label="Add to your wishlist">\n  <svg width="10" height="10"></svg>\n</div></div>` ) } );
+		await page.hover( 'a[href*="/app/3/"]' );
+
+		expect( await Target( page ) ).toMatchObject( { wishlist: { how: 'page-click' } } );
+	} );
 	test( 'a sale tile never borrows the wishlist button of a tile next to it', async( { page } ) =>
 	{
 		const tile = ( appid, button ) => `<div class="tile" style="display: inline-block; width: 200px; height: 80px">${GameLink( appid, `Tile ${appid}`, `id="tile-${appid}"` )}${button}</div>`;

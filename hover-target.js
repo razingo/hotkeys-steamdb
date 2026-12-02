@@ -88,7 +88,7 @@ var FindHoverTarget = ( () =>
 	const Shown = ( root, selector ) => [ ...root.querySelectorAll( selector ) ].filter( IsVisible );
 
 	// The label in the page's markup, hidden parts included
-	const LabelOf = ( el ) => ( el.textContent || el.getAttribute( 'aria-label' ) || '' ).trim().replace( /\s+/g, ' ' );
+	const LabelOf = ( el ) => ( el.textContent.trim() || el.getAttribute( 'aria-label' ) || '' ).trim().replace( /\s+/g, ' ' );
 
 	// Only the text you can see: innerText leaves out hidden elements and scripts. For containers that hold
 	// both a visible and a hidden version of a button.
@@ -307,9 +307,14 @@ var FindHoverTarget = ( () =>
 	{
 		const buttons = Shown( container, 'button' );
 
-		if( buttons.length )
+		// Steam marks the menu button as one that opens something, so a carousel arrow or any other button beside it
+		// isn't taken for it. Without such a mark (an older capsule), the one button there is.
+		const menus = buttons.filter( ( el ) => el.hasAttribute( 'aria-expanded' ) );
+		const candidates = menus.length ? menus : buttons;
+
+		if( candidates.length )
 		{
-			return buttons.length === 1 ? buttons[ 0 ] : STOP;
+			return candidates.length === 1 ? candidates[ 0 ] : STOP;
 		}
 
 		return undefined;
