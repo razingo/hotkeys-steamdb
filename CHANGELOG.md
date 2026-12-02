@@ -6,10 +6,22 @@ What changed in each version. The newest is at the top.
 
 ### Changed
 
+- When your synced settings can't be read, the settings page offers a button to use the defaults in this browser for now. Sync is turned off here and your synced settings are left untouched.
+- Steam's own page script is no longer added to Steam's login, checkout and account pages.
+- The bug report details give press times to the minute instead of to the millisecond.
+- The status line on the settings page sits on a full-width bar, so it no longer covers the text under it.
+- Hover effects only show with a mouse, long buttons wrap instead of running off the edge, and grey text is a little easier to read.
+- Tooltips and messages say "the Store shortcut" rather than a key that you may have changed, and the status line and the key's name say the same thing while a row waits for a key.
+- The welcome page only asks you to reload tabs the browser put to sleep.
 - The README and the build script say only what holds: the README describes the Steam menu shortcuts in the settings page's words, and the build comment no longer promises the same ZIP on any machine (the attested ZIP is the one CI builds).
 
 ### Fixed
 
+- One rule now decides which shortcuts can be stored, both for a key you record and for settings that come from sync. A synced shortcut that's a lone modifier, a bare Escape, Backspace or Delete, or has a blank or invisible name falls back to its default.
+- A sale tile's wishlist button is never taken from text in someone's review.
+- If copying the bug report details is blocked, the box with the text scrolls into view so you can copy it yourself.
+- A key that's turned off no longer looks pressed in when you click it.
+- The bug report details only print stored text that's short and on one line.
 - The capsule menu finder presses the button that says it opens the menu, not any lone button nearby (a carousel arrow could be pressed before). A button with only an icon is found by its label even with spaces and line breaks around it.
 - While recording a key, letting go of one modifier while holding another shows the one still held, so the row can't show one combination and record another.
 - The bug report details no longer break on a damaged key log, and a bad stored value no longer stops new presses being logged: records that aren't text in every field are left out.
@@ -17,9 +29,16 @@ What changed in each version. The newest is at the top.
 
 ### For developers
 
-- Comments say what the press id's random part really stops: guessing ahead of time and clashes, not a page that reads it as the event is sent.
-- New tests: carousel arrow beside a menu button, an icon-only button, a partial modifier release, a damaged key log, a throwing handler, and the README wording.
-- Looked at and left alone: the status line sticking at the bottom of the About tab (it only shows while a message is up, and the short popup needs it), an `OpenOptionsPage` width option (no clear saving), test-only exports in `rulebook.js`, and the blind sleeps in two packaged tests.
+- The press session takes its page watching and timers once, when it's made, and the page bridge makes the press ids.
+- The cooldown slider names the cooldown group it sets, and the welcome page's address has one name in `shared.js`.
+- `IsStorableShortcut` in `shared.js` is the one storable-shortcut rule; the rulebook calls a key that fails it `unusable` and exports `BROWSER_SHORTCUTS`.
+- `shared.js`, `store.js` and `rulebook.js` are type checked (`npm run typecheck`, also in CI).
+- The release builds the ZIP again and only signs it if its SHA-256 matches the tested one. Node 24 comes from `package.json`, and CI checks the packages' registry signatures.
+- A security policy (`SECURITY.md`), and issue forms that point security problems to a private report and warn against pasting private things.
+- `docs/ARCHITECTURE.md` covers setup, running one test, debugging, recipes for common changes, where each message lives, what a page's own scripts can see, and making a release.
+- Notes on what the longest functions do, and comments that say what's true, including what the press id's random part really stops: guessing ahead of time and clashes, not a page that reads it as the event is sent.
+- Tests cleaned up, and new ones for everything above: carousel arrow beside a menu button, an icon-only button, a partial modifier release, a damaged key log, a throwing handler, the README wording, the storable-shortcut rule, review text on a sale tile, the use-defaults button, the blocked-copy scroll and the excluded Steam pages.
+- Looked at and left alone: the status line sticking at the bottom of the About tab (it only shows while a message is up, and the short popup needs it), an `OpenOptionsPage` width option (no clear saving), test-only exports in `rulebook.js`, the blind sleeps in two packaged tests, a CODEOWNERS file, a newer Firefox for Android minimum, when the SteamDB popup counts as seen, a saved real SteamDB page, the key edge's contrast, and a seeded random test.
 
 ## 1.11.16
 
