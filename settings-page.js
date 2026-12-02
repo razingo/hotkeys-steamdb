@@ -244,7 +244,7 @@ var { SETTINGS_PAGE_START, SettingsPage, RowView, SecondsText, ApplyChange, Page
 			}
 
 			case 'sync-failed':
-				return Result( { syncBusy: false, asking: false, switchOn: !event.on }, [ { status: `Couldn't change sync: ${event.message}`, error: true } ] );
+				return Result( { syncBusy: false, asking: false, switchOn: !event.on }, [ { status: `Couldn't turn sync ${event.on ? 'on' : 'off'}: ${event.message}`, error: true } ] );
 
 			// Reset asks for a second click, so one stray click can't wipe out your own shortcuts.
 			// Resetting also stops any recording and clears the rows' refusals.
@@ -295,7 +295,7 @@ var { SETTINGS_PAGE_START, SettingsPage, RowView, SecondsText, ApplyChange, Page
 				return Result( {}, [ { clearDetails: true } ] );
 
 			case 'details-failed':
-				return Result( {}, [ { status: `Couldn't gather the details: ${event.message}`, error: true } ] );
+				return Result( {}, [ { status: `Couldn't get the details: ${event.message}`, error: true } ] );
 
 			case 'details-clear-failed':
 				return Result( {}, [ { status: `Couldn't clear the shortcut presses: ${event.message}`, error: true } ] );
