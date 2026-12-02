@@ -73,10 +73,17 @@ var SETTINGS = ( () =>
 	];
 } )();
 
+/**
+ * Whether a setting does anything with these settings: always, unless it has an onlyWith switch that's off. The one
+ * place that rule is written, for the cooldown, the sync check, the bug report and the settings page.
+ * @param {{onlyWith?: string}} setting @param {Settings} settings
+ */
+var IsInUse = ( setting, settings ) => !setting.onlyWith || !!settings[ setting.onlyWith ];
+
 /** Each cooldown group's length with these settings, for DecidePress @param {Settings} settings */
 var CooldownsOf = ( settings ) => ( {
 	'store': STORE_COOLDOWN_MS,
-	'steam-request': settings.customCooldown ? settings.steamCooldownMs : STEAM_COOLDOWN.default,
+	'steam-request': IsInUse( SETTINGS.find( ( { id } ) => id === 'steamCooldownMs' ), settings ) ? settings.steamCooldownMs : STEAM_COOLDOWN.default,
 } );
 
 /** @type {Settings} */
@@ -227,7 +234,7 @@ var SameSettings = ( a, b ) =>
 	const second = NormalizeSettings( b );
 
 	// A setting that does nothing on either side, like the cooldown with "customCooldown" off on both, isn't a difference
-	const Unused = ( { onlyWith } ) => !!onlyWith && !first[ onlyWith ] && !second[ onlyWith ];
+	const Unused = ( setting ) => !IsInUse( setting, first ) && !IsInUse( setting, second );
 
 	return SETTINGS.every( ( setting ) => Unused( setting ) || first[ setting.id ] === second[ setting.id ] ) &&
 		SHORTCUT_ACTIONS.every( ( { id } ) =>

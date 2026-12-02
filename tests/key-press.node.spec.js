@@ -8,7 +8,7 @@
 const { test, expect } = require( '@playwright/test' );
 const { LoadScripts } = require( './helpers' );
 
-const { DecidePress, PressSession, CooldownsOf, NormalizeSettings } = LoadScripts( [ 'shared.js', 'rulebook.js', 'page-bridge.js', 'key-press.js' ] );
+const { DecidePress, PressSession, CooldownsOf, NormalizeSettings, IsInUse, SETTINGS: SETTING_LIST } =LoadScripts( [ 'shared.js', 'rulebook.js', 'page-bridge.js', 'key-press.js' ] );
 
 // Stand-ins for the elements the hover target points at
 const button = { name: 'button' };
@@ -197,6 +197,18 @@ test( 'the Steam cooldown is your own only while "Change the cooldown" is on; St
 	const lastUsed = { 'steam-request': 9000 };
 	expect( Decide( { action: 'wishlist' }, { lastUsed, cooldowns: CooldownsOf( yours ) } ) ).toMatchObject( { result: 'cooldown' } );
 	expect( Decide( { action: 'wishlist' }, { lastUsed, cooldowns: CooldownsOf( off ) } ) ).toMatchObject( { result: 'done' } );
+} );
+
+// One rule for "does this setting do anything", used by the cooldown, the sync check, the bug report and the settings page
+test( 'a setting with an onlyWith switch is in use only while that switch is on, and the cooldown follows it', () =>
+{
+	const slider = SETTING_LIST.find( ( { id } ) => id === 'steamCooldownMs' );
+	const everyOther = SETTING_LIST.filter( ( setting ) => !setting.onlyWith );
+
+	expect( slider.onlyWith ).toBe( 'customCooldown' );
+	expect( IsInUse( slider, NormalizeSettings( { customCooldown: true } ) ) ).toBe( true );
+	expect( IsInUse( slider, NormalizeSettings( { customCooldown: false } ) ) ).toBe( false );
+	expect( everyOther.every( ( setting ) => IsInUse( setting, NormalizeSettings( { customCooldown: false } ) ) ) ).toBe( true );
 } );
 
 test( 'a press that can\'t work before anything is sent flashes amber and leaves the cooldown alone', () =>

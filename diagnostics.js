@@ -1,6 +1,6 @@
 'use strict';
 
-// Needs: SHORTCUT_ACTIONS, SETTINGS, ErrorText and ExtApi from shared.js; JudgeSettings, FormatShortcut and PLATFORM from
+// Needs: SHORTCUT_ACTIONS, SETTINGS, IsInUse, ErrorText and ExtApi from shared.js; JudgeSettings, FormatShortcut and PLATFORM from
 // rulebook.js; SettingsStore and KeyLog from store.js
 //
 // The details the About tab copies for a bug report. Loaded only by options.html, after shared.js, rulebook.js and
@@ -78,10 +78,11 @@ var BugReportDetails = ( { version, browser, platform, syncOn, settings, recent,
 				return `  ${name}: ${shortcut ? FormatShortcut( shortcut, platform ) : 'off'}${verdict === 'ok' ? '' : ` (${verdict}: ${reason})`}`;
 			} ),
 			'Settings:',
-			...SETTINGS.map( ( { id, kind, onlyWith } ) =>
+			...SETTINGS.map( ( setting ) =>
 			{
+				const { id, kind, onlyWith } = setting;
 				const value = kind === 'switch' ? ( settings[ id ] ? 'on' : 'off' ) : settings[ id ];
-				return `  ${id}: ${value}${onlyWith && !settings[ onlyWith ] ? ` (not used, ${onlyWith} is off)` : ''}`;
+				return `  ${id}: ${value}${IsInUse( setting, settings ) ? '' : ` (not used, ${onlyWith} is off)`}`;
 			} ),
 		);
 	}
