@@ -124,6 +124,22 @@ test.describe( 'the sync switch', () =>
 		expect( state ).toMatchObject( { switchOn: true, syncBusy: false, asking: false } );
 	} );
 
+	// Turning sync on writes to the synced storage first, so the page reads again while the flag still says off
+	test( 'a re-read that still says sync is off, while the change is running, doesn\'t flip the switch back', async() =>
+	{
+		const during = await Feed( page, [ On, { type: 'stored', syncOn: false } ] );
+
+		expect( during.state ).toMatchObject( { switchOn: true, syncBusy: true } );
+
+		// The end of the change decides, and after it a read is believed again
+		const after = await Feed( page, [ On, { type: 'stored', syncOn: false }, Done( 'uploaded' ) ] );
+		expect( after.state ).toMatchObject( { switchOn: true, syncBusy: false } );
+		expect( ( await Feed( page, [ On, Done( 'uploaded' ), { type: 'stored', syncOn: false } ] ) ).state.switchOn ).toBe( false );
+
+		// A change that fails puts the switch back
+		expect( ( await Feed( page, [ On, { type: 'stored', syncOn: false }, { type: 'sync-failed', on: true, message: 'x' } ] ) ).state.switchOn ).toBe( false );
+	} );
+
 	test( 'different settings on both sides: it asks, with the switch on, and focus on the first answer', async() =>
 	{
 		const { state, effects } = await Feed( page, [ On, Done( 'conflict' ) ] );
