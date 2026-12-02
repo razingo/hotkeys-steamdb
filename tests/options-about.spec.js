@@ -141,6 +141,28 @@ test( 'in a popup sized window, messages show at the bottom edge while the page 
 	await expect( page.locator( '#status' ) ).toBeInViewport();
 } );
 
+// The About tab is the longest one, and the copy button sits well down it
+test( 'in a popup sized window, the About tab\'s message shows at the bottom edge too', async( { page } ) =>
+{
+	await page.setViewportSize( { width: 400, height: 600 } );
+	await CopyDetails( page, 'works' );
+
+	await expect( page.locator( '#status' ) ).toHaveText( 'Copied, now paste it into your bug report' );
+	await expect( page.locator( '#status' ) ).toBeInViewport();
+} );
+
+test( 'in a popup sized window, neither tab scrolls sideways', async( { page } ) =>
+{
+	await page.setViewportSize( { width: 400, height: 600 } );
+	await OpenOptionsPage( page );
+
+	for( const tab of [ 'Shortcuts', 'About' ] )
+	{
+		await page.getByRole( 'tab', { name: tab } ).click();
+		expect( await page.evaluate( () => document.documentElement.scrollWidth <= document.documentElement.clientWidth ), tab ).toBe( true );
+	}
+} );
+
 test( 'opened after installing, the page welcomes you and says to reload a tab only if a key does nothing, once', async( { page } ) =>
 {
 	await OpenOptionsPage( page, {}, '?welcome' );
