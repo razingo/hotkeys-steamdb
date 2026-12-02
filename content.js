@@ -167,7 +167,8 @@
 			e.stopPropagation();
 		};
 
-		session.Press( e, { focus: FocusOf( e.target ), settings: () => settings, hold, carry: Carry },
+		// For a key typed inside an open shadow root, e.target is the host. The first element on the path is the real one.
+		session.Press( e, { focus: FocusOf( e.composedPath()[ 0 ] ?? e.target ), settings: () => settings, hold, carry: Carry },
 			{ watch: WatchPage, setTimer: setTimeout, clearTimer: clearTimeout } );
 	}, true );
 } )();

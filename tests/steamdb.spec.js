@@ -232,6 +232,25 @@ test.describe( 'steamdb.info popup with the SteamDB extension', () =>
 		expect( ( await Clicks( page ) ).wishlist ).toBe( 0 );
 	} );
 
+	// To the page's scripts a key typed in a shadow root is aimed at the host, not the box, so the box has to be found
+	// through the event's real path
+	test( 'typing in a text box inside a shadow root is left to the page too', async( { page } ) =>
+	{
+		await page.evaluate( () =>
+		{
+			const host = document.createElement( 'div' );
+			document.body.append( host );
+			host.attachShadow( { mode: 'open' } ).innerHTML = '<input id="inside">';
+		} );
+
+		await page.locator( '#inside' ).focus();
+		await page.keyboard.type( 'wq' );
+
+		expect( await page.locator( '#inside' ).inputValue() ).toBe( 'wq' );
+		expect( ( await Clicks( page ) ).wishlist ).toBe( 0 );
+		expect( await SentMessages( page ) ).toEqual( [] );
+	} );
+
 	test( 'T (Steam game pages only) is left alone', async( { page } ) =>
 	{
 		await page.keyboard.press( 'KeyT' );
