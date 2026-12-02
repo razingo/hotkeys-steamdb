@@ -130,6 +130,9 @@ var FindHoverTarget = ( () =>
 
 	const AppIdOf = ( link ) => link ? STEAM_GAME_LINK.exec( link.href )?.[ 1 ] : undefined;
 
+	// The games a part of the page links to. Every finder asks this to tell one game's box from a row or a page of many.
+	const GamesIn = ( container ) => new Set( [ ...container.querySelectorAll( 'a[href]' ) ].map( AppIdOf ).filter( Boolean ) );
+
 	// Read on every key press: Steam's newer pages can change the address without reloading
 	const PageAppId = () => STEAM_GAME_LINK.exec( location.href )?.[ 1 ];
 
@@ -249,9 +252,7 @@ var FindHoverTarget = ( () =>
 	// it was recommended for).
 	const BoxWithButtons = ( hovered ) => WalkUp( hovered, 10, ( container ) =>
 	{
-		const gameLinks = [ ...container.querySelectorAll( 'a[href]' ) ].filter( ( el ) => STEAM_GAME_LINK.test( el.href ) );
-
-		if( new Set( gameLinks.map( AppIdOf ) ).size > 2 )
+		if( GamesIn( container ).size > 2 )
 		{
 			return STOP;
 		}
@@ -272,6 +273,8 @@ var FindHoverTarget = ( () =>
 			return STOP;
 		}
 
+		const gameLinks = [ ...container.querySelectorAll( 'a[href]' ) ].filter( AppIdOf );
+
 		// The box's own game: its "Visit Product Page" link, otherwise its first game link. A box that links to no game
 		// can't say which game its buttons are for.
 		const gameLink = gameLinks.find( ( el ) => LABELS.visitProductPage.test( LabelOf( el ) ) ) ?? gameLinks[ 0 ];
@@ -285,7 +288,7 @@ var FindHoverTarget = ( () =>
 		// this one. Otherwise it belongs to the game next door (two tiles in a row, one of them showing its button).
 		const buttonsGames = WalkUp( wishlist[ 0 ].parentElement, 10, ( around ) =>
 		{
-			const games = new Set( [ ...around.querySelectorAll( 'a[href]' ) ].map( AppIdOf ).filter( Boolean ) );
+			const games = GamesIn( around );
 			return games.size ? games : undefined;
 		} );
 
@@ -316,9 +319,7 @@ var FindHoverTarget = ( () =>
 	// while the mouse is over them. There's no Ignore there. Only looks inside this one game's tile.
 	const TileWishlistButton = ( link ) => WalkUp( link, 5, ( container ) =>
 	{
-		const games = new Set( [ ...container.querySelectorAll( 'a[href]' ) ].map( AppIdOf ).filter( Boolean ) );
-
-		if( games.size > 1 )
+		if( GamesIn( container ).size > 1 )
 		{
 			return STOP;
 		}
