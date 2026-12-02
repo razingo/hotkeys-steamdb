@@ -4,9 +4,24 @@ What changed in each version. The newest is at the top.
 
 ## 1.11.15
 
+### Changed
+
+- A key with a warning keeps its amber edge while you press it, the bug report box has a border you can see (the same as the slider's track, with a hover), and a long message in the status line, a switch label or the "couldn't read" notice wraps instead of running off the side at 320 px.
+- The Not affiliated note says "uses the same options Steam's own menus use" instead of "calls the same functions".
+
 ### Fixed
 
-- 
+- A key press waiting for SteamDB's popup to redraw no longer breaks if your settings can't be read at that moment, and a shortcut you turned off in another tab during the wait is no longer still honoured.
+- The sync switch no longer flips off and on again while turning sync on.
+- On Steam, a Wishlist, Follow or Ignore press now waits for the page's answer before the next one is allowed. Before, a quick second press (after 0.5 s) could close the first press's menu, which waits up to 0.8 s.
+- A synced shortcut whose key name or label has a line break or other control character keeps its default, so it can't add a fake line to a pasted bug report.
+
+### For developers
+
+- `DecidePress` takes a `busy` set and `PressSession` has `Finished( plan, at )`; `PageBridge.Follow` calls a new `finished` effect once when a press is answered or gives up, and a press nobody reports finished stops counting after twice `ANSWER_MS`. `Wait` takes the gate as a function so it is judged again against the latest settings.
+- New tests: the wait with settings missing or changed, the sync switch during a change, a busy Steam group, `finished` called once, a long message at 320 px, reduced motion and forced colours, a label with a line break, and every cooldown group having a length.
+- The hover target tests use the real arrow and menu button characters, and the switch size test builds its numbers from one `KNOB` constant.
+- Looked at and left alone: stopping a tab left open after the extension is disabled (a script cut off from its extension can't tell an update from a removal, so there is nothing reliable to act on), one read failure contract for every reader, a storage read per typed letter, and AZERTY labels.
 
 ## 1.11.14
 
