@@ -217,3 +217,62 @@ test.describe( 'how the rows and switches look', () =>
 		expect( cursor ).toBe( 'default' );
 	} );
 } );
+// Sizes and widths, which only a real page can show
+test.describe( 'the page keeps its shape', () =>
+{
+	test( 'at 320 px wide nothing sticks out, with the cooldown on, a warning showing and the welcome open', async( { page } ) =>
+	{
+		await page.setViewportSize( { width: 320, height: 700 } );
+		const space = { code: 'Space', label: 'Space', ctrl: false, alt: false, shift: false, meta: false };
+		await OpenOptionsPage( page, { sync: { settings: SettingsWith( { customCooldown: true, shortcuts: { wishlist: space } } ) } }, '?welcome' );
+
+		await expect( page.getByRole( 'slider', { name: 'Cooldown' } ) ).toBeVisible();
+		await expect( page.locator( '.row' ).getByText( 'also the browser\'s shortcut', { exact: false } ) ).toBeVisible();
+
+		const { scroll, client, outside } = await page.evaluate( () => ( {
+			scroll: document.documentElement.scrollWidth,
+			client: document.documentElement.clientWidth,
+			outside: [ ...document.querySelectorAll( 'button, label, .row, .btn-steam, .btn-footer, input' ) ]
+				.filter( ( el ) => el.getClientRects().length && el.getBoundingClientRect().right > document.documentElement.clientWidth + 0.5 )
+				.map( ( el ) => el.className || el.tagName ),
+		} ) );
+
+		expect( scroll, 'no sideways scrolling' ).toBeLessThanOrEqual( client );
+		expect( outside, 'nothing runs past the right edge' ).toEqual( [] );
+	} );
+
+	test( 'the switch is sized from the knob, so its knob ends inside the track', async( { page } ) =>
+	{
+		await OpenOptionsPage( page, { sync: { settings: SettingsWith( { storeInBackground: true } ) } } );
+
+		// A bigger knob than the real one, to show the track and the slide follow it. No transitions, so the knob is measured
+		// where it ends up and not part way along.
+		await page.addStyleTag( { content: ':root { --knob: 20px } *, *::before { transition: none !important }' } );
+
+		const sizes = await page.locator( '#store-in-background' ).evaluate( ( el ) =>
+		{
+			const track = getComputedStyle( el );
+			const knob = new DOMMatrix( getComputedStyle( el, '::before' ).transform );
+			return { width: parseFloat( track.width ), height: parseFloat( track.height ), slide: knob.m41 };
+		} );
+
+		// The track's content box is its width less the 1px border on each side (the sizes are border-box)
+		expect( sizes ).toEqual( { width: 48, height: 26, slide: 22 } );
+		// 2px gap + knob + the slide + 2px gap + 2 borders = the width
+		expect( 2 + 20 + sizes.slide + 2 + 2 ).toBe( sizes.width );
+	} );
+
+	test( 'in forced colours the footer buttons still have an edge', async( { page } ) =>
+	{
+		await page.emulateMedia( { forcedColors: 'active' } );
+		await OpenOptionsPage( page );
+
+		for( const link of await page.locator( '.btn-footer' ).all() )
+		{
+			expect( await link.evaluate( ( el ) => getComputedStyle( el ).borderTopWidth ) ).toBe( '1px' );
+			expect( await link.evaluate( ( el ) => getComputedStyle( el ).borderTopStyle ) ).toBe( 'solid' );
+		}
+
+		await expect( page.locator( '.btn-footer' ) ).toHaveCount( 2 );
+	} );
+} );
