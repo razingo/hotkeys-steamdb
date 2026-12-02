@@ -324,12 +324,14 @@ var PressSession = ( { site, findTarget, now = () => performance.now() } ) =>
 	 * decided again; once the answer is anything but "still nothing under the mouse", it's carried out. If the wait runs
 	 * out, the waiting plan is carried out as it was. Either way it happens once, and watching stops.
 	 * The settings are looked at again each time. If they can't be read any more, or the shortcut has been turned off in
-	 * the meantime, the press is dropped. gate is the key's answer, or a function that gives it for the current settings.
+	 * the meantime, the press is dropped, and dropped() is called so it can leave a record (the key was already kept from
+	 * the page, so nothing else would show it happened). gate is the key's answer, or a function that gives it for the
+	 * current settings.
 	 * @param {{action?: string, skip?: string}|(( settings: Settings ) => {action?: string, skip?: string})} gate @param {() => Settings|null} settings @param {PressPlan} waiting
-	 * @param {{watch: ( changed: () => void ) => () => void, setTimer: ( run: () => void, ms: number ) => any, clearTimer: ( timer: any ) => void, carry: ( plan: PressPlan, at: number ) => void}} how
+	 * @param {{watch: ( changed: () => void ) => () => void, setTimer: ( run: () => void, ms: number ) => any, clearTimer: ( timer: any ) => void, carry: ( plan: PressPlan, at: number ) => void, dropped?: () => void}} how
 	 *        watch starts calling changed when the page changes, and gives back a way to stop
 	 */
-	const Wait = ( gate, settings, waiting, { watch, setTimer, clearTimer, carry } ) =>
+	const Wait = ( gate, settings, waiting, { watch, setTimer, clearTimer, carry, dropped } ) =>
 	{
 		let over = false;
 		let stop = () => {};
@@ -345,6 +347,7 @@ var PressSession = ( { site, findTarget, now = () => performance.now() } ) =>
 				over = true;
 				stop();
 				clearTimer( timer );
+				dropped?.();
 			}
 		};
 
@@ -391,13 +394,25 @@ var PressSession = ( { site, findTarget, now = () => performance.now() } ) =>
 	 * @param {{code: string, ctrlKey: boolean, altKey: boolean, shiftKey: boolean, metaKey: boolean, repeat?: boolean, isComposing?: boolean}} key
 	 *        a KeyboardEvent works
 	 * @param {{focus: {tag: string, type?: string, editable?: boolean}, settings: () => Settings|null, hold: () => void,
-	 *   carry: ( plan: PressPlan, at: number, hold?: () => void ) => void}} press
-	 *        hold keeps the key from the page. carry gets it too when the press is carried out at once, so it can hold
-	 *        the key then, but not after a wait, which already held it.
-	 * @param {Parameters<typeof Wait>[3]} how as for Wait, without carry
+	 *   edges: object}} press
+	 *        hold keeps the key from the page. edges are the page's parts for PageBridge.Perform (see PerformEdges there,
+	 *        without hold and started); this joins them to the session, so the cooldown starts and the group is freed when
+	 *        the answer comes, and holds the key when the press is carried out at once, but not after a wait, which
+	 *        already held it. A press dropped during a wait leaves a "no target" record.
+	 * @param {Omit<Parameters<typeof Wait>[3], 'carry'|'dropped'>} how as for Wait, without carry and dropped
 	 */
-	const Press = ( key, { focus, settings, hold, carry }, { watch, setTimer, clearTimer } ) =>
+	const Press = ( key, { focus, settings, hold, edges }, { watch, setTimer, clearTimer } ) =>
 	{
+		/** Carries out a plan decided at `at`, with the page's own parts and this session's start and finish */
+		const Carry = ( plan, at, holdKey ) => PageBridge.Perform( plan, {
+			...edges,
+			hold: holdKey,
+			warn: () => edges.warn( plan ),
+			start: () => edges.start( plan ),
+			started: () => Started( plan, at ),
+			follow: ( press, element ) => ( { ...edges.follow( press, element ), finished: () => Finished( plan, at ) } ),
+		} );
+
 		const current = settings();
 
 		if( !current )
@@ -416,11 +431,17 @@ var PressSession = ( { site, findTarget, now = () => performance.now() } ) =>
 		if( plan.wait )
 		{
 			hold();
-			Wait( ( latest ) => KeyGate( key, { focus, shortcuts: latest.shortcuts, verdicts: VerdictsFor( latest ) } ), settings, plan, { watch, setTimer, clearTimer, carry } );
+			Wait( ( latest ) => KeyGate( key, { focus, shortcuts: latest.shortcuts, verdicts: VerdictsFor( latest ) } ), settings, plan, {
+				watch,
+				setTimer,
+				clearTimer,
+				carry: ( carried, when ) => Carry( carried, when ),
+				dropped: () => edges.start( plan ).record( plan.result ),
+			} );
 			return;
 		}
 
-		carry( plan, at, hold );
+		Carry( plan, at, hold );
 	};
 
 	return { Press, Decide, Started, Finished, Wait };
