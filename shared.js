@@ -47,8 +47,8 @@ var SETTINGS = ( () =>
 	/**
 	 * A slider setting: a number from min to max in steps. What's stored is made into one the slider can show (in
 	 * range, on a step), and anything that isn't a number gives null, so the default stays.
-	 * onlyWith: the switch whose control shows it.
-	 * @param {string} id @param {{default: number, min: number, max: number, step: number, onlyWith?: string}} range
+	 * onlyWith: the switch whose control shows it. cooldownGroup: the cooldown group whose length it sets while in use.
+	 * @param {string} id @param {{default: number, min: number, max: number, step: number, onlyWith?: string, cooldownGroup?: string}} range
 	 */
 	const Slider = ( id, range ) => ( {
 		id,
@@ -69,7 +69,7 @@ var SETTINGS = ( () =>
 		Switch( 'steamStorePages', true ),
 		// Use your own cooldown for Wishlist, Follow and Ignore instead of the default
 		Switch( 'customCooldown', false ),
-		Slider( 'steamCooldownMs', { ...STEAM_COOLDOWN, onlyWith: 'customCooldown' } ),
+		Slider( 'steamCooldownMs', { ...STEAM_COOLDOWN, onlyWith: 'customCooldown', cooldownGroup: 'steam-request' } ),
 	];
 } )();
 
@@ -80,11 +80,25 @@ var SETTINGS = ( () =>
  */
 var IsInUse = ( setting, settings ) => !setting.onlyWith || !!settings[ setting.onlyWith ];
 
-/** Each cooldown group's length with these settings, for DecidePress @param {Settings} settings */
-var CooldownsOf = ( settings ) => ( {
-	'store': STORE_COOLDOWN_MS,
-	'steam-request': IsInUse( SETTINGS.find( ( { id } ) => id === 'steamCooldownMs' ), settings ) ? settings.steamCooldownMs : STEAM_COOLDOWN.default,
-} );
+/**
+ * Each cooldown group's length with these settings, for DecidePress. A setting with a cooldownGroup sets that
+ * group's length while it's in use; otherwise the group keeps its default.
+ * @param {Settings} settings
+ */
+var CooldownsOf = ( settings ) =>
+{
+	const lengths = { 'store': STORE_COOLDOWN_MS, 'steam-request': STEAM_COOLDOWN.default };
+
+	for( const setting of SETTINGS )
+	{
+		if( setting.cooldownGroup && IsInUse( setting, settings ) )
+		{
+			lengths[ setting.cooldownGroup ] = settings[ setting.id ];
+		}
+	}
+
+	return lengths;
+};
 
 /** @type {Settings} */
 var DEFAULT_SETTINGS = ( () =>
@@ -106,6 +120,10 @@ var DEFAULT_SETTINGS = ( () =>
 } )();
 
 var ExtApi = globalThis.browser ?? globalThis.chrome;
+
+// background.js opens the settings page with this in the address after installing, and options.js shows the welcome
+// when it's there
+var WELCOME_QUERY = 'welcome';
 
 // Every line the extension writes to the console starts with this
 var LOG_PREFIX = '[Popup Hotkeys for SteamDB]';

@@ -1,7 +1,7 @@
 'use strict';
 
-// Needs: SHORTCUT_ACTIONS, SETTINGS, STEAM_COOLDOWN, STORE_COOLDOWN_MS, ErrorText and ExtApi from shared.js; SettingsStore and
-// KeyLog from store.js; SettingsPage, ApplyChange, RowView, PageView, SettingsView, SecondsText and
+// Needs: SHORTCUT_ACTIONS, SETTINGS, STEAM_COOLDOWN, STORE_COOLDOWN_MS, ErrorText, ExtApi and WELCOME_QUERY from
+// shared.js; SettingsStore and KeyLog from store.js; SettingsPage, ApplyChange, RowView, PageView, SettingsView, SecondsText and
 // SETTINGS_PAGE_START from settings-page.js;
 // BugReportText from diagnostics.js
 //
@@ -59,8 +59,8 @@
 	const rows = {};
 
 	// The status line is a polite live region below the tabs, so it shows and is read out on every tab. When a message
-	// fades and when an error goes is settings-page.js's call (armStatus, then status-timeout, and pointer events). spokenExtra is
-	// text only screen readers get, after the drawn text.
+	// fades and when an error goes is settings-page.js's call (armStatus, then status-timeout, and pointer events).
+	// spokenExtra is text only screen readers get, after the drawn text.
 	const ShowStatus = ( { status: text, error = false, spokenOnly = false, spokenExtra = '' } ) =>
 	{
 		clearTimeout( statusTimer );
@@ -326,11 +326,8 @@
 	document.getElementById( 'sync-keep-synced' ).addEventListener( 'click', () => Dispatch( { type: 'sync-answer', keep: 'synced' } ) );
 
 	resetButton.addEventListener( 'click', () => Dispatch( { type: 'reset-click' } ) );
-	resetButton.addEventListener( 'blur', () =>
-	{
-		clearTimeout( resetTimer );
-		Dispatch( { type: 'reset-blur' } );
-	} );
+	// The timer is only ever set by armReset. One left over after a blur finds Reset already put back, and does nothing.
+	resetButton.addEventListener( 'blur', () => Dispatch( { type: 'reset-blur' } ) );
 
 	// Shows the stored settings, and keeps them current when they change in another window (the popup and the
 	// settings tab both open) or on another computer through sync. That includes while a key is being recorded:
@@ -342,14 +339,17 @@
 		Dispatch( { type: 'stored', syncOn: on, readError } );
 
 		// The switches slide only from now on (see .ready in options.css), not as they're first set to what's stored.
-		// A frame has to pass first, or the change that's just been drawn would still slide.
-		requestAnimationFrame( () => requestAnimationFrame( () => document.body.classList.add( 'ready' ) ) );
+		// A frame has to pass first, or the change that's just been drawn would still slide. Only the first time.
+		if( !document.body.classList.contains( 'ready' ) )
+		{
+			requestAnimationFrame( () => requestAnimationFrame( () => document.body.classList.add( 'ready' ) ) );
+		}
 	} );
 
-	// The welcome after installing (background.js opens options.html?welcome). Closing it also takes ?welcome off the
-	// address, so reloading the page doesn't bring it back. It's only text, so the page model doesn't need to know.
+	// The welcome after installing (background.js opens options.html?welcome, see WELCOME_QUERY). Closing it also takes
+	// ?welcome off the address, so reloading the page doesn't bring it back. It's only text, so the page model doesn't need to know.
 	const welcome = document.getElementById( 'welcome' );
-	welcome.hidden = !new URLSearchParams( location.search ).has( 'welcome' );
+	welcome.hidden = !new URLSearchParams( location.search ).has( WELCOME_QUERY );
 
 	document.getElementById( 'welcome-close' ).addEventListener( 'click', () =>
 	{

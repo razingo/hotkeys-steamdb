@@ -1,6 +1,6 @@
 'use strict';
 
-// Needs: IsStoreRequest, IsSteamStoreLink, ExtApi and LOG_PREFIX from shared.js
+// Needs: IsStoreRequest, IsSteamStoreLink, ExtApi, LOG_PREFIX and WELCOME_QUERY from shared.js
 //
 // Firefox loads shared.js first through the manifest's background scripts; Chrome's service worker only runs this
 // file, so it loads shared.js itself.
@@ -53,7 +53,7 @@ ExtApi.runtime.onInstalled.addListener( ( { reason } ) =>
 	if( reason === 'install' )
 	{
 		AddToOpenTabs();
-		ExtApi.tabs.create( { url: ExtApi.runtime.getURL( 'options.html?welcome' ) } );
+		ExtApi.tabs.create( { url: ExtApi.runtime.getURL( `options.html?${WELCOME_QUERY}` ) } );
 	}
 } );
 
