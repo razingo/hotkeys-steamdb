@@ -1,12 +1,15 @@
 # Weekly checks for newer versions of what the workflows and the test tools use. Updates come grouped, one pull
 # request each for the actions and for npm, so they don't pile up. The workflows pin actions to a commit, and the
-# comment after it says which version that is.
+# comment after it says which version that is. A version has to be 7 days old before Dependabot proposes it, so a
+# bad release gets pulled before it reaches us.
 version: 2
 updates:
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     groups:
       actions:
         patterns: [ '*' ]
@@ -15,6 +18,8 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     groups:
       dev-tools:
         patterns: [ '*' ]
