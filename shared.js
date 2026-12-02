@@ -188,10 +188,14 @@ var NormalizeSettings = ( () =>
 	// is broken or made up, so that shortcut keeps its default.
 	const MAX_KEY_TEXT = 32;
 
+	// A line break or other control character can't be in a real one either, and would add a fake line to the bug report
+	// the label is pasted into
+	const PlainText = ( text ) => text.length <= MAX_KEY_TEXT && !/[\p{Cc}\u2028\u2029]/u.test( text );
+
 	/** A stored shortcut is either null (turned off) or a full shortcut object. Anything else is ignored. */
 	const IsValidShortcut = ( s ) => s === null || ( !!s && typeof s === 'object' &&
-		typeof s.code === 'string' && s.code !== '' && s.code.length <= MAX_KEY_TEXT &&
-		typeof s.label === 'string' && s.label.length <= MAX_KEY_TEXT &&
+		typeof s.code === 'string' && s.code !== '' && PlainText( s.code ) &&
+		typeof s.label === 'string' && PlainText( s.label ) &&
 		[ s.ctrl, s.alt, s.shift, s.meta ].every( ( flag ) => typeof flag === 'boolean' ) );
 
 	/** Only the six fields a shortcut has, so nothing else that came along with a synced one is kept */
