@@ -175,7 +175,6 @@ test.describe( 'following one press', () =>
 		follow.Apply( { answer: { success: true } } );
 
 		expect( seen ).toEqual( [ 'blue', 'done' ] );
-		expect( follow.Phase() ).toBe( 'answered' );
 		expect( Pending() ).toBe( 0 );
 	} );
 } );

@@ -156,7 +156,7 @@ var PageBridge = ( () =>
 	 * so an answer while sending is kept and goes along with { sent }.
 	 * The timers and what flashing and settling do are handed in, so the tests can run it with a pretend clock.
 	 *  - Apply( event ): the next thing that happened. Returns the step, whose record is what to record now.
-	 *  - Phase(): where it's at. OnStop( cleanUp ): called once it stops listening.
+	 *  - OnStop( cleanUp ): called once it stops listening.
 	 * @param {( phase: BridgePhase, event: object ) => BridgeStep} stepOf
 	 * @param {{flash: ( ok: boolean ) => void, settle: ( result: string ) => void, setTimer: ( run: () => void, ms: number ) => number, clearTimer: ( timer: number ) => void}} effects
 	 */
@@ -221,7 +221,7 @@ var PageBridge = ( () =>
 			return step;
 		};
 
-		return { Apply, Phase: () => phase, OnStop: ( cleanUp ) => onStop.push( cleanUp ) };
+		return { Apply, OnStop: ( cleanUp ) => onStop.push( cleanUp ) };
 	};
 
 	return {

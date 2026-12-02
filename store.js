@@ -1,10 +1,13 @@
 'use strict';
 
-// Needs: NormalizeSettings, SameSettings, CloneDefaults, ExtApi and LOG_PREFIX from shared.js
+// Needs: NormalizeSettings, SameSettings, CloneDefaults, ErrorText, ExtApi and LOG_PREFIX from shared.js
 //
 // Everything kept in extension storage: the settings (SettingsStore) and the last few key presses for bug reports
 // (KeyLog). Used by content.js, options.js and diagnostics.js. Loaded after shared.js. Both go through Changed, so a
 // change is one read, one edit and one write, in turn, and only written if it changed something.
+//
+// Settings are stored under "settings" in storage.sync, or storage.local when the user turns sync off. That choice
+// is stored as "syncSettings" in storage.local.
 //
 // Only KeyLog and SettingsStore are shared. Everything else stays inside, because in Firefox all content scripts
 // share one global space.
@@ -242,7 +245,7 @@ var { KeyLog, SettingsStore } = ( () =>
 				catch( error )
 				{
 					console.error( LOG_PREFIX, 'Failed to load settings', error );
-					result = { settings: CloneDefaults(), syncOn: true, readError: error instanceof Error ? error.message : String( error ) };
+					result = { settings: CloneDefaults(), syncOn: true, readError: ErrorText( error ) };
 				}
 
 				if( mine < delivered )

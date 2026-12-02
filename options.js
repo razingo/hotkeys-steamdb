@@ -1,6 +1,6 @@
 'use strict';
 
-// Needs: SHORTCUT_ACTIONS, SETTINGS, STEAM_COOLDOWN, STORE_COOLDOWN_MS and ExtApi from shared.js; SettingsStore and
+// Needs: SHORTCUT_ACTIONS, SETTINGS, STEAM_COOLDOWN, STORE_COOLDOWN_MS, ErrorText and ExtApi from shared.js; SettingsStore and
 // KeyLog from store.js; SettingsPage, ApplyChange, RowView, PageView, SettingsView, SecondsText and
 // SETTINGS_PAGE_START from settings-page.js;
 // BugReportText from diagnostics.js
@@ -173,7 +173,7 @@
 		}
 		catch( error )
 		{
-			Dispatch( { type: 'save-failed', message: error.message } );
+			Dispatch( { type: 'save-failed', message: ErrorText( error ) } );
 		}
 	};
 
@@ -186,7 +186,7 @@
 		}
 		catch( error )
 		{
-			Dispatch( { type: 'sync-failed', on, message: error.message } );
+			Dispatch( { type: 'sync-failed', on, message: ErrorText( error ) } );
 		}
 	};
 
@@ -307,7 +307,6 @@
 	// What a slider does with these is SettingsPage's call (the number follows it, and it saves once it's let go or still)
 	for( const [ id, slider ] of Object.entries( sliders ) )
 	{
-		slider.input.addEventListener( 'pointerdown', () => Dispatch( { type: 'slider-down', id } ) );
 		slider.input.addEventListener( 'input', () => Dispatch( { type: 'slider-input', id, value: Number( slider.input.value ) } ) );
 
 		for( const type of [ 'pointerup', 'pointercancel', 'blur' ] )
@@ -369,7 +368,7 @@
 		}
 		catch( error )
 		{
-			Dispatch( { type: 'details-failed', message: error instanceof Error ? error.message : String( error ) } );
+			Dispatch( { type: 'details-failed', message: ErrorText( error ) } );
 			return;
 		}
 
@@ -396,7 +395,7 @@
 		}
 		catch( error )
 		{
-			Dispatch( { type: 'details-clear-failed', message: error instanceof Error ? error.message : String( error ) } );
+			Dispatch( { type: 'details-clear-failed', message: ErrorText( error ) } );
 			return;
 		}
 

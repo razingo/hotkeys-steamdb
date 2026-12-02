@@ -2,13 +2,9 @@
 
 // Needs: nothing from the other files
 //
-// Used by every other script: content.js, key-press.js, background.js, options.js, settings-page.js, diagnostics.js,
-// rulebook.js and store.js. The facts about the extension itself: the shortcut actions, the settings, the cooldown
-// lengths, what a stored setting may be, the open-store message, and ExtApi. The rulebook for which keys can be
-// used is rulebook.js and the storage is store.js.
-//
-// Settings are stored under "settings" in storage.sync, or storage.local when the user turns sync off.
-// That choice is stored as "syncSettings" in storage.local.
+// Used by most of the other scripts, and the only one background.js loads. The facts about the extension itself: the
+// shortcut actions, the settings, the cooldown lengths, what a stored setting may be, the open-store message,
+// ExtApi and ErrorText. The rulebook for which keys can be used is rulebook.js and the storage is store.js.
 //
 // Top-level names use `var`, not `const`: Firefox runs each content script file separately,
 // and a top-level `const` or `let` from one file can't be seen from the next, so content.js would fail.
@@ -143,6 +139,9 @@ var IsSteamStoreLink = ( url ) =>
 		return false;
 	}
 };
+
+/** What to say about something that was thrown. Usually an Error, but anything can be thrown. */
+var ErrorText = ( error ) => error instanceof Error ? error.message : String( error );
 
 /** @returns {Settings} */
 var CloneDefaults = () => structuredClone( DEFAULT_SETTINGS );

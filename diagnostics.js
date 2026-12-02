@@ -1,6 +1,6 @@
 'use strict';
 
-// Needs: SHORTCUT_ACTIONS, SETTINGS and ExtApi from shared.js; JudgeSettings, FormatShortcut and PLATFORM from
+// Needs: SHORTCUT_ACTIONS, SETTINGS, ErrorText and ExtApi from shared.js; JudgeSettings, FormatShortcut and PLATFORM from
 // rulebook.js; SettingsStore and KeyLog from store.js
 //
 // The details the About tab copies for a bug report. Loaded only by options.html, after shared.js, rulebook.js and
@@ -124,7 +124,7 @@ var BugReportText = async() =>
 	}
 	catch( error )
 	{
-		facts.errors.settings = error.message;
+		facts.errors.settings = ErrorText( error );
 	}
 
 	try
@@ -133,7 +133,7 @@ var BugReportText = async() =>
 	}
 	catch( error )
 	{
-		facts.errors.recent = error.message;
+		facts.errors.recent = ErrorText( error );
 	}
 
 	return BugReportDetails( facts );

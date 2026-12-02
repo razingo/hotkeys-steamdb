@@ -312,7 +312,7 @@ test.describe( 'the switches and the sliders', () =>
 
 	test( 'a slider moved and then let go saves once, straight away', async() =>
 	{
-		const { state, effects } = await Feed( page, [ { type: 'slider-down', id: 'steamCooldownMs' }, Slide( 'steamCooldownMs', 800 ), Slide( 'steamCooldownMs', 900 ), { type: 'slider-release', id: 'steamCooldownMs' } ] );
+		const { state, effects } = await Feed( page, [ Slide( 'steamCooldownMs', 800 ), Slide( 'steamCooldownMs', 900 ), { type: 'slider-release', id: 'steamCooldownMs' } ] );
 
 		expect( effects ).toEqual( [
 			{ armSlider: { id: 'steamCooldownMs', ms: 400 } },
@@ -320,7 +320,7 @@ test.describe( 'the switches and the sliders', () =>
 			{ clearSlider: 'steamCooldownMs' },
 			{ change: { set: { id: 'steamCooldownMs', value: 900 } } },
 		] );
-		expect( state.sliders.steamCooldownMs ).toEqual( { dragging: false, pending: null } );
+		expect( state.sliders ).toEqual( {} );
 	} );
 
 	test( 'arrow keys: the save waits for the timer, and the timer after it does nothing', async() =>
@@ -332,10 +332,10 @@ test.describe( 'the switches and the sliders', () =>
 
 	test( 'moving away from a slider that was never moved saves nothing', async() =>
 	{
-		const { state, effects } = await Feed( page, [ { type: 'slider-down', id: 'steamCooldownMs' }, { type: 'slider-release', id: 'steamCooldownMs' } ] );
+		const { state, effects } = await Feed( page, [ { type: 'slider-release', id: 'steamCooldownMs' } ] );
 
 		expect( effects ).toEqual( [] );
-		expect( state.sliders.steamCooldownMs.dragging ).toBe( false );
+		expect( state.sliders ).toEqual( {} );
 	} );
 
 	test( 'while it\'s moved, the view shows where it is, not what\'s stored', async() =>
