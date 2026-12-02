@@ -59,7 +59,7 @@ It also works on the Steam store. On game pages, <kbd>W</kbd>, <kbd>E</kbd>, <kb
 
 ## Install
 
-The extension isn't in the browser stores yet. Until it is, download it from GitHub's [Releases](https://github.com/razingo/hotkeys-steamdb/releases/latest): under **Assets**, take `popup-hotkeys-for-steamdb-<version>.zip`.
+The extension isn't in the browser stores yet. Until it is, download it from GitHub's [Releases](https://github.com/razingo/hotkeys-steamdb/releases/latest): under **Assets**, take `popup-hotkeys-for-steamdb-<version>.zip`. To check a download came from this repository's release workflow, run `gh attestation verify <the zip> --repo razingo/hotkeys-steamdb`.
 
 ### Chrome, Edge, Brave, Opera
 
