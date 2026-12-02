@@ -78,7 +78,7 @@ var { SETTINGS_PAGE_START, SettingsPage, RowView, SecondsText, ApplyChange, Page
 
 	// What changes the settings. None of it works while the settings couldn't be read: saving would replace yours with
 	// the defaults on screen, and the store refuses to write after a failed read anyway.
-	const CHANGING_EVENTS = new Set( [ 'click', 'keydown', 'clear', 'set', 'sync-switch', 'sync-answer', 'reset-click', 'slider-input', 'slider-timeout' ] );
+	const CHANGING_EVENTS = new Set( [ 'click', 'keydown', 'clear', 'set', 'sync-switch', 'sync-answer', 'reset-click', 'slider-input', 'slider-release', 'slider-timeout' ] );
 
 	// Shown for as long as the settings can't be read
 	const UNREADABLE_MESSAGE = 'Couldn\'t read your settings, so nothing here can be changed right now. Your settings weren\'t lost. Reopen this page to try again.';
@@ -191,8 +191,11 @@ var { SETTINGS_PAGE_START, SettingsPage, RowView, SecondsText, ApplyChange, Page
 			case 'stored':
 				if( event.readError )
 				{
-					// Also stops recording, Reset's second click and the sync question, which couldn't finish now
-					return Result( { unreadable: event.readError, recorder: RECORDER_START, resetArmed: false, asking: false } );
+					// Also stops recording, Reset's second click, the sync question and a slider that was moved but not saved yet,
+					// none of which could finish now
+					return Result(
+						{ unreadable: event.readError, recorder: RECORDER_START, resetArmed: false, asking: false, sliders: {} },
+						Object.keys( state.sliders ).map( ( id ) => ( { clearSlider: id } ) ) );
 				}
 
 				// While asking which settings to keep, the switch shows "on" before sync really is, so leave it be
@@ -246,7 +249,7 @@ var { SETTINGS_PAGE_START, SettingsPage, RowView, SecondsText, ApplyChange, Page
 			case 'reset-click':
 				return state.resetArmed
 					? Result( { resetArmed: false, recorder: RECORDER_START }, [ { change: { reset: true } } ] )
-					: Result( { resetArmed: true }, [ { armReset: RESET_CONFIRM_MS }, { status: `Click Reset again within ${RESET_CONFIRM_MS / 1000} seconds to put back the default shortcuts and settings`, fadeMs: RESET_CONFIRM_MS } ] );
+					: Result( { resetArmed: true }, [ { armReset: RESET_CONFIRM_MS }, { status: `Click again within ${RESET_CONFIRM_MS / 1000} seconds to put back the default shortcuts and settings`, fadeMs: RESET_CONFIRM_MS } ] );
 
 			case 'reset-timeout':
 			case 'reset-blur':

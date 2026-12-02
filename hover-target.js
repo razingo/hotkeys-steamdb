@@ -77,6 +77,10 @@ var FindHoverTarget = ( () =>
 
 	const STEAM_GAME_LINK = /^https:\/\/store\.steampowered\.com\/app\/(\d+)/;
 
+	// Text people wrote (a game's description, reviews): a link or a button in there can say anything, so it is never
+	// one of Steam's own buttons, however its words read
+	const USER_TEXT = '#game_area_description, .game_area_description, .review_box, .apphub_Card';
+
 	// A fully transparent element doesn't count as shown. Every browser the manifest allows has checkVisibility.
 	const IsVisible = ( el ) => el.checkVisibility( { checkOpacity: true, checkVisibilityCSS: true } );
 
@@ -253,7 +257,7 @@ var FindHoverTarget = ( () =>
 		}
 
 		// Links to a game page aren't action buttons, even when their text says "ON WISHLIST" (a badge on the image)
-		const buttons = Shown( container, STEAM_CLICKABLE ).filter( ( el ) => !AppIdOf( el.closest( 'a[href]' ) ) );
+		const buttons = Shown( container, STEAM_CLICKABLE ).filter( ( el ) => !AppIdOf( el.closest( 'a[href]' ) ) && !el.closest( USER_TEXT ) );
 		const Labelled = ( action ) => Innermost( buttons.filter( ( el ) => LABELS.exact[ action ].test( LabelOf( el ) ) ) );
 		const wishlist = Labelled( 'wishlist' );
 
@@ -268,10 +272,24 @@ var FindHoverTarget = ( () =>
 			return STOP;
 		}
 
-		// The box's own game: its "Visit Product Page" link, otherwise its first game link
+		// The box's own game: its "Visit Product Page" link, otherwise its first game link. A box that links to no game
+		// can't say which game its buttons are for.
 		const gameLink = gameLinks.find( ( el ) => LABELS.visitProductPage.test( LabelOf( el ) ) ) ?? gameLinks[ 0 ];
 
-		if( AboutOtherGame( hovered, AppIdOf( gameLink ) ) )
+		if( !gameLink || AboutOtherGame( hovered, AppIdOf( gameLink ) ) )
+		{
+			return STOP;
+		}
+
+		// The button has to be this game's: the closest part of the page around it that links to a game links only to
+		// this one. Otherwise it belongs to the game next door (two tiles in a row, one of them showing its button).
+		const buttonsGames = WalkUp( wishlist[ 0 ].parentElement, 10, ( around ) =>
+		{
+			const games = new Set( [ ...around.querySelectorAll( 'a[href]' ) ].map( AppIdOf ).filter( Boolean ) );
+			return games.size ? games : undefined;
+		} );
+
+		if( buttonsGames && ( buttonsGames.size > 1 || !buttonsGames.has( AppIdOf( gameLink ) ) ) )
 		{
 			return STOP;
 		}

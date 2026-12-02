@@ -2,6 +2,27 @@
 
 What changed in each version. The newest is at the top.
 
+## 1.11.13
+
+### Changed
+
+- The switch tooltips say what the switch is for and no longer repeat the note under it. Reset's message now says "Click again within 4 seconds", like its button.
+- The README screenshot shows the page as it looks now.
+- Dependabot only proposes a version once it is 7 days old, and installing packages never runs their own scripts (`.npmrc`).
+
+### Fixed
+
+- On a Steam store tile or box, the shortcuts no longer press a "Add to wishlist" button that belongs to the game next to it, or one inside a game's description or a review. If the box's own button isn't found, nothing is pressed.
+- When the settings page is locked (the settings couldn't be read), a slider that was moved but not saved yet is dropped, and letting go of it saves nothing.
+
+### For developers
+
+- New finder tests for every way a press could reach the wrong game: SteamDB's two popups, a row linking many games, two Wishlist buttons, a capsule with more than one button, sale tiles (with and without Steam's button ids) and look-alike links in a description.
+- Every font size in `options.css` is a `--font-` token, and a test checks none is written out anywhere else.
+- A test goes through every kind of event a locked settings page can get and checks none of them changes anything. The About tab's message and both tabs are tested in a popup sized window.
+- `docs/ARCHITECTURE.md` says the page is dark on purpose, what the finders refuse to press, and that `v*` tags want a tag ruleset on GitHub.
+- Looked at and left alone: moving the settings page's shown and stored copies into `SettingsPage` (it would only move code that `Dispatch` already tests), and the tests' remaining short waits (each is a gap between retries or waits to see that something does not happen).
+
 ## 1.11.12
 
 ### Changed
