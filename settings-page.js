@@ -249,7 +249,7 @@ var { SETTINGS_PAGE_START, SettingsPage, RowView, SecondsText, ApplyChange, Page
 			case 'reset-click':
 				return state.resetArmed
 					? Result( { resetArmed: false, recorder: RECORDER_START }, [ { change: { reset: true } } ] )
-					: Result( { resetArmed: true }, [ { armReset: RESET_CONFIRM_MS }, { status: `Click Reset again within ${RESET_CONFIRM_MS / 1000} seconds to put back the default shortcuts and settings`, fadeMs: RESET_CONFIRM_MS } ] );
+					: Result( { resetArmed: true }, [ { armReset: RESET_CONFIRM_MS }, { status: `Click again within ${RESET_CONFIRM_MS / 1000} seconds to put back the default shortcuts and settings`, fadeMs: RESET_CONFIRM_MS } ] );
 
 			case 'reset-timeout':
 			case 'reset-blur':

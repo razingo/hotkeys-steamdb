@@ -179,7 +179,7 @@ test.describe( 'Reset', () =>
 	{
 		const once = await Feed( page, [ { type: 'reset-click' } ] );
 		// The first click also says what it's waiting for, so a screen reader user knows
-		expect( once.effects ).toEqual( [ { armReset: 4000 }, { status: 'Click Reset again within 4 seconds to put back the default shortcuts and settings', fadeMs: 4000 }, { armStatus: 4000 } ] );
+		expect( once.effects ).toEqual( [ { armReset: 4000 }, { status: 'Click again within 4 seconds to put back the default shortcuts and settings', fadeMs: 4000 }, { armStatus: 4000 } ] );
 
 			// The message says 4 seconds and the button waits 4, so the message mustn't go sooner than the button
 			expect( once.effects.find( ( effect ) => 'armStatus' in effect ).armStatus ).toBe( once.effects.find( ( effect ) => 'armReset' in effect ).armReset );
