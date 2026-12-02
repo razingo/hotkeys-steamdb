@@ -37,7 +37,7 @@ test.describe( 'steamdb.info popup with the SteamDB extension', () =>
 		expect( await KeysSeenByPage( page ) ).toEqual( [] );
 	} );
 
-	// Which actions share a cooldown is checked in key-press.spec.js. This checks a press in the cooldown really does nothing.
+	// Which actions share a cooldown is checked in key-press.node.spec.js. This checks a press in the cooldown really does nothing.
 	test( 'Store has its own cooldown, so a double press opens one tab', async( { page } ) =>
 	{
 		await page.keyboard.press( 'KeyW' );

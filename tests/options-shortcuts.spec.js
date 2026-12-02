@@ -2,7 +2,7 @@
 'use strict';
 
 // The settings page's shortcut rows in a real page: recording, refusals, warnings and what a screen reader hears. The rules
-// themselves are tested in Node (key-recorder.spec.js, rulebook.spec.js, settings-page.spec.js); these check the page
+// themselves are tested in Node (key-recorder.node.spec.js, rulebook.node.spec.js, settings-page.node.spec.js); these check the page
 // carries them out, with keys and focus that only a browser has.
 
 const { test, expect } = require( '@playwright/test' );

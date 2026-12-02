@@ -6,7 +6,7 @@
 #
 # Writes the version to manifest.json and the bug report form, and adds a section for it at the top of
 # CHANGELOG.md with empty "Fixed" and "For developers" parts. Fill those in, and remove a part you don't need:
-# tests/package.spec.js fails while the newest section still has an empty line in it.
+# tests/package.node.spec.js fails while the newest section still has an empty line in it.
 # If there's a bump.local.ps1 next to this script (for files kept outside git), it runs last. See the end.
 # The stores refuse a version that isn't higher than the published one, so this refuses those as well.
 

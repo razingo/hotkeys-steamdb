@@ -19,7 +19,7 @@
 // Adding an action here also needs a way for hover-target.js to find it on the page. The list order matters: when
 // two actions share a key, the first wins.
 // defaultKey: the letter it starts out on. The README and the bug report form list the defaults too, and
-// tests/package.spec.js checks they agree.
+// tests/package.node.spec.js checks they agree.
 // cooldown: actions in the same group share one cooldown. Everything that sends a request to Steam is "steam-request".
 var SHORTCUT_ACTIONS = [
 	{ id: 'store', defaultKey: 'Q', name: 'Store', description: 'Open the Steam store page', cooldown: 'store' },
@@ -38,7 +38,7 @@ var STEAM_COOLDOWN = { default: 500, min: 250, max: 2000, step: 50 };
 
 // Every setting that isn't a shortcut. The defaults, loading, the "same settings?" check used by sync and the bug
 // report details are all built from this list, so a new setting is one line here plus its control on the settings
-// page, marked with data-setting="<its id>" in options.html (tests/package.spec.js checks they match).
+// page, marked with data-setting="<its id>" in options.html (tests/package.node.spec.js checks they match).
 //  - Valid: turns what was stored into a value the setting can have, or null to keep the default
 //  - onlyWith: the switch it needs. While that's off this setting does nothing, so sync doesn't count a difference,
 //    and the settings page shows its control only while the switch is on.

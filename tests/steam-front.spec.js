@@ -159,7 +159,7 @@ test.describe( 'capsules', () =>
 		await link.hover();
 		await page.keyboard.press( 'KeyR' );
 
-		// Waiting in between, until the menu answers: page-bridge.spec.js covers that step
+		// Waiting in between, until the menu answers: page-bridge.node.spec.js covers that step
 		await expect( link ).toHaveCSS( 'outline-color', FLASH.done, { timeout: 2000 } );
 		await expect.poll( () => KeyResults( page ) ).toEqual( [ 'ignore done' ] );
 	} );

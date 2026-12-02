@@ -2,7 +2,7 @@
 'use strict';
 
 // The settings page's switches, cooldown slider, sync and Reset in a real page. What each one decides is tested in Node
-// (settings-page.spec.js, settings-store.spec.js); these check the page wires it up and storage ends up right.
+// (settings-page.node.spec.js, settings-store.node.spec.js); these check the page wires it up and storage ends up right.
 
 const { test, expect } = require( '@playwright/test' );
 const { OpenOptionsPage, Key, SettingsWith } = require( './helpers' );
