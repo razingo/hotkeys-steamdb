@@ -2,6 +2,24 @@
 
 What changed in each version. The newest is at the top.
 
+## 1.11.17
+
+### Changed
+
+- The README and the build script say only what holds: the README describes the Steam menu shortcuts in the settings page's words, and the build comment no longer promises the same ZIP on any machine (the attested ZIP is the one CI builds).
+
+### Fixed
+
+- The capsule menu finder presses the button that says it opens the menu, not any lone button nearby (a carousel arrow could be pressed before). A button with only an icon is found by its label even with spaces and line breaks around it.
+- While recording a key, letting go of one modifier while holding another shows the one still held, so the row can't show one combination and record another.
+- The bug report details no longer break on a damaged key log, and a bad stored value no longer stops new presses being logged: records that aren't text in every field are left out.
+- If a handler in the Steam page throws, the press is answered "unavailable" at once instead of waiting out its second.
+
+### For developers
+
+- Comments say what the press id's random part really stops: guessing ahead of time and clashes, not a page that reads it as the event is sent.
+- New tests: carousel arrow beside a menu button, an icon-only button, a partial modifier release, a damaged key log, a throwing handler, and the README wording.
+- Looked at and left alone: the status line sticking at the bottom of the About tab (it only shows while a message is up, and the short popup needs it), an `OpenOptionsPage` width option (no clear saving), test-only exports in `rulebook.js`, and the blind sleeps in two packaged tests.
 ## 1.11.16
 
 ### Changed

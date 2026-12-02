@@ -154,8 +154,9 @@ var { KeyLog, SettingsStore } = ( () =>
 		// Each press's record gets an id, so a failure that comes back later settles that record instead of adding one
 		let started = 0;
 
-		// The id also names the page's answer event, so it has a random part: a store page can't guess it and answer first
-		const Unguessable = () => globalThis.crypto?.randomUUID?.() ?? Math.random().toString( 36 ).slice( 2 ) + Math.random().toString( 36 ).slice( 2 );
+		// The id also names the page's answer event, so it has a random part: a store page can't guess it ahead of time and answer first.
+		// It can still read it for the moment the event is sent (it travels on the page's own element), so this stops guessing and clashes, not a page that is watching.
+		const RandomPart = () => globalThis.crypto?.randomUUID?.() ?? Math.random().toString( 36 ).slice( 2 ) + Math.random().toString( 36 ).slice( 2 );
 
 		/**
 		 * Begins one press that was one of your shortcuts. record( result ) says what became of it: "done", or why
@@ -165,7 +166,7 @@ var { KeyLog, SettingsStore } = ( () =>
 		 */
 		const Start = ( { action, site } ) =>
 		{
-			const id = `${Date.now().toString( 36 )}-${++started}-${Unguessable()}`;
+			const id = `${Date.now().toString( 36 )}-${++started}-${RandomPart()}`;
 
 			return {
 				id,
