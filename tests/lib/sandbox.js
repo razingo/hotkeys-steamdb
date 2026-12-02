@@ -62,7 +62,7 @@ const NodePage = ( files, options ) =>
 
 // The extension's own defaults and timings, read by running its plain scripts here, so the tests can't drift from
 // them. From the source folder, since the build may not be there yet when this file is first loaded.
-const SHARED = LoadScripts( [ 'shared.js', 'rulebook.js', 'store.js', 'page-bridge.js', 'key-press.js' ], { dir: ROOT } );
+const SHARED = LoadScripts( [ 'shared.js', 'rulebook.js', 'store.js', 'page-bridge.js', 'key-press.js', 'key-recorder.js', 'settings-page.js' ], { dir: ROOT } );
 
 /** A plain key shortcut, as the extension stores it */
 const Key = ( letter, modifiers = {} ) => ( { code: `Key${letter}`, label: letter, ctrl: false, alt: false, shift: false, meta: false, ...modifiers } );
@@ -91,4 +91,9 @@ const PAST_COOLDOWN_MS = Math.max( ...Object.values( SHARED.CooldownsOf( SHARED.
 const ANSWER_MS = SHARED.PageBridge.ANSWER_MS;
 const POPUP_WAIT_MS = SHARED.DecidePress.POPUP_WAIT_MS;
 
-module.exports = { ROOT, BUILT, LoadScripts, NodePage, SHARED, Key, SettingsWith, FLASH, FLASH_MS, PAST_COOLDOWN_MS, ANSWER_MS, POPUP_WAIT_MS };
+// The settings page's own waits, and the two window sizes the page tests use: a phone-narrow window and the toolbar popup
+const { STATUS_MS, SLIDER_SAVE_MS, RESET_CONFIRM_MS } = SHARED.SettingsPage.TIMINGS;
+const NARROW = { width: 320, height: 700 };
+const POPUP = { width: 400, height: 600 };
+
+module.exports = { ROOT, BUILT, LoadScripts, NodePage, SHARED, Key, SettingsWith, FLASH, FLASH_MS, PAST_COOLDOWN_MS, ANSWER_MS, POPUP_WAIT_MS, STATUS_MS, SLIDER_SAVE_MS, RESET_CONFIRM_MS, NARROW, POPUP };

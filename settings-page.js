@@ -221,6 +221,12 @@ var { SETTINGS_PAGE_START, SettingsPage, RowView, SecondsText, ApplyChange, Page
 				return Result( { switchOn: event.on, syncBusy: true }, [ { setSync: { on: event.on } } ] );
 
 			case 'sync-answer':
+				// A second click on an answer (a double click) while the first is being carried out does nothing
+				if( state.syncBusy )
+				{
+					return Result();
+				}
+
 				return Result( { syncBusy: true }, [ { setSync: { on: true, keep: event.keep } } ] );
 
 			case 'sync-done':
@@ -244,7 +250,8 @@ var { SETTINGS_PAGE_START, SettingsPage, RowView, SecondsText, ApplyChange, Page
 			}
 
 			case 'sync-failed':
-				return Result( { syncBusy: false, asking: false, switchOn: !event.on }, [ { status: `Couldn't change sync: ${event.message}`, error: true } ] );
+				// The question hides when it fails, so keyboard focus goes back to the switch like after an answer
+				return Result( { syncBusy: false, asking: false, switchOn: !event.on }, [ ...( state.asking ? [ { focus: 'sync-settings' } ] : [] ), { status: `Couldn't turn sync ${event.on ? 'on' : 'off'}: ${event.message}`, error: true } ] );
 
 			// Reset asks for a second click, so one stray click can't wipe out your own shortcuts.
 			// Resetting also stops any recording and clears the rows' refusals.
@@ -295,7 +302,7 @@ var { SETTINGS_PAGE_START, SettingsPage, RowView, SecondsText, ApplyChange, Page
 				return Result( {}, [ { clearDetails: true } ] );
 
 			case 'details-failed':
-				return Result( {}, [ { status: `Couldn't gather the details: ${event.message}`, error: true } ] );
+				return Result( {}, [ { status: `Couldn't get the details: ${event.message}`, error: true } ] );
 
 			case 'details-clear-failed':
 				return Result( {}, [ { status: `Couldn't clear the shortcut presses: ${event.message}`, error: true } ] );
@@ -396,7 +403,7 @@ var { SETTINGS_PAGE_START, SettingsPage, RowView, SecondsText, ApplyChange, Page
 		return {
 			locked,
 			unreadable: locked ? UNREADABLE_MESSAGE : '',
-			sync: { checked: state.switchOn, disabled: locked, questionHidden: !state.asking },
+			sync: { checked: state.switchOn, disabled: locked, questionHidden: !state.asking, answersDisabled: state.syncBusy },
 			reset: { text: state.resetArmed ? 'Click again to reset' : RESET_LABEL, armed: state.resetArmed, disabled: locked },
 		};
 	};
@@ -429,6 +436,9 @@ var { SETTINGS_PAGE_START, SettingsPage, RowView, SecondsText, ApplyChange, Page
 			} ] ) ),
 		};
 	};
+
+	// The waits, for the tests to read instead of copying them (the page tests run on a pretend clock)
+	Object.assign( SettingsPage, { TIMINGS: { RESET_CONFIRM_MS, STATUS_MS, SLIDER_SAVE_MS } } );
 
 	return { SETTINGS_PAGE_START, SettingsPage, RowView, SecondsText, ApplyChange, PageView, SettingsView };
 } )();

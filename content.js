@@ -1,7 +1,7 @@
 'use strict';
 
 // Needs: StoreRequest, LOG_PREFIX and ExtApi from shared.js; SettingsStore and KeyLog from store.js;
-// FindHoverTarget from hover-target.js; PageBridge from page-bridge.js; DecidePress and PressSession from key-press.js
+// FindHoverTarget from hover-target.js; DecidePress and PressSession from key-press.js
 //
 // Runs on steamdb.info (buttons in the game popup) and on the Steam store: game pages, the front page,
 // store lists, recommendations and sale pages. hover-target.js finds what's under the mouse and how each
@@ -109,22 +109,20 @@
 	const session = PressSession( { site: SITE, findTarget: () => FindHoverTarget( SITE ) } );
 
 	/**
-	 * Carries out a plan. PageBridge.Perform decides the order (hold the key, start the cooldown, flash, record, run);
-	 * these are the page's own parts it uses: the key event, the flash, the console, the log, Steam's page, the
-	 * extension's messages, new tabs and a click.
+	 * What PageBridge.Perform needs from the page, for a press that is carried out: the flash, the console, the log,
+	 * Steam's page, the extension's messages, new tabs and a click. warn and start are given the plan. PressSession.Press
+	 * adds holding the key and the cooldown's start and finish, and Perform decides the order.
 	 */
-	const Carry = ( plan, now, hold ) => PageBridge.Perform( plan, {
-		hold,
-		started: () => session.Started( plan, now ),
+	const edges = {
 		flash: FlashResult,
-		warn: () => console.warn( `${LOG_PREFIX} steam-page-click.js has nothing for ${plan.action} here` ),
-		start: () => KeyLog.Start( { action: plan.action, site: SITE } ),
-		follow: ( press, element ) => ( { ...FollowEdges( press, element ), finished: () => session.Finished( plan, now ) } ),
+		warn: ( plan ) => console.warn( `${LOG_PREFIX} steam-page-click.js has nothing for ${plan.action} here` ),
+		start: ( plan ) => KeyLog.Start( { action: plan.action, site: SITE } ),
+		follow: FollowEdges,
 		page: PageEdges,
 		sendStore: ( url, background ) => ExtApi.runtime.sendMessage( StoreRequest( url, background ) ),
 		openDirect: ( url ) => window.open( url, '_blank', 'noopener' ),
 		click: ( element ) => element.click(),
-	} );
+	};
 
 	/**
 	 * Tells the session when the page changes, for a press that's waiting on a popup being redrawn. The page is
@@ -168,7 +166,7 @@
 		};
 
 		// For a key typed inside an open shadow root, e.target is the host. The first element on the path is the real one.
-		session.Press( e, { focus: FocusOf( e.composedPath()[ 0 ] ?? e.target ), settings: () => settings, hold, carry: Carry },
+		session.Press( e, { focus: FocusOf( e.composedPath()[ 0 ] ?? e.target ), settings: () => settings, hold, edges },
 			{ watch: WatchPage, setTimer: setTimeout, clearTimer: clearTimeout } );
 	}, true );
 } )();

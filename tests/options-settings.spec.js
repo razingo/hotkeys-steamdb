@@ -5,7 +5,7 @@
 // (settings-page.node.spec.js, settings-store.node.spec.js); these check the page wires it up and storage ends up right.
 
 const { test, expect } = require( '@playwright/test' );
-const { OpenOptionsPage, Key, SettingsWith } = require( './helpers' );
+const { OpenOptionsPage, Key, SettingsWith, NARROW, SLIDER_SAVE_MS } = require( './helpers' );
 const { StoredSync, StoredLocal, KeyButton } = require( './options-page' );
 
 test( 'the switches are saved', async( { page } ) =>
@@ -67,7 +67,7 @@ test( 'a run of arrow presses on the slider is saved once, a moment after the la
 	await expect( slider ).toHaveAttribute( 'aria-valuetext', '0.65 seconds' );
 	expect( ( await StoredSync( page ) ).steamCooldownMs ).toBe( 500 );
 
-	await page.clock.runFor( 500 );
+	await page.clock.runFor( SLIDER_SAVE_MS );
 	await expect.poll( () => StoredSync( page ) ).toMatchObject( { steamCooldownMs: 650 } );
 	await expect( page.locator( '#status' ) ).toHaveText( 'Saved' );
 	expect( await page.evaluate( () => window.__writes ) ).toBe( writes + 1 );
@@ -142,6 +142,15 @@ test.describe( 'turning sync back on when the synced settings differ (the store 
 		expect( ( await StoredLocal( page ) ).syncSettings ).toBe( true );
 	} );
 
+	test( 'a double click on an answer is one change', async( { page } ) =>
+	{
+		await OpenOptionsPage( page, storage );
+		await page.locator( '#sync-settings' ).check();
+		await page.getByRole( 'button', { name: 'Use synced' } ).dblclick();
+
+		await expect( KeyButton( page, 'Wishlist' ) ).toHaveText( 'X' );
+		await expect( page.locator( '#status' ) ).toHaveText( 'Sync turned on, using the synced settings' );
+	} );
 } );
 
 test( 'reset asks for a second click, then restores the defaults', async( { page } ) =>
@@ -222,7 +231,7 @@ test.describe( 'the page keeps its shape', () =>
 {
 	test( 'at 320 px wide nothing sticks out, with the cooldown on, a warning showing and the welcome open', async( { page } ) =>
 	{
-		await page.setViewportSize( { width: 320, height: 700 } );
+		await page.setViewportSize( NARROW );
 		const space = { code: 'Space', label: 'Space', ctrl: false, alt: false, shift: false, meta: false };
 		await OpenOptionsPage( page, { sync: { settings: SettingsWith( { customCooldown: true, shortcuts: { wishlist: space } } ) } }, '?welcome' );
 
@@ -241,32 +250,122 @@ test.describe( 'the page keeps its shape', () =>
 		expect( outside, 'nothing runs past the right edge' ).toEqual( [] );
 	} );
 
-	test( 'a long message in the status line, a switch label or the unreadable notice wraps at 320 px', async( { page } ) =>
+	test( 'a long message in the status line, a switch label or the unreadable notice wraps at 320 px, with the sync question and a recording key showing', async( { page } ) =>
 	{
-		await page.setViewportSize( { width: 320, height: 700 } );
+		await page.setViewportSize( NARROW );
 		await OpenOptionsPage( page );
 
-		const { scroll, client } = await page.evaluate( () =>
+		const { scroll, client, outside } = await page.evaluate( () =>
 		{
 			const long = 'Something_went_wrong_'.repeat( 8 );
 			document.querySelector( '.status' ).textContent = long;
 			document.querySelector( '.toggle > span' ).textContent = long;
-			const notice = document.querySelector( '.unreadable' );
 
-			if( notice )
-			{
-				notice.hidden = false;
-				notice.textContent = long;
-			}
+			// The states that only show some of the time
+			const notice = document.getElementById( 'unreadable' );
+			notice.hidden = false;
+			notice.textContent = long;
+			document.getElementById( 'sync-choice' ).hidden = false;
+			document.querySelector( '.key' ).classList.add( 'recording' );
 
-			return { scroll: document.documentElement.scrollWidth, client: document.documentElement.clientWidth };
+			return {
+				scroll: document.documentElement.scrollWidth,
+				client: document.documentElement.clientWidth,
+				outside: [ ...document.querySelectorAll( 'button, label, .row, .btn-steam, .notice, .unreadable, #sync-choice' ) ]
+					.filter( ( el ) => el.getClientRects().length && el.getBoundingClientRect().right > document.documentElement.clientWidth + 0.5 )
+					.map( ( el ) => el.id || el.className || el.tagName ),
+			};
 		} );
 
+		expect( outside, 'nothing runs past the right edge' ).toEqual( [] );
 		expect( scroll, 'no sideways scrolling' ).toBeLessThanOrEqual( client );
+	} );
+	// Where the key sits must not depend on the width: next to the name when there is room, and still on the right
+	// edge when it wraps under the name
+	test( 'a row\'s key and button keep the right edge of the row at 320 px, and the panels clip their rows to the corners', async( { page } ) =>
+	{
+		await page.setViewportSize( NARROW );
+		await OpenOptionsPage( page );
+
+		const found = await page.evaluate( () => ( {
+			gaps: [ ...document.querySelectorAll( '.shortcuts .row' ) ].map( ( row ) =>
+				Math.round( row.getBoundingClientRect().right - parseFloat( getComputedStyle( row ).paddingRight ) - row.querySelector( '.row-controls' ).getBoundingClientRect().right ) ),
+			overflow: [ '.shortcuts', '.toggles' ].map( ( selector ) => getComputedStyle( document.querySelector( selector ) ).overflow ),
+		} ) );
+
+		expect( found.gaps.length, 'rows found' ).toBeGreaterThan( 3 );
+		expect( found.gaps, 'every row\'s controls end at its right padding' ).toEqual( found.gaps.map( () => 0 ) );
+		expect( found.overflow, 'clipped to the rounded corners' ).toEqual( [ 'hidden', 'hidden' ] );
+	} );
+	test( 'the two notices share a shape, the footer buttons share a raised edge, and a key being recorded is blue even with a warning', async( { page } ) =>
+	{
+		await OpenOptionsPage( page );
+
+		const found = await page.evaluate( () =>
+		{
+			const welcome = document.getElementById( 'welcome' );
+			const notice = document.getElementById( 'unreadable' );
+			welcome.hidden = false;
+			notice.hidden = false;
+			notice.textContent = 'x';
+
+			const shape = ( el ) => { const s = getComputedStyle( el ); return [ s.paddingTop, s.paddingLeft, s.borderTopWidth, s.borderLeftWidth ]; };
+			const key = document.querySelector( '.key' );
+			const base = getComputedStyle( key ).borderTopColor;
+			key.classList.add( 'warned' );
+			const warned = getComputedStyle( key ).borderTopColor;
+			key.classList.add( 'recording' );
+
+			return {
+				welcome: shape( welcome ).slice( 0, 4 ),
+				unreadable: shape( notice ),
+				shadows: [ ...document.querySelectorAll( '.btn-footer' ) ].map( ( el ) => getComputedStyle( el ).boxShadow ),
+				colours: { base, warned, recording: getComputedStyle( key ).borderTopColor },
+			};
+		} );
+
+		expect( found.unreadable ).toEqual( found.welcome );
+		expect( found.shadows ).toHaveLength( 2 );
+		expect( found.shadows.every( ( shadow ) => shadow !== 'none' ) ).toBe( true );
+		expect( found.colours.warned, 'warned looks different from a plain key' ).not.toBe( found.colours.base );
+		expect( found.colours.recording, 'recording wins over warned' ).not.toBe( found.colours.warned );
+	} );
+	// Anyone using the keyboard needs to see where they are: a key, a switch, a tab, the slider and a footer link each
+	// show a ring when reached with Tab
+	test( 'every kind of control shows a focus ring when reached with the keyboard', async( { page } ) =>
+	{
+		await OpenOptionsPage( page, { sync: { settings: SettingsWith( { customCooldown: true } ) } } );
+
+		const wanted = [ '.key', '.toggle input[role="switch"]', '.tabs [role="tab"]', '.slider-setting input[type="range"]', '.btn-footer' ];
+		const seen = new Set();
+
+		for( let press = 0; press < 40 && seen.size < wanted.length; press++ )
+		{
+			await page.keyboard.press( 'Tab' );
+
+			const found = await page.evaluate( ( selectors ) =>
+			{
+				const el = document.activeElement;
+				const selector = selectors.find( ( s ) => el?.matches( s ) );
+				const style = el ? getComputedStyle( el ) : null;
+				const ring = style && style.outlineStyle !== 'none' && parseFloat( style.outlineWidth ) >= 2;
+
+				// The slider shows its ring on the knob instead, which a test can't read
+				return { selector, ring: ring || selector === '.slider-setting input[type="range"]' };
+			}, wanted );
+
+			if( found.selector )
+			{
+				expect( found.ring, `${found.selector} shows a focus ring` ).toBe( true );
+				seen.add( found.selector );
+			}
+		}
+
+		expect( [ ...seen ].sort() ).toEqual( [ ...wanted ].sort() );
 	} );
 	test( 'a long key combination wraps inside its key and nothing sticks out, even at 320 px', async( { page } ) =>
 	{
-		await page.setViewportSize( { width: 320, height: 700 } );
+		await page.setViewportSize( NARROW );
 		const long = { code: 'ArrowRight', label: 'Ctrl + Shift + Alt + ArrowRight', ctrl: true, alt: true, shift: true, meta: false };
 		await OpenOptionsPage( page, { sync: { settings: SettingsWith( { shortcuts: { wishlist: long } } ) } } );
 
@@ -283,13 +382,20 @@ test.describe( 'the page keeps its shape', () =>
 		expect( scroll, 'no sideways scrolling' ).toBeLessThanOrEqual( client );
 	} );
 
-	test( 'the slider\'s knob is centred on its track', async( { page } ) =>
+	// The thumb is a pseudo-element, which a test can't measure, so this checks the nudge that centres it: the track's 4px
+	// inside less the knob, halved, written from the knob token so one number resizes the slider
+	test( 'the slider\'s knob nudge is worked out from the knob size', async( { page } ) =>
 	{
 		await OpenOptionsPage( page, { sync: { settings: SettingsWith( { customCooldown: true } ) } } );
 
-		// The 4px inside of the track, and the knob's nudge worked out from the knob's size
-		expect( await page.locator( ':root' ).evaluate( () => parseFloat( getComputedStyle( document.documentElement ).getPropertyValue( '--knob' ) ) ) ).toBe( 14 );
-		expect( await page.evaluate( () => [ ...document.styleSheets ].flatMap( ( sheet ) => [ ...sheet.cssRules ] ).find( ( rule ) => rule.selectorText?.includes( '::-webkit-slider-thumb' ) )?.style.marginTop ) ).toMatch( /var\(--knob\)/ );
+		const { knob, nudge } = await page.evaluate( () => ( {
+			knob: parseFloat( getComputedStyle( document.documentElement ).getPropertyValue( '--knob' ) ),
+			nudge: [ ...document.styleSheets ].flatMap( ( sheet ) => [ ...sheet.cssRules ] ).find( ( rule ) => rule.selectorText?.includes( '::-webkit-slider-thumb' ) )?.style.marginTop,
+		} ) );
+
+		expect( knob ).toBeGreaterThan( 4 );
+		expect( nudge ).toMatch( /4px - var\(--knob\)/ );
+		expect( nudge ).toMatch( /\/ 2/ );
 	} );
 
 	test( 'the switch is sized from the knob, so its knob ends inside the track', async( { page } ) =>

@@ -115,7 +115,7 @@ test( 'shows the warning for stored shortcuts too', async( { page } ) =>
 
 // Holding a key the way a real keyboard does: the first press, then repeats (Playwright marks a second
 // keyboard.down of a key that's already down as a repeat), then the release. On a focused button, Space "clicks"
-// it when released and Enter on each press, which used to start recording again once 500 ms had passed.
+// it when released and Enter on each press. The 600 ms wait is past the usual key repeat delay, when repeats start; none may start recording again.
 for( const [ name, key, shown ] of [ [ 'Space', 'Space', 'Space' ], [ 'Enter', 'Enter', 'Enter' ] ] )
 {
 	test( `holding ${name} records it once, and doesn't start recording again`, async( { page } ) =>

@@ -4,7 +4,7 @@
 // The settings page's About tab, tabs, messages and welcome in a real page
 
 const { test, expect } = require( '@playwright/test' );
-const { OpenOptionsPage, SettingsWith } = require( './helpers' );
+const { OpenOptionsPage, SettingsWith, POPUP, STATUS_MS } = require( './helpers' );
 
 // What the details say, and how they're worded, is tested in diagnostics.node.spec.js. These check the page gathers them
 // from storage and that each way the clipboard can go is told to you.
@@ -79,7 +79,7 @@ test( 'messages show on every tab, messages fade and errors stay until the next 
 	await expect( status ).toHaveText( 'Cleared the shortcut presses' );
 
 	// A message fades after 3 seconds
-	await page.clock.runFor( 3100 );
+	await page.clock.runFor( STATUS_MS + 100 );
 	await expect( status ).toHaveText( '' );
 
 	// An error stays, however long it takes, until the next click
@@ -130,10 +130,10 @@ test( 'the tabs move with the arrow keys, Home and End, and only the chosen tab\
 	await expect( page.locator( '#version' ) ).toHaveText( 'test' );
 } );
 
-// The toolbar popup is at most 600 pixels tall, and the message line used to sit far below that
+// The toolbar popup is at most 600 pixels tall: the message line sticks to the bottom edge, so it is in view
 test( 'in a popup sized window, messages show at the bottom edge while the page is scrolled to the top', async( { page } ) =>
 {
-	await page.setViewportSize( { width: 400, height: 600 } );
+	await page.setViewportSize( POPUP );
 	await OpenOptionsPage( page );
 
 	await page.locator( '#key-wishlist' ).click();
@@ -144,7 +144,7 @@ test( 'in a popup sized window, messages show at the bottom edge while the page 
 // The About tab is the longest one, and the copy button sits well down it
 test( 'in a popup sized window, the About tab\'s message shows at the bottom edge too', async( { page } ) =>
 {
-	await page.setViewportSize( { width: 400, height: 600 } );
+	await page.setViewportSize( POPUP );
 	await CopyDetails( page, 'works' );
 
 	await expect( page.locator( '#status' ) ).toHaveText( 'Copied, now paste it into your bug report' );
@@ -153,7 +153,7 @@ test( 'in a popup sized window, the About tab\'s message shows at the bottom edg
 
 test( 'in a popup sized window, neither tab scrolls sideways', async( { page } ) =>
 {
-	await page.setViewportSize( { width: 400, height: 600 } );
+	await page.setViewportSize( POPUP );
 	await OpenOptionsPage( page );
 
 	for( const tab of [ 'Shortcuts', 'About' ] )

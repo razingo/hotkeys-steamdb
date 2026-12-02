@@ -36,14 +36,14 @@
 			<section aria-labelledby="options-heading">
 				<h2 id="options-heading">More settings</h2>
 				<div class="toggles">
-					<label class="toggle" title="Where the store page opens">
+					<label class="toggle" title="Choose whether the Q shortcut opens the store page behind this tab or in front of it">
 						<input type="checkbox" role="switch" id="store-in-background" data-setting="storeInBackground" aria-describedby="store-in-background-note">
 						<span>
 							<span class="toggle-title">Open the store page in a background tab</span>
 							<span id="store-in-background-note" class="toggle-note muted small">On, you stay on the page you're on. Off, you switch to the new tab.</span>
 						</span>
 					</label>
-					<label class="toggle" title="Shortcuts on the Steam store, on or off">
+					<label class="toggle" title="Turn the shortcuts on the Steam store on or off">
 						<input type="checkbox" role="switch" id="steam-store-pages" data-setting="steamStorePages" aria-describedby="steam-store-pages-note">
 						<span>
 							<span class="toggle-title">Also on the Steam store</span>
@@ -51,11 +51,11 @@
 						</span>
 					</label>
 					<div class="toggle-group">
-						<label class="toggle" title="Your own cooldown, on or off">
+						<label class="toggle" title="Turn this on to set how long the Steam keys wait before they work again">
 							<input type="checkbox" role="switch" id="custom-cooldown" data-setting="customCooldown" aria-describedby="custom-cooldown-note" aria-controls="cooldown-setting">
 							<span>
 								<span class="toggle-title">Change the cooldown</span>
-								<span id="custom-cooldown-note" class="toggle-note muted small">After Wishlist, Follow, Ignore or Ignore: played elsewhere, those keys wait a moment before they work again, so Steam doesn't start refusing requests. While this is off, it's <span id="cooldown-default">0.5 seconds</span>.</span>
+								<span id="custom-cooldown-note" class="toggle-note muted small">After Wishlist, Follow, Ignore or "Ignore: played elsewhere", those keys wait a moment before they work again, so Steam doesn't start refusing requests. While this is off, it's <span id="cooldown-default">0.5 seconds</span>.</span>
 							</span>
 						</label>
 						<div id="cooldown-setting" class="slider-setting" hidden>
@@ -67,7 +67,7 @@
 							<p id="cooldown-note" class="muted small">Store has its own <span id="store-cooldown">1-second</span> cooldown, so a double press doesn't open two tabs. Set it too short and Steam may refuse requests for a while.</p>
 						</div>
 					</div>
-					<label class="toggle" title="Browser sync, on or off">
+					<label class="toggle" title="Turn browser sync on or off for these settings">
 						<input type="checkbox" role="switch" id="sync-settings" aria-describedby="sync-settings-note">
 						<span>
 							<span class="toggle-title">Sync settings between your browsers</span>

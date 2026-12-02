@@ -184,8 +184,35 @@ test.describe( 'the sync switch', () =>
 	{
 		const { state, effects } = await Feed( page, [ On, { type: 'sync-failed', on: true, message: 'Storage read failed' } ] );
 
-		expect( effects.at( -1 ) ).toEqual( { status: "Couldn't change sync: Storage read failed", error: true } );
+		expect( effects.at( -1 ) ).toEqual( { status: "Couldn't turn sync on: Storage read failed", error: true } );
 		expect( state ).toMatchObject( { switchOn: false, syncBusy: false } );
+	} );
+
+	test( 'a second click on an answer while the first is being carried out does nothing', async() =>
+	{
+		const { effects, state } = await Feed( page, [ On, Done( 'conflict' ), { type: 'sync-answer', keep: 'this' }, { type: 'sync-answer', keep: 'synced' } ] );
+
+		expect( effects.filter( ( effect ) => 'setSync' in effect ).map( ( effect ) => effect.setSync.keep ).filter( Boolean ) ).toEqual( [ 'this' ] );
+		expect( state.syncBusy ).toBe( true );
+	} );
+
+	test( 'the answers are locked while the change runs, and the switch gets the focus back if it fails', async() =>
+	{
+		const asked = await Feed( page, [ On, Done( 'conflict' ) ] );
+		expect( ( await page.evaluate( ( state ) => PageView( state ), asked.state ) ).sync ).toMatchObject( { questionHidden: false, answersDisabled: false } );
+
+		const running = await Feed( page, [ On, Done( 'conflict' ), { type: 'sync-answer', keep: 'this' } ] );
+		expect( ( await page.evaluate( ( state ) => PageView( state ), running.state ) ).sync ).toMatchObject( { questionHidden: false, answersDisabled: true } );
+
+		const failed = await Feed( page, [ On, Done( 'conflict' ), { type: 'sync-answer', keep: 'this' }, { type: 'sync-failed', on: true, message: 'Storage read failed' } ] );
+		expect( failed.effects ).toContainEqual( { focus: 'sync-settings' } );
+		expect( failed.effects.at( -1 ) ).toMatchObject( { error: true } );
+	} );
+	test( 'the message says which way sync was being turned', async() =>
+	{
+		const { effects } = await Feed( page, [ { type: 'sync-failed', on: false, message: 'Storage read failed' } ] );
+
+		expect( effects.at( -1 ) ).toEqual( { status: "Couldn't turn sync off: Storage read failed", error: true } );
 	} );
 } );
 
@@ -333,7 +360,7 @@ test( 'the About tab\'s buttons say what happened, and a blocked copy is an erro
 	expect( ( await Feed( page, [ { type: 'details-copy' } ] ) ).effects ).toEqual( [ { copyDetails: true } ] );
 	expect( ( await Feed( page, [ { type: 'details-clear' } ] ) ).effects ).toEqual( [ { clearDetails: true } ] );
 	expect( ( await Feed( page, [ { type: 'details-clear-failed', message: 'Storage write failed' } ] ) ).effects ).toEqual( [ { status: 'Couldn\'t clear the shortcut presses: Storage write failed', error: true } ] );
-	expect( ( await Feed( page, [ { type: 'details-failed', message: 'Storage read failed' } ] ) ).effects ).toEqual( [ { status: 'Couldn\'t gather the details: Storage read failed', error: true } ] );
+	expect( ( await Feed( page, [ { type: 'details-failed', message: 'Storage read failed' } ] ) ).effects ).toEqual( [ { status: 'Couldn\'t get the details: Storage read failed', error: true } ] );
 	expect( ( await Feed( page, [ { type: 'details-copied' } ] ) ).effects ).toEqual( [ { status: 'Copied, now paste it into your bug report' }, { armStatus: 3000 } ] );
 	expect( ( await Feed( page, [ { type: 'details-copy-blocked' } ] ) ).effects[ 0 ] ).toMatchObject( { error: true } );
 	expect( ( await Feed( page, [ { type: 'details-cleared' } ] ) ).effects ).toEqual( [ { status: 'Cleared the shortcut presses' }, { armStatus: 3000 } ] );
@@ -429,7 +456,7 @@ test.describe( 'the page around the shortcuts', () =>
 			PageView( SettingsPage( SETTINGS_PAGE_START, { type: 'stored', syncOn: true, readError: 'No' } ).state ),
 		] );
 
-		expect( fresh ).toEqual( { locked: false, unreadable: '', sync: { checked: false, disabled: false, questionHidden: true }, reset: { text: 'Reset to defaults', armed: false, disabled: false } } );
+		expect( fresh ).toEqual( { locked: false, unreadable: '', sync: { checked: false, disabled: false, questionHidden: true, answersDisabled: false }, reset: { text: 'Reset to defaults', armed: false, disabled: false } } );
 		expect( armed.reset ).toEqual( { text: 'Click again to reset', armed: true, disabled: false } );
 		expect( unreadable ).toMatchObject( { locked: true, unreadable: expect.stringMatching( /^Couldn't read your settings/ ), sync: { disabled: true }, reset: { disabled: true } } );
 	} );

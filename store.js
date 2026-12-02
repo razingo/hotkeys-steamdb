@@ -145,6 +145,9 @@ var { KeyLog, SettingsStore } = ( () =>
 		// Each press's record gets an id, so a failure that comes back later settles that record instead of adding one
 		let started = 0;
 
+		// The id also names the page's answer event, so it has a random part: a store page can't guess it and answer first
+		const Unguessable = () => globalThis.crypto?.randomUUID?.() ?? Math.random().toString( 36 ).slice( 2 ) + Math.random().toString( 36 ).slice( 2 );
+
 		/**
 		 * Begins one press that was one of your shortcuts. record( result ) says what became of it: "done", or why
 		 * nothing happened. settle( result ) is for an answer that comes back after it was recorded: the same record
@@ -153,7 +156,7 @@ var { KeyLog, SettingsStore } = ( () =>
 		 */
 		const Start = ( { action, site } ) =>
 		{
-			const id = `${Date.now().toString( 36 )}-${++started}`;
+			const id = `${Date.now().toString( 36 )}-${++started}-${Unguessable()}`;
 
 			return {
 				id,
@@ -183,7 +186,7 @@ var { KeyLog, SettingsStore } = ( () =>
 	 * - update( change ): reads what's stored now, lets change edit it, and writes it back only if something changed.
 	 *   Never writes after a failed read, so a read error can't replace your settings with the defaults.
 	 * - watch( callback ): calls back now and after every change with the newest settings and whether sync is on.
-	 *   When reading fails, it hands over the defaults, so keys still work, plus why the read failed.
+	 *   When reading fails, it hands over the defaults plus why the read failed; a caller that acts on the settings (content.js) turns the keys off then, since the defaults aren't yours.
 	 * - setSync( on, keep ): turns sync on or off, see below
 	 */
 	const SettingsStore = ( () =>

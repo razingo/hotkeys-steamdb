@@ -8,7 +8,7 @@
 const { test, expect } = require( '@playwright/test' );
 const { LoadScripts } = require( './helpers' );
 
-const { DecidePress, PressSession, CooldownsOf, NormalizeSettings, IsInUse, SHORTCUT_ACTIONS, SETTINGS: SETTING_LIST } =LoadScripts( [ 'shared.js', 'rulebook.js', 'page-bridge.js', 'key-press.js' ] );
+const { DecidePress, PressSession, PageBridge, CooldownsOf, NormalizeSettings, IsInUse, SHORTCUT_ACTIONS, SETTINGS: SETTING_LIST } =LoadScripts( [ 'shared.js', 'rulebook.js', 'page-bridge.js', 'key-press.js' ] );
 
 // Stand-ins for the elements the hover target points at
 const button = { name: 'button' };
@@ -423,34 +423,59 @@ test( 'waiting: a popup that\'s back but can\'t do the action is carried out as 
 // Press: one key from the key to carrying it out. The key is a plain object, the page is the same stand-ins as above.
 const Key = ( code ) => ( { code, ctrlKey: false, altKey: false, shiftKey: false, metaKey: false } );
 
-/** A page for Press: what it was told to hold and carry, with the settings it's given as a function */
-const Pressing = ( { settings = SETTINGS, target = SteamDbPopup() } = {} ) =>
+/**
+ * A page for Press, with pretend parts for PageBridge.Perform: what it was told to hold, record, send and flash, the
+ * settings it's given as a function, and a way for Steam's page to answer (answers) or for the extension to (storeAnswer)
+ */
+const Pressing = ( { settings = SETTINGS, target = SteamDbPopup(), site = 'steamdb', pageAnswers = true } = {} ) =>
 {
-	const { clock, session } = Session( { target } );
+	const { clock, session } = Session( { target, site } );
 	const page = WaitingPage( clock );
-	const seen = { held: 0, carried: [], settings };
+	const seen = { held: 0, records: [], sent: [], flashes: [], dispatched: [], settings, listeners: {} };
+
+	const edges = {
+		flash: ( element, ok ) => seen.flashes.push( ok ),
+		warn: () => {},
+		start: ( plan ) => ( { id: `press-${seen.records.length}`, record: ( result ) => seen.records.push( { action: plan.action, result } ), settle: () => {} } ),
+		follow: () => ( { flash: ( ok ) => seen.flashes.push( ok ), settle: () => {}, setTimer: () => 0, clearTimer: () => {} } ),
+		page: () => ( {
+			listen: ( type, handler ) => ( seen.listeners[ type ] = handler, () => delete seen.listeners[ type ] ),
+
+			// Steam's page answers while it is being sent, like a button does, when the test says so
+			dispatch: ( name, attributes ) =>
+			{
+				seen.dispatched.push( name );
+
+				if( pageAnswers )
+				{
+					seen.listeners[ PageBridge.AnswerEvent( 'done', attributes[ PageBridge.ATTRIBUTES.press ] ) ]?.();
+				}
+			},
+		} ),
+		sendStore: ( url, background ) => ( seen.sent.push( { url, background } ), new Promise( () => {} ) ),
+		openDirect: () => {},
+		click: () => {},
+	};
 
 	const press = ( code ) => session.Press( Key( code ), {
 		focus: { tag: 'body' },
 		settings: () => seen.settings,
 		hold: () => seen.held++,
-		carry: ( plan, at, hold ) => seen.carried.push( { plan, at, hold } ),
+		edges,
 	}, { watch: page.how.watch, setTimer: page.how.setTimer, clearTimer: page.how.clearTimer } );
 
 	return { clock, target, session, page, seen, press };
 };
 
-test( 'a press is carried out at once, with the way to hold the key', () =>
+test( 'a press is carried out at once, and holds the key', () =>
 {
-	const { clock, seen, press } = Pressing();
+	const { seen, press } = Pressing();
 
 	press( 'KeyQ' );
 
-	expect( seen.carried ).toHaveLength( 1 );
-	expect( seen.carried[ 0 ].plan ).toMatchObject( { action: 'store', run: { open: STORE_LINK } } );
-	expect( seen.carried[ 0 ].at ).toBe( clock.time );
-	expect( typeof seen.carried[ 0 ].hold ).toBe( 'function' );
-	expect( seen.held, 'carrying it out is what holds the key, not Press' ).toBe( 0 );
+	expect( seen.sent ).toEqual( [ { url: STORE_LINK, background: true } ] );
+	expect( seen.records, 'recorded as waiting for the answer' ).toEqual( [ { action: 'store', result: 'waiting' } ] );
+	expect( seen.held ).toBe( 1 );
 } );
 
 test( 'nothing happens before the settings have loaded, or for a key that isn\'t a shortcut', () =>
@@ -461,7 +486,8 @@ test( 'nothing happens before the settings have loaded, or for a key that isn\'t
 	seen.settings = SETTINGS;
 	press( 'KeyZ' );
 
-	expect( seen.carried ).toEqual( [] );
+	expect( seen.sent ).toEqual( [] );
+	expect( seen.records ).toEqual( [] );
 	expect( seen.held ).toBe( 0 );
 	expect( target.searched, 'the page wasn\'t searched' ).toBe( 0 );
 } );
@@ -469,26 +495,61 @@ test( 'nothing happens before the settings have loaded, or for a key that isn\'t
 test( 'a redrawn SteamDB popup: the key is held once, waited for, and carried out without holding it again', () =>
 {
 	const popup = SteamDbPopup();
-	const { clock, seen, page, press } = Pressing( { target: popup } );
+	const { clock, seen, page, press, session } = Pressing( { target: popup } );
 
-	press( 'KeyQ' );
-	seen.carried.length = 0;
+	// The popup is seen once (deciding starts nothing, so no cooldown)
+	session.Decide( { action: 'store' }, SETTINGS );
 
 	popup.find = () => null;
 	clock.time += 200;
 	press( 'KeyQ' );
 
 	expect( seen.held ).toBe( 1 );
-	expect( seen.carried ).toEqual( [] );
+	expect( seen.sent ).toEqual( [] );
 	expect( page.timer.ms ).toBe( 1000 );
 
 	popup.find = SteamDbPopup().find;
 	page.changed();
 
-	expect( seen.carried ).toHaveLength( 1 );
-	expect( seen.carried[ 0 ].plan ).toMatchObject( { action: 'store', run: { open: STORE_LINK } } );
-	expect( seen.carried[ 0 ].hold, 'it was held already' ).toBeUndefined();
-	expect( seen.held ).toBe( 1 );
+	expect( seen.sent ).toEqual( [ { url: STORE_LINK, background: true } ] );
+	expect( seen.held, 'it was held already' ).toBe( 1 );
+} );
+
+// content.js passes only the page's parts. Joining them to the session (the cooldown starts, and the group is freed when
+// the page answers) happens in Press, so it is checked here, through the real Perform
+test.describe( 'a Steam press, joined to the session', () =>
+{
+	const Wishlisting = ( options ) => Pressing( { site: 'steam', target: Target( { wishlist: { how: 'page-click', element: button, flash: button } } ), ...options } );
+
+	test( 'the page answers, the group is freed, and the next press goes through once its cooldown is over', () =>
+	{
+		const { clock, seen, press } = Wishlisting();
+
+		press( 'KeyW' );
+		expect( seen.records ).toEqual( [ { action: 'wishlist', result: 'done' } ] );
+
+		// Still inside the cooldown: refused. After it: allowed, although less than the time the group would stay busy
+		clock.time += 100;
+		press( 'KeyW' );
+		expect( seen.records.at( -1 ) ).toEqual( { action: 'wishlist', result: 'cooldown' } );
+
+		clock.time += 500;
+		press( 'KeyW' );
+		expect( seen.records.at( -1 ) ).toEqual( { action: 'wishlist', result: 'done' } );
+	} );
+
+	test( 'while the page hasn\'t answered, the group stays shut past the cooldown', () =>
+	{
+		const { clock, seen, press } = Wishlisting( { pageAnswers: false } );
+
+		press( 'KeyW' );
+		expect( seen.records ).toEqual( [ { action: 'wishlist', result: 'waiting' } ] );
+
+		clock.time += 700;
+		press( 'KeyW' );
+		expect( seen.records.at( -1 ) ).toEqual( { action: 'wishlist', result: 'cooldown' } );
+		expect( seen.dispatched ).toHaveLength( 1 );
+	} );
 } );
 
 // While a key waits for SteamDB's popup, settings can go missing (a failed read) or the shortcut can be turned off
@@ -500,8 +561,7 @@ test.describe( 'a key waiting for a redrawn popup, when the settings change unde
 		const popup = SteamDbPopup();
 		const pressing = Pressing( { target: popup } );
 
-		pressing.press( 'KeyQ' );
-		pressing.seen.carried.length = 0;
+		pressing.session.Decide( { action: 'store' }, SETTINGS );
 		popup.find = () => null;
 		pressing.clock.time += 200;
 		pressing.press( 'KeyQ' );
@@ -517,12 +577,16 @@ test.describe( 'a key waiting for a redrawn popup, when the settings change unde
 		popup.find = SteamDbPopup().find;
 
 		expect( () => page.changed() ).not.toThrow();
-		expect( seen.carried ).toEqual( [] );
+		expect( seen.sent ).toEqual( [] );
 		expect( page.stopped ).toBe( 1 );
 
-		// The timer running out later doesn't carry it out either
+		// The key was kept from the page, so the report says what became of it: once
+		expect( seen.records ).toEqual( [ { action: 'store', result: 'no-target' } ] );
+
+		// The timer running out later doesn't carry it out, or record it again
 		page.timer.run();
-		expect( seen.carried ).toEqual( [] );
+		expect( seen.sent ).toEqual( [] );
+		expect( seen.records ).toHaveLength( 1 );
 	} );
 
 	test( 'settings missing when the time runs out: the press is dropped', () =>
@@ -532,7 +596,8 @@ test.describe( 'a key waiting for a redrawn popup, when the settings change unde
 		seen.settings = null;
 		page.timer.run();
 
-		expect( seen.carried ).toEqual( [] );
+		expect( seen.sent ).toEqual( [] );
+		expect( seen.records ).toEqual( [ { action: 'store', result: 'no-target' } ] );
 	} );
 
 	test( 'the shortcut turned off meanwhile: the press is dropped, not carried out', () =>
@@ -543,23 +608,26 @@ test.describe( 'a key waiting for a redrawn popup, when the settings change unde
 		popup.find = SteamDbPopup().find;
 		page.changed();
 
-		expect( seen.carried ).toEqual( [] );
+		expect( seen.sent ).toEqual( [] );
+		expect( seen.records ).toEqual( [ { action: 'store', result: 'no-target' } ] );
 		expect( page.stopped ).toBe( 1 );
 	} );
 } );
 
 test( 'a new settings object means the shortcuts are judged again', () =>
 {
-	const { seen, press } = Pressing();
+	const { clock, seen, press } = Pressing();
 
 	press( 'KeyQ' );
-	expect( seen.carried ).toHaveLength( 1 );
+	expect( seen.sent ).toHaveLength( 1 );
 
+	// Past the cooldown and the wait for an answer, so only the settings decide
+	clock.time += 2100;
 	seen.settings = NormalizeSettings( { shortcuts: { store: null } } );
 	press( 'KeyQ' );
-	expect( seen.carried, 'Store is off now' ).toHaveLength( 1 );
+	expect( seen.sent, 'Store is off now' ).toHaveLength( 1 );
 
 	seen.settings = SETTINGS;
 	press( 'KeyQ' );
-	expect( seen.carried ).toHaveLength( 2 );
+	expect( seen.sent ).toHaveLength( 2 );
 } );
