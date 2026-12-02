@@ -103,6 +103,34 @@ test( 'steam-page-click.js answers every event page-bridge.js can send, named af
 	expect( AnswerEvent( 'done', 'x' ) ).toBe( 'hotkeys-steamdb:done:x' );
 } );
 
+// Steam changing something can make a handler throw. The press still gets its answer straight away.
+test( 'a handler that throws still answers "unavailable" at once', async( { page } ) =>
+{
+	await OpenWithContentScript( page, { url: URL, html: SteamStorePage() } );
+	const { ATTRIBUTES } = SHARED.PageBridge;
+
+	const heard = await page.evaluate( async( attributes ) =>
+	{
+		const element = document.createElement( 'button' );
+		element.click = () => { throw new Error( 'Steam changed' ); };
+		document.body.append( element );
+		const answers = [];
+
+		for( const answer of [ 'done', 'unavailable' ] )
+		{
+			document.addEventListener( `hotkeys-steamdb:${answer}:press-throws`, () => answers.push( answer ) );
+		}
+
+		element.dataset[ attributes.press ] = 'press-throws';
+		element.dataset[ attributes.wait ] = '50';
+		element.dispatchEvent( new CustomEvent( 'hotkeys-steamdb:click', { bubbles: true } ) );
+		await new Promise( ( resolve ) => setTimeout( resolve, 30 ) );
+		return answers;
+	}, ATTRIBUTES );
+
+	expect( heard ).toEqual( [ 'unavailable' ] );
+} );
+
 // Say an old tab after an update, or an event renamed on one side only. It used to flash blue and say "done".
 test( 'when nothing in the page answers, the press flashes amber after a second and says so', async( { page } ) =>
 {
