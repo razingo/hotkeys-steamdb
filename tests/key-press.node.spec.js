@@ -247,6 +247,54 @@ test( 'a session starts a cooldown with Started, and the next press inside it is
 	expect( session.Decide( { action: 'wishlist' }, SETTINGS ).plan ).toMatchObject( { result: 'done' } );
 } );
 
+// Steam can take up to 0.8 s to answer a press that opens a menu, longer than the cooldown, and a second press on the
+// same capsule would close that menu again
+const SteamSession = () =>
+{
+	const target = Target( { wishlist: { how: 'page-click', element: button, flash: button } } );
+	return Session( { site: 'steam', target } );
+};
+
+test( 'on Steam, a request that has no answer yet keeps its group shut past the cooldown, until it is answered', () =>
+{
+	const { clock, session } = SteamSession();
+	const first = session.Decide( { action: 'wishlist' }, SETTINGS );
+	session.Started( first.plan, first.at );
+
+	clock.time += 700;
+	expect( session.Decide( { action: 'wishlist' }, SETTINGS ).plan ).toMatchObject( { result: 'cooldown' } );
+
+	session.Finished( first.plan, first.at );
+	expect( session.Decide( { action: 'wishlist' }, SETTINGS ).plan ).toMatchObject( { result: null } );
+} );
+
+test( 'a request nobody reports finished stops holding its group after twice the answer time', () =>
+{
+	const { clock, session } = SteamSession();
+	const first = session.Decide( { action: 'wishlist' }, SETTINGS );
+	session.Started( first.plan, first.at );
+
+	clock.time += 1999;
+	expect( session.Decide( { action: 'wishlist' }, SETTINGS ).plan ).toMatchObject( { result: 'cooldown' } );
+
+	clock.time += 2;
+	expect( session.Decide( { action: 'wishlist' }, SETTINGS ).plan ).toMatchObject( { result: null } );
+} );
+
+test( 'finishing an old press does not free the group of a newer one', () =>
+{
+	const { clock, session } = SteamSession();
+	const first = session.Decide( { action: 'wishlist' }, SETTINGS );
+	session.Started( first.plan, first.at );
+
+	clock.time += 2100;
+	const second = session.Decide( { action: 'wishlist' }, SETTINGS );
+	session.Started( second.plan, second.at );
+	session.Finished( first.plan, first.at );
+
+	clock.time += 600;
+	expect( session.Decide( { action: 'wishlist' }, SETTINGS ).plan ).toMatchObject( { result: 'cooldown' } );
+} );
 test( 'a plan that is decided but not started leaves the cooldown alone', () =>
 {
 	const { session } = Session();

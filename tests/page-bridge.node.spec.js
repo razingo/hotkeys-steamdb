@@ -212,6 +212,35 @@ test( 'an answer that comes while sending is kept and counts once sent, and only
 	expect( seen ).toEqual( [ 'blue' ] );
 } );
 
+// key-press.js keeps a Steam group shut until this says the press is over, so it must say so once, for either ending
+test( 'a press says it is finished once, when it is answered or gives up, and a late answer does not say it again', () =>
+{
+	const Make = () =>
+	{
+		const seen = [];
+		const follow = PageBridge.Follow( PageBridge.Step, {
+			flash: () => {},
+			settle: () => {},
+			finished: () => seen.push( 'finished' ),
+			setTimer: () => 0,
+			clearTimer: () => {},
+		} );
+		return { follow, seen };
+	};
+
+	const answered = Make();
+	answered.follow.Apply( { sent: true } );
+	expect( answered.seen ).toEqual( [] );
+	answered.follow.Apply( { answer: 'done' } );
+	answered.follow.Apply( { answer: 'done' } );
+	expect( answered.seen ).toEqual( [ 'finished' ] );
+
+	const gaveUp = Make();
+	gaveUp.follow.Apply( { sent: true } );
+	gaveUp.follow.Apply( { deadline: true } );
+	gaveUp.follow.Apply( { answer: 'done' } );
+	expect( gaveUp.seen ).toEqual( [ 'finished' ] );
+} );
 // Steam's page and background.js are two kinds of answer to one kind of press, so they keep time the same way
 test( 'a page press and a store press give up, and take a late answer, on the same terms', () =>
 {
