@@ -4,9 +4,26 @@ What changed in each version. The newest is at the top.
 
 ## 1.11.11
 
+### Changed
+
+- Buttons, tabs and the × ease their colours in and press down a pixel like the keys do, and the bug report's sentences use the same wording as the page ("couldn't", "isn't"). The Shortcuts and About tabs have tooltips.
+
 ### Fixed
 
-- 
+- A key event made by a web page itself no longer presses your shortcuts. Only keys you pressed count.
+- A shortcut that arrives through sync is rebuilt from its six fields, and one with a very long key name or label keeps its default instead of being passed on as it came.
+- The Steam link check also refuses an address with a username, password or port in it.
+- Reset's message ("Click Reset again within 4 seconds") stays up for the whole wait. It used to fade after 3 seconds while the button still waited.
+- Hovering the cooldown switch no longer paints its half of the block brighter than the slider's half. A locked switch shows an arrow, not a hand. A refused key's message and a warning sit the same distance under their row, and a refusal starts with a ✕ like a warning starts with ⚠, so it doesn't rely on red alone.
+
+### For developers
+
+- `KEY_RESULT_KINDS` in `shared.js` is the one list of what a press can end as: who makes each result and which ones collapse into one record in the key log. `store.js` and `key-press.js` read it instead of typing names, and a test checks it against the other lists and the bug report's sentences.
+- `PageBridge.Perform` carries out a press plan in order (hold the key, start the cooldown, flash, record, run it) with the page's parts handed in, so the order is tested in Node, and it refuses a way of running it doesn't know before doing anything. `content.js` only builds those parts.
+- `options.js` throws on a settings effect it doesn't know, and a test keeps the effects `SettingsPage` can ask for the same as the ones `options.js` handles. A status can carry `fadeMs`.
+- The workflows pin each action to a commit (a test checks it), `.github/dependabot.yml` asks for weekly updates grouped for actions and npm, and the `cross-spawn` audit warning is fixed.
+- `options.css` has tokens for the shadows, the knob and the colour-change time, and a test checks no colour is written outside `:root`.
+- Tests: faked key events, hostile store links, synced shortcut shapes, the look of rows and switches, and Perform. Two duplicate tests and a blind sleep are gone, and the unused `unit` on the slider setting too.
 
 ## 1.11.10
 
