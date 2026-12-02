@@ -12,4 +12,4 @@ const Row = ( page, name ) => page.locator( '.row' )
 // The key button's accessible name changes while recording, so find it through its row
 const KeyButton = ( page, name ) => Row( page, name ).locator( '.key' );
 
-module.exports = { StoredSync, StoredLocal, KeyButton };
+module.exports = { StoredSync, StoredLocal, Row, KeyButton };

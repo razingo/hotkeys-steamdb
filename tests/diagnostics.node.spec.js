@@ -5,7 +5,8 @@
 // gathered from the pretend extension storage, including when reading it fails.
 
 const { test, expect } = require( '@playwright/test' );
-const { NodePage, InstallFakeExtensionApi, Key, SettingsWith } = require( './helpers' );
+const { NodePage, Key, SettingsWith } = require( './helpers' );
+const { InstallFakeExtensionApi } = require( './fake-extension-api' );
 
 /** The scripts the bug report details need, in Node, behind the pretend extension storage, with a page-like evaluate */
 let page;
@@ -52,8 +53,8 @@ test( 'the details say the version, browser, OS, every shortcut with its verdict
 		'  steamStorePages: off',
 		'  customCooldown: off',
 		'  steamCooldownMs: 500 (not used, customCooldown is off)',
-		'Last shortcut presses (times in UTC):',
-		'  2026-12-01 10:20:30 steam wishlist: page-unavailable (Steam\'s page couldn\'t do it: the button or menu option wasn\'t there)',
+		'Last shortcut presses (times in UTC, to the minute):',
+		'  2026-12-01 10:20 steam wishlist: page-unavailable (Steam\'s page couldn\'t do it: the button or menu option wasn\'t there)',
 	].join( '\n' ) );
 } );
 
@@ -83,7 +84,39 @@ test( 'the facts come straight from storage', async() =>
 
 	expect( text ).toMatch( /^Popup Hotkeys for SteamDB test\nBrowser: .+\nSync: off\nShortcuts:\n/ );
 	expect( text ).toContain( '\n  Follow: off\n' );
-	expect( text ).toMatch( /\n {2}2026-12-01 10:20:30 steamdb wishlist: no-target \(nothing under the mouse\)$/ );
+	expect( text ).toMatch( /\n {2}2026-12-01 10:20 steamdb wishlist: no-target \(nothing under the mouse\)$/ );
+} );
+
+test( 'a damaged key log is left out instead of breaking the report', async() =>
+{
+	const good = { id: 'a', time: '2026-12-01T10:20:30.000Z', site: 'steamdb', action: 'wishlist', result: 'no-target' };
+	await Open( { local: { syncSettings: false, recentKeys: [ { id: 'b', site: 'steam', action: 'follow', result: 'ok' }, null, 'x', good ] } } );
+
+	const text = await page.evaluate( () => BugReportText() );
+
+	expect( text ).toMatch( /\n {2}2026-12-01 10:20 steamdb wishlist: no-target.*$/ );
+	expect( text ).not.toContain( 'steam follow' );
+
+	await Open( { local: { syncSettings: false, recentKeys: 'broken' } } );
+
+	expect( await page.evaluate( () => BugReportText() ) ).toContain( '(none yet)' );
+} );
+
+// The report is pasted into a public issue, so what's stored can't add lines of its own or borrow another result's words
+test( 'a stored record with a line break or a long field is left out, and an odd result gets no sentence', async() =>
+{
+	const good = { id: 'a', time: '2026-12-01T10:20:30.000Z', site: 'steamdb', action: 'wishlist', result: 'toString' };
+	await Open( { local: { syncSettings: false, recentKeys: [
+		{ ...good, action: 'follow\nSettings: all fine' },
+		{ ...good, site: 'x'.repeat( 33 ) },
+		good,
+	] } } );
+
+	const text = await page.evaluate( () => BugReportText() );
+
+	expect( text ).not.toContain( 'all fine' );
+	expect( text ).not.toContain( 'xxxx' );
+	expect( text ).toMatch( /\n {2}2026-12-01 10:20 steamdb wishlist: toString$/ );
 } );
 
 // The case a bug report matters most: the settings can't be read. Today's page would show the defaults instead.
@@ -98,7 +131,7 @@ test( 'when storage can\'t be read, the details say so instead of showing the de
 	} );
 
 	expect( text ).toContain( 'Settings: couldn\'t be read: Storage read failed' );
-	expect( text ).toContain( 'Last shortcut presses (times in UTC):\n  couldn\'t be read: Storage read failed' );
+	expect( text ).toContain( 'Last shortcut presses (times in UTC, to the minute):\n  couldn\'t be read: Storage read failed' );
 	expect( text ).not.toContain( 'Sync:' );
 	expect( text ).not.toContain( 'Wishlist: W' );
 } );

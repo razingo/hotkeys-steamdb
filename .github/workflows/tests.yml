@@ -4,8 +4,12 @@ on:
   push:
     branches: [ main ]
   pull_request:
-  # The release workflow runs these same steps before it builds anything
+  # The release workflow runs these same steps before it builds anything, and checks its own build against this one's
   workflow_call:
+    outputs:
+      zip-sha256:
+        description: The SHA-256 of the ZIP the tests ran against
+        value: ${{ jobs.test.outputs.zip-sha256 }}
 
 permissions:
   contents: read
@@ -19,20 +23,31 @@ jobs:
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    outputs:
+      zip-sha256: ${{ steps.zip.outputs.sha256 }}
 
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 24
+          # The version is package.json's engines field, the one place it's written
+          node-version-file: package.json
           cache: npm
 
       # --ignore-scripts: no package needs an install script, so none gets to run on the runner
       - name: Install test tools
         run: npm ci --ignore-scripts
+
+      # Every package came from the registry as its publisher signed it
+      - name: Check the packages' signatures
+        run: npm audit signatures
+
+      # shared.js, store.js and rulebook.js start with // @ts-check; this checks them, quick and before the long part
+      - name: Check the types
+        run: npm run typecheck
 
       - name: Install Chromium and Firefox
         run: npx playwright install --with-deps chromium firefox
@@ -41,12 +56,16 @@ jobs:
       - name: Build and run tests in Chromium and Firefox
         run: npm test
 
+      - name: Note the tested ZIP's SHA-256
+        id: zip
+        run: echo "sha256=$(sha256sum dist/popup-hotkeys-for-steamdb-*.zip | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+
       - name: Check the build with Firefox's validator
         run: npm run lint
 
       - name: Keep test traces on failure
         if: failure()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: test-results
           path: test-results/

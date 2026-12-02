@@ -1,8 +1,9 @@
 name: Release
 
 # Pushing a tag like v1.8.1 to a commit on main makes the GitHub release: the tests run (the same workflow every pull
-# request runs, tests.yml), the ZIP is built, and it is attached with the version's CHANGELOG section as the notes.
-# The ZIP is built the same way every time, so it is the one the tests ran against.
+# request runs, tests.yml), the ZIP is built again from a clean checkout, and it is attached with the version's CHANGELOG
+# section as the notes. The build is reproducible, so before signing anything this checks the new ZIP is byte for byte
+# the one the tests ran against.
 # Raise the version with bump.ps1 and merge first; the tag has to match manifest.json and the newest CHANGELOG heading.
 
 on:
@@ -18,11 +19,16 @@ jobs:
     timeout-minutes: 5
 
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # The whole history, to check the tag is on main
           fetch-depth: 0
           persist-credentials: false
+
+      # Node from package.json's engines, the one place the version is written. No cache in the release jobs.
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: package.json
 
       - name: Check the tag, the version and the changelog agree
         run: |
@@ -61,12 +67,30 @@ jobs:
 
     steps:
       # Nothing after this needs the checkout's token (gh uses its own, below), so it isn't kept in the repo's config
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: package.json
+
       - name: Build the ZIP
         run: pwsh -File build.ps1
+
+      # Only a ZIP that's byte for byte the tested one gets signed and published
+      - name: Check it's the ZIP the tests ran against
+        env:
+          TESTED: ${{ needs.tests.outputs.zip-sha256 }}
+        run: |
+          built=$(sha256sum dist/popup-hotkeys-for-steamdb-*.zip | cut -d ' ' -f 1)
+
+          if [ -z "$TESTED" ] || [ "$built" != "$TESTED" ]; then
+            echo "::error::This build's SHA-256 is $built, but the tested ZIP's was ${TESTED:-missing}. Nothing was published."
+            exit 1
+          fi
+
+          echo "ZIP SHA-256: \`$built\` (the same as the tested build)" >> "$GITHUB_STEP_SUMMARY"
 
       # A signed record that this ZIP was built by this workflow from this commit. Check a download with:
       #   gh attestation verify <the zip> --repo razingo/hotkeys-steamdb

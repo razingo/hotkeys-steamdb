@@ -88,6 +88,7 @@ test.describe( 'settings that couldn\'t be read', () =>
 			'status-timeout': {}, pointer: {}, 'slider-input': { id: 'steamCooldownMs', value: 800 }, 'slider-release': { id: 'steamCooldownMs' },
 			'slider-timeout': { id: 'steamCooldownMs' }, 'details-copy': {}, 'details-copied': {}, 'details-copy-blocked': {},
 			'details-failed': { message: 'No' }, 'details-clear': {}, 'details-cleared': {}, 'details-clear-failed': { message: 'No' },
+			'use-defaults': {}, 'defaults-done': {}, 'defaults-failed': { message: 'No' },
 		};
 
 		expect( types.filter( ( type ) => !( type in samples ) ), 'a new kind of event needs a sample here' ).toEqual( [] );
@@ -103,6 +104,31 @@ test.describe( 'settings that couldn\'t be read', () =>
 		}, [ types, samples ] );
 
 		expect( asked ).toEqual( [] );
+	} );
+
+	test( 'the one thing a click can still do is use the defaults in this browser, once at a time', async() =>
+	{
+		const { state, effects } = await Feed( page, [ Unreadable, { type: 'use-defaults' }, { type: 'use-defaults' } ] );
+
+		expect( effects ).toEqual( [ { useDefaults: true } ] );
+		expect( state.syncBusy ).toBe( true );
+	} );
+
+	test( 'using the defaults says sync is off and where your synced settings are, or why it couldn\'t', async() =>
+	{
+		const done = await Feed( page, [ Unreadable, { type: 'use-defaults' }, { type: 'defaults-done' } ] );
+		expect( done.state ).toMatchObject( { syncBusy: false, switchOn: false } );
+		expect( done.effects ).toContainEqual( { focus: 'tab-shortcuts' } );
+		expect( done.effects ).toContainEqual( expect.objectContaining( { status: expect.stringMatching( /^Sync turned off\. .*synced ones are still there/ ) } ) );
+
+		const failed = await Feed( page, [ Unreadable, { type: 'use-defaults' }, { type: 'defaults-failed', message: 'No' } ] );
+		expect( failed.state.syncBusy ).toBe( false );
+		expect( failed.effects ).toContainEqual( { status: 'Couldn\'t switch to the defaults: No', error: true } );
+	} );
+
+	test( 'with the settings readable, the defaults button does nothing', async() =>
+	{
+		expect( ( await Feed( page, [ { type: 'use-defaults' } ] ) ).effects ).toEqual( [] );
 	} );
 
 	test( 'the next read that works lets everything go again', async() =>
@@ -287,7 +313,7 @@ test.describe( 'with the key recorder', () =>
 	{
 		const { effects, view } = await FeedAll( page, [ { type: 'click', id: 'wishlist', byKeyboard: false }, Key( 'KeyQ' ) ] );
 
-		expect( effects.filter( ( effect ) => 'status' in effect ) ).toEqual( [ { status: 'Press the new shortcut for Wishlist, or Esc to cancel' }, { status: 'Q is already used by Store. Pick another key.', spokenOnly: true } ] );
+		expect( effects.filter( ( effect ) => 'status' in effect ) ).toEqual( [ { status: 'Press the new shortcut for Wishlist, or Esc or Tab to cancel' }, { status: 'Q is already used by Store. Pick another key.', spokenOnly: true } ] );
 		expect( view.wishlist.error ).toBe( 'Q is already used by Store. Pick another key.' );
 	} );
 
@@ -295,7 +321,7 @@ test.describe( 'with the key recorder', () =>
 	{
 		const { effects } = await FeedAll( page, [ { type: 'click', id: 'ignore', byKeyboard: false }, Key( 'Escape', 'Escape' ) ] );
 
-		expect( effects ).toEqual( [ { status: 'Press the new shortcut for Ignore, or Esc to cancel' }, { armStatus: 3000 }, { status: '' } ] );
+		expect( effects ).toEqual( [ { status: 'Press the new shortcut for Ignore, or Esc or Tab to cancel' }, { armStatus: 3000 }, { status: '' } ] );
 	} );
 
 	test( 'a switch or the cooldown slider is saved through the page too', async() =>
@@ -314,7 +340,7 @@ test.describe( 'with the key recorder', () =>
 		] );
 
 		const said = effects.filter( ( effect ) => !( 'armStatus' in effect ) );
-		expect( said.slice( 0, 3 ) ).toMatchObject( [ { status: 'Press the new shortcut for Follow, or Esc to cancel' }, { status: '' }, { change: { shortcut: { id: 'follow', value: { code: 'KeyF', ctrl: true } } } } ] );
+		expect( said.slice( 0, 3 ) ).toMatchObject( [ { status: 'Press the new shortcut for Follow, or Esc or Tab to cancel' }, { status: '' }, { change: { shortcut: { id: 'follow', value: { code: 'KeyF', ctrl: true } } } } ] );
 
 		// The row shows the warning, so it's only added for screen readers, after "Saved"
 		expect( said[ 3 ] ).toEqual( { status: 'Saved', spokenExtra: 'Ctrl + F is also the browser\'s shortcut to find in the page. On SteamDB popups and the Steam store, it does Follow instead.' } );
@@ -351,7 +377,7 @@ test.describe( 'with the key recorder', () =>
 		] );
 
 		expect( view.store ).toEqual( { text: 'Q', label: 'Store shortcut: Q. Click to change', recording: false, off: false, canClear: true, error: '', warning: '' } );
-		expect( view.follow ).toMatchObject( { text: 'Ctrl + …', label: 'Follow: press the new shortcut, or Esc to cancel', recording: true, canClear: false } );
+		expect( view.follow ).toMatchObject( { text: 'Ctrl + …', label: 'Press the new shortcut for Follow, or Esc or Tab to cancel', recording: true, canClear: false } );
 	} );
 } );
 
@@ -456,7 +482,7 @@ test.describe( 'the page around the shortcuts', () =>
 			PageView( SettingsPage( SETTINGS_PAGE_START, { type: 'stored', syncOn: true, readError: 'No' } ).state ),
 		] );
 
-		expect( fresh ).toEqual( { locked: false, unreadable: '', sync: { checked: false, disabled: false, questionHidden: true, answersDisabled: false }, reset: { text: 'Reset to defaults', armed: false, disabled: false } } );
+		expect( fresh ).toEqual( { locked: false, unreadable: '', useDefaults: { disabled: false }, sync: { checked: false, disabled: false, questionHidden: true, answersDisabled: false }, reset: { text: 'Reset to defaults', armed: false, disabled: false } } );
 		expect( armed.reset ).toEqual( { text: 'Click again to reset', armed: true, disabled: false } );
 		expect( unreadable ).toMatchObject( { locked: true, unreadable: expect.stringMatching( /^Couldn't read your settings/ ), sync: { disabled: true }, reset: { disabled: true } } );
 	} );

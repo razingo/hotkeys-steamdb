@@ -4,6 +4,8 @@ A browser extension that adds keyboard shortcuts to the **Store**, **Wishlist**,
 
 Hover over a game, press a key, done. No more moving the mouse into the popup and overshooting it so it disappears.
 
+It isn't in the browser stores yet: [install it from GitHub](#install).
+
 It also works on the Steam store. On game pages, <kbd>W</kbd>, <kbd>E</kbd>, <kbd>R</kbd> and <kbd>T</kbd> press Steam's own Wishlist, Follow and Ignore buttons (<kbd>T</kbd> is Ignore: played elsewhere). Almost everywhere else on the store (the front page, store lists, recommendations, sale pages such as Specials) you can hover over a game and press <kbd>Q</kbd>, <kbd>W</kbd> or <kbd>R</kbd>. It does nothing on any other site.
 
 [![Tests](https://github.com/razingo/hotkeys-steamdb/actions/workflows/tests.yml/badge.svg)](https://github.com/razingo/hotkeys-steamdb/actions/workflows/tests.yml) [![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-support-FFDD00?logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/razingo)
@@ -67,7 +69,7 @@ The extension isn't in the browser stores yet. Until it is, download it from Git
 2. Open `chrome://extensions` (or `edge://extensions`).
 3. Turn on **Developer mode**.
 4. Click **Load unpacked** and choose that folder (the one that contains `manifest.json`).
-5. If a key does nothing in a steamdb.info or Steam store tab that was already open, reload it.
+5. If a key does nothing in a steamdb.info or Steam store tab the browser had put to sleep, reload it.
 
 Keep the folder where it is: the browser loads the extension from it. To update, download the new ZIP from Releases, replace the folder's files with it, click the reload icon on the extension's card, then refresh open steamdb.info and Steam store tabs. Steam tabs keep running the previous version of `steam-page-click.js` until they're refreshed.
 
@@ -90,17 +92,17 @@ See the [changelog](CHANGELOG.md).
 
 Click the extension's toolbar icon, or open its **Options** from the extensions page.
 
-<img src="docs/settings-popup.png" alt="The settings popup: the Store, Wishlist, Follow, Ignore and Ignore: played elsewhere shortcuts on Q, W, E, R and T, each with a button to turn it off, and the other settings below" width="280">
+<img src="docs/settings-popup.png" alt="The settings window: the Store, Wishlist, Follow, Ignore and Ignore: played elsewhere shortcuts on Q, W, E, R and T, each with a button to turn it off, and the other settings below" width="280">
 
 - **Change a shortcut:** click it and press the new key or combination. <kbd>Esc</kbd> or <kbd>Tab</kbd> cancels.
 - **Turn a shortcut off:** press <kbd>Backspace</kbd> or <kbd>Delete</kbd> while it's waiting for a key, or click **×**.
-- **Browser shortcuts:** ones the browser or your system keeps for itself, such as <kbd>Ctrl</kbd> + <kbd>T</kbd> or <kbd>Ctrl</kbd> + <kbd>W</kbd> (<kbd>Cmd</kbd> on a Mac), can't be used. Common ones such as <kbd>Ctrl</kbd> + <kbd>F</kbd> or <kbd>Space</kbd> can, but you'll see a warning: on SteamDB popups and the Steam store they do this extension's action instead of the browser's. The list knows the differences between Windows, Linux and Mac, and between Chrome and Firefox.
+- **Browser shortcuts:** some keys belong to your browser or system, such as <kbd>Ctrl</kbd> + <kbd>T</kbd> or <kbd>Ctrl</kbd> + <kbd>W</kbd> (<kbd>Cmd</kbd> on a Mac), and can't be used. Others, such as <kbd>Ctrl</kbd> + <kbd>F</kbd> or <kbd>Space</kbd>, can be used but show a warning: on SteamDB's game popups and the Steam store, this extension takes them over. The list knows the differences between Windows, Linux and Mac, and between Chrome and Firefox.
 - **Shortcuts that won't work on this computer:** shortcuts that came in through sync are checked too. If one can't work here, its row says why and what to do: a key the browser keeps for itself, two actions on the same key (the one higher in the list wins), or a <kbd>Cmd</kbd> shortcut from a Mac, which usually does nothing on Windows or Linux. A shortcut shown in red does nothing until you change it.
   Nothing is changed for you, so it still works when you're back on the Mac.
 - **Open the store page in a background tab:** on by default, so you stay on the page you're on. Off switches to the new tab.
 - **Also on the Steam store:** turn the shortcuts on Steam's own pages on or off.
 - **Change the cooldown:** off, Wishlist, Follow and both Ignores wait 0.5 seconds before they work again. Turn it on and a slider appears to pick your own, from 0.25 to 2 seconds. It's saved a moment after you stop moving it. Turning it off goes back to 0.5 seconds and keeps your pick for next time.
-- **Sync settings between your browsers:** on by default, using your browser's sync when that's turned on. Turn it off to keep this browser's shortcuts to itself; the setting is per browser. When you turn it back on and the synced settings differ from this browser's, it asks which ones to keep.
+- **Sync settings between your browsers:** on by default, using your browser's sync when that's turned on. Turn it off to keep this browser's shortcuts to itself; the setting is per browser. When you turn it back on and the synced settings differ from this browser's, it asks which ones to keep. If the synced settings ever can't be read, the settings page offers **Use the defaults in this browser**: sync turns off here and your synced settings are left as they are, for when you turn it back on.
 - **Reset to defaults** restores Q / W / E / R / T and the other settings, the cooldown included. Sync stays as it is. It asks for a second click first.
 - The **About** tab and the buttons at the bottom link to this repository and to Buy Me a Coffee. The About tab also has **Copy details for a bug report**, see Troubleshooting.
 
@@ -108,18 +110,22 @@ Settings save immediately and apply to open tabs without reloading.
 
 ## Privacy
 
-The extension collects no data and sends no requests of its own. On Steam's pages it only presses Steam's own buttons and menus, or calls the functions Steam's own menus use, so Steam receives exactly the requests it would get if you clicked. A web page can't press your shortcuts for you: only keys you pressed count. Your shortcut settings are stored with your browser's extension storage. So are your last 10 shortcut presses and what came of them (when, on which of the two sites, which shortcut, and the result, with no links or games), only in this browser and never synced, for the bug report details on the About tab. **Clear the shortcut presses** there deletes them.
+The extension collects no data and sends no requests of its own. On Steam it only presses Steam's own buttons and menus, or uses the same options Steam's own menus use, so Steam sees the same requests as if you had clicked. A web page can't press your shortcuts for you: only keys you pressed count. Your shortcut settings are stored with your browser's extension storage. So are your last 10 shortcut presses and what came of them (when, on which of the two sites, which shortcut, and the result, with no links or games), only in this browser and never synced, for the bug report details on the About tab. **Clear the shortcut presses** there deletes them.
+
+What a page on those two sites can notice: that a key you pressed was taken by a shortcut, and for that one press, which action it was and whether it flashed blue or amber. It can't see your settings, your other shortcuts or the presses kept for the bug report. The part that clicks inside Steam's own page doesn't run where you sign in, pay or change your account.
 
 Permissions:
 
 | Permission | Why |
 |------------|-----|
 | `storage` | Save your shortcut settings, and your last 10 shortcut presses for bug reports (this browser only) |
-| `scripting`, and host permissions for the same two sites | Only on a fresh install in Chrome: add the shortcuts to steamdb.info and Steam store tabs that were already open, so you don't have to reload them. Chrome needs host permissions to find those tabs; they cover only the two sites the content scripts already run on, and add no install warning |
+| `scripting`, and host permissions for the same two sites | Only on a fresh install in Chrome: lets the shortcuts work in steamdb.info and Steam store tabs that were already open. Chrome needs host permissions to find those tabs. They cover only those two sites and add no install warning |
 | Content script on `https://steamdb.info/*` | Listen for the shortcuts on SteamDB pages |
 | Content script on `https://store.steampowered.com/*` | Listen for the shortcuts on Steam store pages |
 
 It also opens new tabs, but only for `https://store.steampowered.com/` pages.
+
+Found a security problem? Please report it privately, see [SECURITY.md](SECURITY.md).
 
 ## Contributing
 
@@ -134,7 +140,7 @@ How it finds games on each page, how the code is organised, how to run the tests
 - You're on steamdb.info with the popup open, or on the Steam store with the mouse over a game (or on a game's page) while signed in to Steam, and you're not typing in a text field.
 - The part of the store you're on offers that action. Sale pages have no Ignore, Follow works on game pages and on boxes with their own Follow button, and "Played on Another Platform" only works on game pages.
 - If only <kbd>Q</kbd> works, and the game flashes amber when you press the others, your Steam account has to be linked to SteamDB and the SteamDB extension installed (see Requirements).
-- If it still doesn't work, the site may have changed its buttons. Please open an issue. In the settings, the **About** tab's **Copy details for a bug report** button gives you text to paste into it: which shortcuts are active and why your last 10 shortcut presses did or didn't work, each with its reason in plain words. It stays on your computer until you paste it.
+- If it still doesn't work, the site may have changed its buttons. Please open an issue. In the settings, the **About** tab's **Copy details for a bug report** button gives you text to paste into it: which shortcuts are active and why your last 10 shortcut presses did or didn't work, each with its reason in plain words and the time to the minute. It stays on your computer until you paste it.
 
 **A key flashes amber and does nothing.** Most often it's the cooldown: the key was pressed too soon after the one before. Wait a moment and press it again. The bug report details say "the cooldown" next to that press. If Steam starts refusing requests (the "not valid JSON" error above), turn on **Change the cooldown** in the settings and give it a longer one.
 

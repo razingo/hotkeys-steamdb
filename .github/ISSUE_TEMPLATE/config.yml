@@ -1,0 +1,6 @@
+# New issues start from one of the forms, so the questions that help get asked. A security problem is reported privately.
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security problem privately
+    url: https://github.com/razingo/hotkeys-steamdb/security/advisories/new
+    about: Not as a public issue, please. Only you and the maintainer can see it there.

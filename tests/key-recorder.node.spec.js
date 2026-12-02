@@ -45,6 +45,31 @@ const Feed = ( page, events ) => page.evaluate( ( events ) =>
 	return { state, effects, handled };
 }, events );
 
+// A key the recorder saves but the settings then throw away would quietly turn back into the default
+test( 'every key the recorder saves is kept as it is when the settings are read back', async() =>
+{
+	const keys = [ [ 'KeyG' ], SPACE, [ 'Numpad7', '7' ], [ 'Quote', 'Dead' ], [ 'Slash', 'Unidentified' ], [ 'F7', 'F7' ], [ 'ArrowLeft', 'ArrowLeft' ],
+		[ 'MediaTrackPrevious', 'MediaTrackPrevious' ], [ 'Escape', 'Escape', { shiftKey: true } ], [ 'KeyQ', 'q', { ctrlKey: true, altKey: true, shiftKey: true } ] ];
+	const saved = [];
+
+	for( const [ code, key, modifiers ] of keys )
+	{
+		saved.push( ...( await Feed( page, [ Click( 'follow' ), Down( code, key, modifiers ) ] ) ).effects.map( ( effect ) => effect.shortcut ) );
+	}
+
+	expect( saved ).toHaveLength( keys.length );
+	const read = await page.evaluate( ( saved ) => saved.map( ( shortcut ) => NormalizeSettings( { shortcuts: { follow: shortcut } } ).shortcuts.follow ), saved );
+	expect( read ).toEqual( saved );
+} );
+
+test( 'a key whose name is too long to keep is refused, not saved and lost later', async() =>
+{
+	const { effects, state } = await Feed( page, [ Click( 'follow' ), Down( 'LaunchApp1', 'A'.repeat( 40 ) ) ] );
+
+	expect( effects ).toEqual( [] );
+	expect( state.refused.follow ).toMatch( /^This key can't be used/ );
+} );
+
 test( 'clicking a row starts waiting, a key saves it and stops waiting', async() =>
 {
 	const { state, effects } = await Feed( page, [ Click( 'follow' ), Down( 'KeyG' ) ] );
@@ -91,6 +116,15 @@ test( 'modifiers on their own show a preview, and letting go of them goes back t
 	expect( released.state ).toMatchObject( { waiting: 'follow', preview: null } );
 } );
 
+test( 'letting go of one modifier while holding another shows the one still held', async() =>
+{
+	const both = [ Click( 'follow' ), Down( 'ControlLeft', 'Control', { ctrlKey: true } ), Down( 'ShiftLeft', 'Shift', { ctrlKey: true, shiftKey: true } ) ];
+	expect( ( await Feed( page, both ) ).state.preview ).toEqual( { ctrl: true, alt: false, shift: true, meta: false } );
+
+	const partly = await Feed( page, [ ...both, Up( 'ShiftLeft', 'Shift', { ctrlKey: true } ) ] );
+	expect( partly.state ).toMatchObject( { waiting: 'follow', preview: { ctrl: true, alt: false, shift: false, meta: false } } );
+	expect( partly.effects ).toEqual( [] );
+} );
 test( 'a refused key says why on its row, until the row is clicked again', async() =>
 {
 	// Q belongs to Store
@@ -207,4 +241,48 @@ test( 'a dead key is named after its key, not "Dead"', async() =>
 	const { effects } = await Feed( page, [ Click( 'follow' ), Down( 'Backquote', 'Dead' ) ] );
 
 	expect( effects ).toMatchObject( [ { save: 'follow', shortcut: { code: 'Backquote', label: '`' } } ] );
+} );
+// Only plain Tab and Shift + Tab move focus. With Ctrl, Alt or the Windows key (Cmd) it's a key like any other.
+test( 'Tab with Ctrl, Alt or Meta is judged like any key, not taken as leaving the row', async() =>
+{
+	for( const modifier of [ 'ctrlKey', 'altKey', 'metaKey' ] )
+	{
+		const judged = await page.evaluate( ( modifier ) =>
+		{
+			const waiting = RecordKey( RECORDER_START, { type: 'click', id: 'follow', byKeyboard: false }, DEFAULT_SETTINGS ).state;
+			return RecordKey( waiting, { type: 'keydown', code: 'Tab', key: 'Tab', ctrlKey: false, altKey: false, shiftKey: false, metaKey: false, [ modifier ]: true }, DEFAULT_SETTINGS );
+		}, modifier );
+
+		expect( judged.judged, modifier ).not.toBeNull();
+		expect( judged.handled, modifier ).toBe( true );
+	}
+} );
+
+test( 'Shift + Escape is saved as a shortcut, not taken as cancelling', async() =>
+{
+	const { effects } = await Feed( page, [ Click( 'follow' ), Down( 'Escape', 'Escape', { shiftKey: true } ) ] );
+
+	expect( effects ).toEqual( [ { save: 'follow', shortcut: { code: 'Escape', label: 'Escape', ctrl: false, alt: false, shift: true, meta: false } } ] );
+} );
+
+test( 'holding CapsLock or Fn on its own only shows the preview, nothing is saved', async() =>
+{
+	for( const key of [ 'CapsLock', 'Fn' ] )
+	{
+		const { state, effects } = await Feed( page, [ Click( 'follow' ), Down( key, key ) ] );
+
+		expect( effects, key ).toEqual( [] );
+		expect( state, key ).toMatchObject( { waiting: 'follow', preview: { ctrl: false, alt: false, shift: false, meta: false } } );
+	}
+} );
+
+// Some layouts report the key under / as "Dead" or "Unidentified"
+test( 'a dead or unidentified key on the / key is named /', async() =>
+{
+	for( const key of [ 'Dead', 'Unidentified' ] )
+	{
+		const { effects } = await Feed( page, [ Click( 'follow' ), Down( 'Slash', key ) ] );
+
+		expect( effects, key ).toMatchObject( [ { save: 'follow', shortcut: { code: 'Slash', label: '/' } } ] );
+	}
 } );

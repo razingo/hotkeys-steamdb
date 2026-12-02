@@ -9,19 +9,19 @@ The extension (everything that goes into the ZIP):
 | File | Purpose |
 |------|---------|
 | `manifest.json` | Extension manifest (Manifest V3, Chrome and Firefox) |
-| `shared.js` | The facts about the extension: the shortcut list and default keys, the other settings (`SETTINGS`), how long the cooldowns are, what a stored setting may be (a synced shortcut is rebuilt from its six fields, and one with a very long key name or label keeps its default), the results a press can end as (`KEY_RESULT_KINDS`: who makes each, and which ones collapse into one line in the bug report), the open-store message and which links it may open (https, the Steam store host, no username or port). Most other scripts use it, and `background.js` uses only this |
-| `rulebook.js` | Which keys can be used and which the browser keeps for itself on each OS and browser, who wins a shared key, how keys are named, and which action a key press is |
+| `shared.js` | The facts about the extension: the shortcut list and default keys, the other settings (`SETTINGS`), how long the cooldowns are, what a stored setting may be (a synced shortcut is rebuilt from its six fields, and keeps its default unless `IsStorableShortcut` says the recorder could have saved it: a short key name, a label you can see, not a modifier alone or a bare Escape, Backspace or Delete; the rulebook refuses a new key by the same check, so nothing saved is thrown away later; `PlainText` is the rule for anything read back into the bug report), the results a press can end as (`KEY_RESULT_KINDS`: who makes each, and which ones collapse into one line in the bug report), the open-store message and which links it may open (https, the Steam store host, no username or port). Most other scripts use it, and `background.js` uses only this |
+| `rulebook.js` | Which keys can be used and which the browser keeps for itself on each OS and browser, who wins a shared key, how keys are named, and which action a key press is. The browser's own shortcuts are one hand-written list (`BROWSER_SHORTCUTS`), taken apart once when the script loads; a test checks it's written the same way throughout |
 | `store.js` | Everything kept in extension storage: the settings (loading, saving, sync) and the last few shortcut presses for bug reports |
 | `hover-target.js` | Finds the game under the mouse on steamdb.info and the Steam store, and how each shortcut works there. `content.js` tells it which of the two sites it's on. It would rather find nothing than press the wrong game's button: a button counts only when it sits in the hovered game's own box, never in text people wrote (a description or a review), and a sale tile without Steam's button ids falls back to the English words on the button |
 | `key-press.js` | Decides whether a key press counts and as which shortcut (not while typing in a text box, say), then what it does: whether Steam is turned on, what's under the mouse, the cooldown, the flash and what's recorded, whether a store tab opens in the background (your setting, carried in the plan), and on steamdb.info whether to wait for a popup that's being redrawn. `PressSession` remembers what a tab needs between presses (when each cooldown last started, whether a Steam request is still waiting for its answer, when a popup was last seen, which shortcuts are active for the current settings) and takes a press from the key to carrying it out (`Press`, which hands the plan to `PageBridge.Perform` with the page's own parts from `content.js` and joins the cooldown's start and finish to it), including that wait and a record for a press that is dropped during it. Never touches the page, so it's tested with plain objects and a pretend clock |
-| `page-bridge.js` | How `content.js` and Steam's page talk: the event names, the answers and the attributes. Decides what an answer from Steam's page or from `background.js` means for a press (what to record, what to flash, how long to wait) and follows each press until it's answered. `Perform` carries out a press plan in order (hold the key, start the cooldown, flash, begin the record, run it, record how it went) and refuses a way of running it doesn't know, before anything is done. `SendEvent` and `OpenStore` are the two ways a press goes out. The page's own edges (listening for answers, dispatching the event, messaging `background.js`, opening a tab) are handed in by `content.js`. Steam's page and `background.js` answer in different words, but one state machine keeps time for both (`Step` and `StoreStep` only say what an answer means). Never touches the page, so it's tested with plain objects and a pretend clock |
+| `page-bridge.js` | How `content.js` and Steam's page talk: the event names, the answers and the attributes. Decides what an answer from Steam's page or from `background.js` means for a press (what to record, what to flash, how long to wait) and follows each press until it's answered. `Perform` carries out a press plan in order (hold the key, start the cooldown, flash, begin the record, run it, record how it went) and refuses a way of running it doesn't know, before anything is done. `SendEvent` and `OpenStore` are the two ways a press goes out, and `NewPressId` gives each press the id that ties its answer and its record together. The page's own edges (listening for answers, dispatching the event, messaging `background.js`, opening a tab) are handed in by `content.js`. Steam's page and `background.js` answer in different words, but one state machine keeps time for both (`Step` and `StoreStep` only say what an answer means). Never touches the page, so it's tested with plain objects and a pretend clock |
 | `content.js` | Runs on steamdb.info and the Steam store: listens for the shortcuts (only keys you pressed, not key events a page fires itself, and typing counts inside a shadow root too), hands each to the press session and carries out what comes back (while your settings can't be read it leaves your keys alone, as before they load, rather than use the defaults, which would bring back a shortcut you turned off), including telling it when the page changes while it waits for SteamDB's redrawn popup. It hands the page's own parts (the key event, the flash, the log, Steam's page, messages, new tabs) to `PageBridge.Perform`, which decides what happens and in what order |
-| `steam-page-click.js` | Runs in the Steam store page's own context and does the clicking for `content.js` |
+| `steam-page-click.js` | Runs in the Steam store page's own context and does the clicking for `content.js`. Not on the pages where you sign in, pay or change your account (`exclude_matches` in the manifest, which `background.js` follows too) |
 | `background.js` | Opens the store page in a new tab, for Steam store links only, and after a fresh install adds the content scripts to tabs that were already open (Chrome only; Firefox does it itself) and opens the settings page with a short welcome. Uses only `shared.js` |
 | `options.html`, `options.css`, `options.js`, `tabs.js` | Settings page and toolbar popup. `tabs.js` only switches tabs (click, arrow keys, Home and End). Messages show on a line stuck to the bottom of the window, so they're in view in the popup too. The page is dark on purpose, like the Steam client and store it sits next to, so there's no light mode to keep up. Every colour, shadow, font size, spacing step, the knob size and the colour-change time are tokens at the top of options.css, and the switch's size and slide follow the knob token (tests/contrast.node.spec.js checks no colour, font size or spacing is written anywhere else, and that every text colour is readable on what it sits on) |
 | `key-recorder.js` | The key recorder: what happens while a shortcut row waits for a new key (reading it off the keyboard, refusing, cancelling, ignoring a key that's still held down) |
-| `settings-page.js` | Everything else the settings page decides: the switches and the cooldown slider (including when a moved slider is saved: once it's let go, or 0.4 seconds after the last move), the sync switch and its "which settings to keep?" question, Reset's two clicks, the About tab's buttons, what the status line says and what each shortcut row shows and tells a screen reader. It passes key events to the recorder. When the settings can't be read, it says so and nothing can be changed until they can, so the defaults are never taken for yours |
-| `diagnostics.js` | The About tab's bug report details, gathered straight from storage, so they say when something couldn't be read. Each shortcut press is explained with its sentence from `KEY_RESULTS`, which lives there because only the bug report uses it |
+| `settings-page.js` | Everything else the settings page decides: the switches and the cooldown slider (including when a moved slider is saved: once it's let go, or 0.4 seconds after the last move), the sync switch and its "which settings to keep?" question, Reset's two clicks, the About tab's buttons, what the status line says and what each shortcut row shows and tells a screen reader. It passes key events to the recorder. When the settings can't be read, it says so and nothing can be changed until they can, so the defaults are never taken for yours. The one way out is a click on "Use the defaults in this browser" (`SettingsStore.useDefaultsHere`), which turns sync off here and leaves the synced settings alone |
+| `diagnostics.js` | The About tab's bug report details, gathered straight from storage, so they say when something couldn't be read. Each shortcut press is explained with its sentence from `KEY_RESULTS`, which lives there because only the bug report uses it. Press times go in to the minute |
 | `icons/` | Extension icons (16, 32, 48 and 128 px) |
 | `LICENSE` | MIT license |
 
@@ -29,12 +29,12 @@ Around it (not part of the extension):
 
 | File | Purpose |
 |------|---------|
-| `README.md`, `CHANGELOG.md` | What the extension does and how to install it, and what changed in each version |
-| `docs/` | Screenshots for this README. `settings-popup.png` is taken by `npm run readme-image` (`tests/readme-image.spec.js`) |
+| `README.md`, `CHANGELOG.md`, `SECURITY.md` | What the extension does and how to install it, what changed in each version, and how to report a security problem privately |
+| `docs/` | This document, and the screenshots for the README. `settings-popup.png` is taken by `npm run readme-image` (`tests/readme-image.spec.js`) |
 | `build.ps1` | Builds the ZIP for the browser stores in `dist/`, unpacked in `dist/extension` too, and removes older builds there. The files come from what `manifest.json` and `options.html` load, plus the license |
 | `bump.ps1` | Raises the version in `manifest.json`, the bug report form and `CHANGELOG.md`, and stops without changing anything if one of them can't be updated |
-| `tests/`, `playwright.config.js`, `package.json`, `package-lock.json` | Automated tests and the exact versions of the test tools |
-| `.github/` | The bug report and idea forms, and two workflows: one runs the tests on every pull request and every push to `main`, the other makes the GitHub release when a version tag is pushed |
+| `tests/`, `playwright.config.js`, `package.json`, `package-lock.json`, `jsconfig.json` | Automated tests, the exact versions of the test tools, and the type check's settings |
+| `.github/` | The bug report and idea forms (`config.yml` turns off blank issues and links the private security report), and two workflows: one runs the tests on every pull request and every push to `main`, the other makes the GitHub release when a version tag is pushed |
 | `.gitignore`, `.gitattributes` | Keep builds and test output out of git, and line endings consistent |
 
 ## How the files depend on each other
@@ -50,13 +50,26 @@ Around it (not part of the extension):
   - `hover-target.js` decides everything that can be read from the page's markup (for a capsule, it finds the ⋯ button the event goes to), so `steam-page-click.js` only checks what only the page can see, such as Steam's own wishlist functions.
   - A page test sends every event `page-bridge.js` can send to the real `steam-page-click.js` and checks each one is answered, so the two sides can't drift apart.
 - **`content.js` and `background.js`** talk through one message, `open-store`, to open a store page in a new tab. `StoreRequest` and `IsStoreRequest` in `shared.js` make and recognise it, and both sides check the link with `IsSteamStoreLink`. `page-bridge.js` decides what its answer means, the same way as for Steam's page: the game flashes once, when the answer comes, blue if a tab opened. If `background.js` says no, or its answer is lost or doesn't come within a second, nothing more opens and the game flashes amber; only when the extension can't be reached at all (a tab left open during an update) does `content.js` open the page itself. The tests run the real `background.js` behind the pretend extension API, see `tests/store-opener.spec.js`.
+- **What Steam's or SteamDB's own scripts can see** of all this: the page events and their answers, the two attributes (a random press id, nothing that points to you) and the flash on the game. Not your settings, the key log or anything in extension storage, and they can't press a shortcut themselves: `content.js` only takes key presses the browser marks as yours (`isTrusted`).
 - **A new effect from `SettingsPage`** needs a branch in `Dispatch` in `options.js`, which throws on an effect it doesn't know. `tests/package-scripts.node.spec.js` checks that the two lists are the same.
 - **A new setting** is one line in `SETTINGS` in `shared.js` plus a switch or a slider with `data-setting` in `options.html`; `options.js` wires either one up by itself (a slider gets its range from its entry, and shows only while the switch it needs is on). The defaults, loading, the sync comparison and the bug report details all come from that list.
-- **A new shortcut action** is one entry in `SHORTCUT_ACTIONS` in `shared.js`, with its `defaultKey` and cooldown group (the default settings are built from the list), plus a way for `hover-target.js` to find it on the page.
+- **A new shortcut action** is one entry in `SHORTCUT_ACTIONS` in `shared.js`, with its `defaultKey` and cooldown group (the default settings are built from the list), plus a way for `hover-target.js` to find it on the page. A slider that sets a cooldown group's length says so with `cooldownGroup`, and `CooldownsOf` picks it up.
 - **Two actions on one key:** the order of `SHORTCUT_ACTIONS` decides which one wins, and only `rulebook.js` applies it: `ActionForKey` for key presses (through `KeyGate` in `key-press.js`), `JudgeSettings` for the settings page's rows and `JudgeNewKey` for a key just recorded in `settings-page.js`.
-- **`build.ps1`** works out the files that go into the ZIP from `manifest.json` and everything `options.html` loads itself (scripts, stylesheet, images, fonts), so a new file only needs adding where it's loaded. The same files always give the same ZIP, byte for byte. The tests run the build first (`tests/global-setup.js`) and load every extension file from `dist/extension`, so a file the build leaves out breaks them. `tests/package-build.node.spec.js` also lists the files the ZIP should hold, so a new one is added there on purpose.
+- **`build.ps1`** works out the files that go into the ZIP from `manifest.json` and everything `options.html` loads itself (scripts, stylesheet, images, fonts), so a new file only needs adding where it's loaded. The same files always give the same ZIP, byte for byte, and the release counts on that: it builds again and checks the SHA-256 against the tested ZIP before signing. The tests run the build first (`tests/global-setup.js`) and load every extension file from `dist/extension`, so a file the build leaves out breaks them. `tests/package-build.node.spec.js` also lists the files the ZIP should hold, so a new one is added there on purpose.
 - **The version** lives in `manifest.json`. The newest heading in `CHANGELOG.md` and the version example in the bug report form have to match it; `bump.ps1` changes all three, and the tests fail while the new CHANGELOG section is still empty.
 - **The default keys** live in `shared.js`, as each action's `defaultKey`. The README's shortcut table and its "Reset to defaults" line list them too, and so do the bug report form's shortcut choices, such as "Store (Q)". The settings page names the shortcuts rather than keys, so it stays right when you change them.
+- **A new result a press can end as** is an entry in `KEY_RESULT_KINDS` in `shared.js` (who makes it, and whether repeats collapse into one record), a sentence in `KEY_RESULTS` in `diagnostics.js`, and the name in the list of whoever makes it (`DecidePress.RESULTS` in `key-press.js`, or `PageBridge.RESULTS` in `page-bridge.js`).
+- **A new kind of Steam page** is a finder in `hover-target.js` (the numbered list at the top says which one wins), using a way of pressing that `page-bridge.js` knows (`HOW`), plus a handler in `steam-page-click.js` if it needs one. It gets a mock page in `tests/pages/` and tests in `tests/hover-target.spec.js`, a saved real page in `tests/fixtures/` when there's one to save, and a line in the bug report form's "Where did it happen?".
+- **Everything one action touches**, for a new one or a renamed one: its entry in `SHORTCUT_ACTIONS` (name, description, default key, cooldown group), how `hover-target.js` finds its button on each kind of page, its row in `HOW` in `page-bridge.js`, the README's shortcut table, the bug report form's shortcut choices, and the "not-here" sentence in `KEY_RESULTS` if some pages don't have it.
+
+Where each message lives:
+
+| Message | Named in | Sent by | Answered or read by |
+|---------|----------|---------|---------------------|
+| The five page events, and `:done:<id>` / `:unavailable:<id>` | `page-bridge.js` | `content.js`, through `PageBridge.SendEvent` | `steam-page-click.js` |
+| `open-store` | `shared.js` (`StoreRequest`) | `content.js`, through `PageBridge.OpenStore` | `background.js`, with `{ success }` |
+| `settings` and `syncSettings` in extension storage | `store.js` (`SettingsStore`) | the settings page | `SettingsStore.watch` in `content.js` and `options.js` |
+| `recentKeys` in extension storage | `store.js` (`KeyLog`) | `content.js`, one record per press | `diagnostics.js`, for the bug report |
 
 `tests/package-scripts.node.spec.js` checks these links, so changing one side without the other fails the tests. The one it can't check is how `hover-target.js` finds a new action on the page; that needs its own tests on a mock page from `tests/pages/`, in `tests/hover-target.spec.js`.
 
@@ -80,13 +93,29 @@ If SteamDB or Steam change those names or that text, the shortcuts can stop work
 
 ## Development
 
-The extension itself has no dependencies. The tests need [Node.js](https://nodejs.org/) 20 or newer, and PowerShell to build the extension first: Windows PowerShell, which comes with Windows, or [PowerShell 7](https://learn.microsoft.com/powershell/scripting/install/installing-powershell) (`pwsh`) on Mac and Linux.
+The extension itself has no dependencies. The tests need [Node.js](https://nodejs.org/) 24 or newer (`engines` in `package.json`, which GitHub's workflows read too), and PowerShell to build the extension first: Windows PowerShell, which comes with Windows, or [PowerShell 7](https://learn.microsoft.com/powershell/scripting/install/installing-powershell) (`pwsh`) on Mac and Linux.
 
 ```powershell
-npm install
+npm ci
 npx playwright install chromium firefox
 npm test
 ```
+
+On Linux, `npx playwright install --with-deps chromium firefox` also installs the system libraries the browsers need, as GitHub does.
+
+Running one test file, or one test by part of its name:
+
+```powershell
+npx playwright test tests/rulebook.node.spec.js
+npx playwright test tests/steamdb.spec.js --project=chromium -g "flashes amber"
+```
+
+### Debugging
+
+- **In Chrome:** open `chrome://extensions`, turn on Developer mode, and **Load unpacked** the `dist/extension` folder. The scripts on a page log to that page's console, each line starting with `[Popup Hotkeys for SteamDB]`; most are debug lines, so show the Verbose level. The background script has its own console behind the **service worker** link on the extension's card.
+- **In Firefox:** open `about:debugging#/runtime/this-firefox`, **Load Temporary Add-on** and pick `dist/extension/manifest.json`. **Inspect** opens the background script's console.
+- **The settings popup:** right-click inside it and choose Inspect.
+- **A failing test:** `npx playwright test <file> --headed` shows the browser, and `--debug` steps through it. A failed test keeps a trace in `test-results/`; `npx playwright show-trace <its trace.zip>` replays it.
 
 The tests build the extension first, with `build.ps1`, so they always check what would ship. To build it yourself and run Firefox's add-on validator on it, as GitHub does:
 
@@ -95,16 +124,28 @@ powershell -ExecutionPolicy Bypass -File build.ps1
 npm run lint
 ```
 
+`shared.js`, `store.js` and `rulebook.js` start with `// @ts-check`, so an editor that understands it (VS Code does, through `jsconfig.json`) flags a wrong type as you write. `npm run typecheck` checks them the same way, and so does GitHub before the tests. The `Settings` type is worked out from `SETTINGS`, so a new setting is in it without writing it twice. Other files can start with the same line once they pass.
+
 The picture of the settings popup in the README is taken by a test, so after changing how the page looks, `npm run readme-image` takes it again (`docs/settings-popup.png`). A normal `npm test` leaves it alone.
 
-To make a release: raise the version (`patch` for fixes, `minor` for something new), fill in the new CHANGELOG section, and merge that through a pull request. Then push a tag for the merged commit on `main`:
+### Making a release
 
-```powershell
-powershell -ExecutionPolicy Bypass -File bump.ps1 patch
-```
+`main` is protected by a ruleset: no direct pushes, force pushes or deletes, and the `test` check has to pass, so every change goes in through a pull request.
 
-```powershell
-$version = ( Get-Content manifest.json | ConvertFrom-Json ).version; git tag "v$version"; git push origin "v$version"
-```
+1. On a branch, raise the version (`patch` for fixes, `minor` for something new):
 
-The tag starts `.github/workflows/release.yml`. It checks the tag matches `manifest.json` and the newest CHANGELOG heading and is on `main`, runs the tests (by calling `.github/workflows/tests.yml`, the same workflow every pull request runs), builds the ZIP, signs a build record for it (a GitHub attestation) and publishes the GitHub release with that ZIP and the CHANGELOG section as notes. The build is reproducible (sorted entries, fixed times and permissions, checked by `tests/build.node.spec.js`), so what people download from Releases is the ZIP the tests ran against, byte for byte. Neither workflow keeps the checkout's token after the checkout, and the test job installs with `--ignore-scripts`, so a package can't run code on the runner when it installs. Only the release job has write rights (`contents`, plus the two attestation ones). A tag is the one thing that starts a release, so the repository's settings should protect `v*` tags (a tag ruleset that blocks moving or deleting them, like the one on `main`). That lives on GitHub, not in the code, so nothing here can check it.
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File bump.ps1 patch
+   ```
+
+2. Fill in the new CHANGELOG section. The tests fail while it's empty.
+3. Open a pull request, and merge it once the `test` check passes.
+4. Push a tag for the merged commit on `main`:
+
+   ```powershell
+   git switch main; git pull; $version = ( Get-Content manifest.json | ConvertFrom-Json ).version; git tag "v$version"; git push origin "v$version"
+   ```
+
+5. Watch the release run. It ends with the release published, and its summary shows the ZIP's SHA-256.
+
+The tag starts `.github/workflows/release.yml`. It checks the tag matches `manifest.json` and the newest CHANGELOG heading and is on `main`, runs the tests (by calling `.github/workflows/tests.yml`, the same workflow every pull request runs), builds the ZIP again from a clean checkout and checks its SHA-256 matches the ZIP the tests ran against, signs a build record for it (a GitHub attestation) and publishes the GitHub release with that ZIP and the CHANGELOG section as notes. The build is reproducible (sorted entries, fixed times and permissions, checked by `tests/build.node.spec.js`), so what people download from Releases is the ZIP the tests ran against, byte for byte. Neither workflow keeps the checkout's token after the checkout, and the test job installs with `--ignore-scripts`, so a package can't run code on the runner when it installs, then checks every package's registry signature (`npm audit signatures`). The jobs that can write set up Node without a cache, since a cache is shared with runs that can't. Only the release job has write rights (`contents`, plus the two attestation ones). A tag is the one thing that starts a release, so the repository's settings should protect `v*` tags (a tag ruleset that blocks moving or deleting them, like the one on `main`). That lives on GitHub, not in the code, so nothing here can check it.

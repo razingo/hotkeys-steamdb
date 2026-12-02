@@ -23,6 +23,16 @@ const Run = ( ...events ) =>
 	} );
 };
 
+test( 'two presses never get the same id, and the random part differs', () =>
+{
+	const first = PageBridge.NewPressId();
+	const second = PageBridge.NewPressId();
+
+	expect( first ).not.toBe( second );
+	expect( first.length, 'a random part, not only the time and a counter' ).toBeGreaterThan( 20 );
+	expect( first.split( '-' ).slice( 2 ).join( '-' ), 'the random part' ).not.toBe( second.split( '-' ).slice( 2 ).join( '-' ) );
+} );
+
 test( 'a button answers while it\'s being sent: recorded and flashed straight away, and nothing more to wait for', () =>
 {
 	expect( Run( { sent: true, answer: 'done' } ) ).toEqual( [ { phase: 'answered', record: 'done', flash: true, stop: true } ] );
@@ -94,6 +104,13 @@ test.describe( 'the store opener', () =>
 			{ phase: 'timed-out', settle: 'no-answer', flash: false, stopAfter: 10 * PageBridge.ANSWER_MS },
 			{ phase: 'answered', settle: 'done', stop: true },
 		] );
+	} );
+
+	// Given up already, and now the answer is lost too: the record stays no-answer, and listening stops
+	test( 'an answer lost after giving up changes nothing but stops listening', () =>
+	{
+		expect( RunStore( { sent: true }, { deadline: true }, { lost: true } ).at( -1 ) ).toEqual( { phase: 'answered', stop: true } );
+		expect( Run( { sent: true }, { deadline: true }, { lost: true } ).at( -1 ) ).toEqual( { phase: 'answered', stop: true } );
 	} );
 
 	test( 'in a tab left open while the extension updated, the page opens it directly, and that counts as done', () =>
@@ -351,6 +368,15 @@ test.describe( 'sending with the page\'s edges handed in', () =>
 		Store( lost, () => Promise.reject( new Error( 'port closed' ) ) );
 		await Flush();
 		expect( lost.seen ).toEqual( [ 'amber', 'no-answer' ] );
+	} );
+
+	// An answer with nothing in it isn't a yes
+	test( 'OpenStore: background.js answering with nothing counts as it saying no', async() =>
+	{
+		const edges = Edges();
+		Store( edges, () => Promise.resolve( undefined ) );
+		await Flush();
+		expect( edges.seen ).toEqual( [ 'amber', 'extension-said-no' ] );
 	} );
 
 	test( 'OpenStore: when sending throws (the extension was updated under this tab) the page opens it directly', () =>

@@ -2,7 +2,7 @@
 'use strict';
 
 const { test, expect } = require( '@playwright/test' );
-const { OpenWithContentScript, SettingsWith, KeyResults, FLASH, PAST_COOLDOWN_MS, ANSWER_MS, SHARED, Clicks, KeysSeenByPage } = require( './helpers' );
+const { OpenWithContentScript, SettingsWith, KeyResults, FLASH, PAST_COOLDOWN_MS, ANSWER_MS, SCRIPT_GLOBALS, Clicks, KeysSeenByPage } = require( './helpers' );
 const { SteamStorePage } = require( './pages/steam-game' );
 
 const URL = 'https://store.steampowered.com/app/730/CounterStrike_2/';
@@ -44,8 +44,8 @@ test( 'the page answers each press, and the button flashes blue once it has', as
 test( 'steam-page-click.js answers every event page-bridge.js can send, named after the press, and ignores what is not an element', async( { page } ) =>
 {
 	await OpenWithContentScript( page, { url: URL, html: SteamStorePage() } );
-	const { EVENTS, ATTRIBUTES } = SHARED.PageBridge;
-	const AnswerEvent = ( answer, id ) => SHARED.PageBridge.AnswerEvent( answer, id );
+	const { EVENTS, ATTRIBUTES } = SCRIPT_GLOBALS.PageBridge;
+	const AnswerEvent = ( answer, id ) => SCRIPT_GLOBALS.PageBridge.AnswerEvent( answer, id );
 
 	// Nothing here can really be done (no Steam functions, no menus), so every answer is "unavailable", which is still an
 	// answer. The ones that wait for a menu are given 50 ms. The button's own event is the one that does something.
@@ -91,16 +91,44 @@ test( 'steam-page-click.js answers every event page-bridge.js can send, named af
 		document.dispatchEvent( new CustomEvent( events[ 0 ] ) );
 		results.nonElement = heard;
 		return results;
-	}, { events: EVENTS, attributes: ATTRIBUTES, names: SHARED.PageBridge.ANSWERS } );
+	}, { events: EVENTS, attributes: ATTRIBUTES, names: SCRIPT_GLOBALS.PageBridge.ANSWERS } );
 
 	for( const event of EVENTS )
 	{
 		expect( answers[ event ], `${event} gets one answer` ).toHaveLength( 1 );
-		expect( SHARED.PageBridge.ANSWERS ).toContain( answers[ event ][ 0 ] );
+		expect( SCRIPT_GLOBALS.PageBridge.ANSWERS ).toContain( answers[ event ][ 0 ] );
 	}
 
 	expect( answers.nonElement ).toEqual( [] );
 	expect( AnswerEvent( 'done', 'x' ) ).toBe( 'hotkeys-steamdb:done:x' );
+} );
+
+// Steam changing something can make a handler throw. The press still gets its answer straight away.
+test( 'a handler that throws still answers "unavailable" at once', async( { page } ) =>
+{
+	await OpenWithContentScript( page, { url: URL, html: SteamStorePage() } );
+	const { ATTRIBUTES } = SCRIPT_GLOBALS.PageBridge;
+
+	const heard = await page.evaluate( async( attributes ) =>
+	{
+		const element = document.createElement( 'button' );
+		element.click = () => { throw new Error( 'Steam changed' ); };
+		document.body.append( element );
+		const answers = [];
+
+		for( const answer of [ 'done', 'unavailable' ] )
+		{
+			document.addEventListener( `hotkeys-steamdb:${answer}:press-throws`, () => answers.push( answer ) );
+		}
+
+		element.dataset[ attributes.press ] = 'press-throws';
+		element.dataset[ attributes.wait ] = '50';
+		element.dispatchEvent( new CustomEvent( 'hotkeys-steamdb:click', { bubbles: true } ) );
+		await new Promise( ( resolve ) => setTimeout( resolve, 30 ) );
+		return answers;
+	}, ATTRIBUTES );
+
+	expect( heard ).toEqual( [ 'unavailable' ] );
 } );
 
 // Say an old tab after an update, or an event renamed on one side only. It used to flash blue and say "done".

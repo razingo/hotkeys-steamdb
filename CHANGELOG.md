@@ -2,6 +2,44 @@
 
 What changed in each version. The newest is at the top.
 
+## 1.11.17
+
+### Changed
+
+- When your synced settings can't be read, the settings page offers a button to use the defaults in this browser for now. Sync is turned off here and your synced settings are left untouched.
+- Steam's own page script is no longer added to Steam's login, checkout and account pages.
+- The bug report details give press times to the minute instead of to the millisecond.
+- The status line on the settings page sits on a full-width bar, so it no longer covers the text under it.
+- Hover effects only show with a mouse, long buttons wrap instead of running off the edge, and grey text is a little easier to read.
+- Tooltips and messages say "the Store shortcut" rather than a key that you may have changed, and the status line and the key's name say the same thing while a row waits for a key.
+- The welcome page only asks you to reload tabs the browser put to sleep.
+- The README and the build script say only what holds: the README describes the Steam menu shortcuts in the settings page's words, and the build comment no longer promises the same ZIP on any machine (the attested ZIP is the one CI builds).
+
+### Fixed
+
+- One rule now decides which shortcuts can be stored, both for a key you record and for settings that come from sync. A synced shortcut that's a lone modifier, a bare Escape, Backspace or Delete, or has a blank or invisible name falls back to its default.
+- A sale tile's wishlist button is never taken from text in someone's review.
+- If copying the bug report details is blocked, the box with the text scrolls into view so you can copy it yourself.
+- A key that's turned off no longer looks pressed in when you click it.
+- The bug report details only print stored text that's short and on one line.
+- The capsule menu finder presses the button that says it opens the menu, not any lone button nearby (a carousel arrow could be pressed before). A button with only an icon is found by its label even with spaces and line breaks around it.
+- While recording a key, letting go of one modifier while holding another shows the one still held, so the row can't show one combination and record another.
+- The bug report details no longer break on a damaged key log, and a bad stored value no longer stops new presses being logged: records that aren't text in every field are left out.
+- If a handler in the Steam page throws, the press is answered "unavailable" at once instead of waiting out its second.
+
+### For developers
+
+- The press session takes its page watching and timers once, when it's made, and the page bridge makes the press ids.
+- The cooldown slider names the cooldown group it sets, and the welcome page's address has one name in `shared.js`.
+- `IsStorableShortcut` in `shared.js` is the one storable-shortcut rule; the rulebook calls a key that fails it `unusable` and exports `BROWSER_SHORTCUTS`.
+- `shared.js`, `store.js` and `rulebook.js` are type checked (`npm run typecheck`, also in CI).
+- The release builds the ZIP again and only signs it if its SHA-256 matches the tested one. Node 24 comes from `package.json`, and CI checks the packages' registry signatures. The workflows use checkout 7.0.1, setup-node 7.1.0 and upload-artifact 7.0.2, still pinned to exact commits.
+- A security policy (`SECURITY.md`), and issue forms that point security problems to a private report and warn against pasting private things.
+- `docs/ARCHITECTURE.md` covers setup, running one test, debugging, recipes for common changes, where each message lives, what a page's own scripts can see, and making a release.
+- Notes on what the longest functions do, and comments that say what's true, including what the press id's random part really stops: guessing ahead of time and clashes, not a page that reads it as the event is sent.
+- Tests cleaned up, and new ones for everything above: carousel arrow beside a menu button, an icon-only button, a partial modifier release, a damaged key log, a throwing handler, the README wording, the storable-shortcut rule, review text on a sale tile, the use-defaults button, the blocked-copy scroll and the excluded Steam pages.
+- Looked at and left alone: the status line sticking at the bottom of the About tab (it only shows while a message is up, and the short popup needs it), an `OpenOptionsPage` width option (no clear saving), test-only exports in `rulebook.js`, the blind sleeps in two packaged tests, a CODEOWNERS file, a newer Firefox for Android minimum, when the SteamDB popup counts as seen, a saved real SteamDB page, the key edge's contrast, and a seeded random test.
+
 ## 1.11.16
 
 ### Changed
@@ -116,7 +154,7 @@ What changed in each version. The newest is at the top.
 ### Fixed
 
 - A key event made by a web page itself no longer presses your shortcuts. Only keys you pressed count.
-- A shortcut that arrives through sync is rebuilt from its six fields, and one with a very long key name or label keeps its default instead of being passed on as it came.
+- A shortcut that arrives through sync is checked, and one with a very long key name or label keeps its default.
 - The Steam link check also refuses an address with a username, password or port in it.
 - Reset's message ("Click Reset again within 4 seconds") stays up for the whole wait. It used to fade after 3 seconds while the button still waited.
 - Hovering the cooldown switch no longer paints its half of the block brighter than the slider's half. A locked switch shows an arrow, not a hand. A refused key's message and a warning sit the same distance under their row, and a refusal starts with a ✕ like a warning starts with ⚠, so it doesn't rely on red alone.
@@ -185,10 +223,10 @@ What changed in each version. The newest is at the top.
 - A refused key's red message no longer stays on its row after you've moved on to another one, and a warning on a saved key shows once, on its row, instead of twice. Screen readers still hear it after "Saved".
 - The Reset button turns amber on the first click even while the mouse is still on it.
 - The key box no longer grows while it waits for a key, the status bar's shadow no longer covers the last button, and the shortcut text wraps before the controls squeeze it at narrow widths.
-- A leftover screenshot script (`tests/zz-shot.spec.js`) that slipped into 1.11.7 is gone, and a check now fails if any tracked file has a path from someone's own computer in it.
 
 ### For developers
 
+- A leftover screenshot script (`tests/zz-shot.spec.js`) that slipped into 1.11.7 is gone, and a check now fails if any tracked file has a path from someone's own computer in it.
 - `shared.js` is split by job: `rulebook.js` (key rules, platform, `ActionForKey`) and `store.js` (`SettingsStore` and `KeyLog`, both on one `Changed` helper) are new. `shared.js` keeps the facts and is the only script `background.js` loads. The result sentences moved to `diagnostics.js`, and helpers only one place used are private.
 - `PageBridge.Follow` takes an answer at any time, so `content.js` no longer holds early answers. `StoreRequest` and `IsStoreRequest` make and recognise the open-store message.
 - `KeyLog.Start( { action, site } )` returns a press with `record` and `settle`, replacing the ids and console lines in `content.js`. `DecidePress.AfterWait` and `DecidePress.FLASH` are new.
@@ -265,7 +303,7 @@ What changed in each version. The newest is at the top.
 
 ### Changed
 
-- Clearer wording on the settings page. Reset has a tooltip saying what it puts back (sync stays as it is), and its first-click message no longer says "reset everything". Each × says which shortcut it turns off. The Steam store note says only Wishlist, Follow and Ignore need you signed in, and T's description says it works on Steam game pages only. Messages are written the same way throughout ("Esc", "Couldn't").
+- Clearer wording on the settings page: Reset's tooltip says what it puts back (sync stays as it is), each × says which shortcut it turns off, and T's description says it works on Steam game pages only.
 - The bug report form is shorter: the details from the extension come right after "What happened?", and the browser, system and version questions are optional, since the details include them.
 - The bug report details explain "not here" and "waiting" more clearly.
 
@@ -291,7 +329,7 @@ What changed in each version. The newest is at the top.
 
 ### Fixed
 
-- 1.11.0's "the shortcuts work in tabs that were already open when you installed" did nothing in Chrome: Chrome only lets an extension find those tabs and add its scripts to them with host permissions for the sites, and listing content scripts for them doesn't count. The manifest now asks for the same two sites, steamdb.info and the Steam store, as host permissions. The install warning stays the same.
+- The shortcuts now really work in tabs that were already open when you installed, in Chrome too. 1.11.0 promised it but didn't do it there. The install warning stays the same.
 - In the bug report details, "not-here" presses of different keys are separate entries again, so a report shows which keys were tried. The same key pressed again and again is still one entry.
 
 ### For developers
@@ -423,7 +461,7 @@ What changed in each version. The newest is at the top.
 
 ### New
 
-- **Copy details for a bug report**, on the settings page's About tab. It copies your version, browser and OS, which shortcuts are active, and why your last few shortcut presses did or didn't work, ready to paste into a bug report. The last 10 presses are kept in this browser only, with no links or games, and **Clear the key presses** deletes them. The bug report form now asks for these details and your OS.
+- **Copy details for a bug report**, on the settings page's About tab: your version, browser and OS, which shortcuts are active, and what came of your last few presses, ready to paste into a bug report. The last 10 presses stay in this browser only, with no links or games, and **Clear the key presses** deletes them.
 
 ### Fixed
 
@@ -517,7 +555,7 @@ Nothing changes when you use it: every shortcut does what it did in 1.7.0.
 
 ### New
 
-- The settings page now checks shortcuts that came in through sync, not just the ones you press there. If one can't work on this computer, its row says why: a key the browser keeps for itself, a key another action already uses (the one higher in the list wins), or a Cmd shortcut from a Mac, which usually does nothing on Windows or Linux. Your settings aren't changed, so a Mac shortcut still works on the Mac.
+- The settings page now checks shortcuts that came in through sync too. If one can't work on this computer, its row says why (the browser keeps the key, another action uses it, or it's a Mac Cmd shortcut). Your settings aren't changed, so a Mac shortcut still works on the Mac.
 
 ### Fixed
 

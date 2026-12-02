@@ -17,7 +17,7 @@
  * with window.__openTabs, and scripting.executeScript calls are kept in window.__injected. contentScripts is the
  * manifest's list, which getManifest hands over (OpenWithContentScript passes the real one).
  * Tests can also make storage misbehave while the page runs:
- * - window.__failReads = true makes every read fail, window.__failWrites = true every write and removal
+ * - window.__failReads = true makes every read fail ('sync' or 'local' only that area's), window.__failWrites = true every write and removal
  * - window.__readDelays = [ ms, ... ] holds back the next reads' answers (read now, answered later), one per read in order
  * window.__settingsReads counts reads of the settings whose answer has been handed over and acted on, so tests can
  * wait for the scripts to have their settings instead of waiting a fixed time.
@@ -44,7 +44,7 @@ const InstallFakeExtensionApi = ( storage ) =>
 	const Area = ( name ) => ( {
 		get: async( keys ) =>
 		{
-			if( window.__failReads )
+			if( window.__failReads === true || window.__failReads === name )
 			{
 				throw new Error( 'Storage read failed' );
 			}

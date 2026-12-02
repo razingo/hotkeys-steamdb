@@ -32,7 +32,7 @@ test( 'the About tab shows what it gathered for a bug report, and says when it w
 	await expect( Details( page ) ).toBeVisible();
 	await expect( Details( page ) ).toHaveValue( /^Popup Hotkeys for SteamDB test\n/ );
 	await expect( Details( page ) ).toHaveValue( /\n {2}Follow: off\n/ );
-	await expect( Details( page ) ).toHaveValue( /2026-12-01 10:20:30 steamdb wishlist: no-target/ );
+	await expect( Details( page ) ).toHaveValue( /2026-12-01 10:20 steamdb wishlist: no-target/ );
 	await expect( page.locator( '#status' ) ).toHaveText( 'Copied, now paste it into your bug report' );
 } );
 
@@ -42,6 +42,17 @@ test( 'when the browser blocks the clipboard, the details stay in the box and th
 
 	await expect( Details( page ) ).toBeVisible();
 	await expect( page.locator( '#status' ) ).toHaveText( /^Copying was blocked here, but the details below are selected, so press (Ctrl|Cmd) \+ C$/ );
+} );
+
+test( 'in a window as short as the toolbar popup, blocked copying brings the details into view, above the message', async( { page } ) =>
+{
+	await page.setViewportSize( { width: 400, height: 320 } );
+	await CopyDetails( page, 'blocked' );
+	await expect( page.locator( '#status' ) ).toHaveText( /^Copying was blocked/ );
+
+	const [ details, status ] = await Promise.all( [ Details( page ).boundingBox(), page.locator( '#status' ).boundingBox() ] );
+	expect( details.y, 'the box starts in the window' ).toBeGreaterThanOrEqual( 0 );
+	expect( details.y + details.height, 'and ends above the message' ).toBeLessThanOrEqual( status.y + 1 );
 } );
 
 test( 'clearing the shortcut presses empties the list and hides the details', async( { page } ) =>
@@ -169,16 +180,19 @@ test( 'opened after installing, the page welcomes you and says to reload a tab o
 	const welcome = page.getByRole( 'region', { name: 'Thanks for installing' } );
 
 	await expect( welcome ).toBeVisible();
-	await expect( welcome ).toContainText( 'Hover over a game on steamdb.info or the Steam store and press Q' );
-	await expect( welcome ).toContainText( 'If a key does nothing in a tab that was open before installing, reload that tab' );
+	await expect( welcome.locator( 'p' ) ).toHaveText( [
+		'Hover over a game on steamdb.info or the Steam store and press Q to open its store page.',
+		'If a key does nothing in a tab the browser had put to sleep, reload that tab.',
+		'Wishlist, Follow and Ignore need the SteamDB extension on steamdb.info, with your Steam account linked to SteamDB. On the Steam store they need you to be signed in.',
+	] );
 	await expect( welcome.getByRole( 'link', { name: 'SteamDB extension' } ) ).toHaveAttribute( 'href', 'https://github.com/SteamDatabase/BrowserExtension' );
 
 	await page.getByRole( 'button', { name: 'Close' } ).click();
 	await expect( welcome ).toBeHidden();
 	await expect( page.getByRole( 'tab', { name: 'Shortcuts' } ) ).toBeFocused();
 
-	// Reloading doesn't bring it back
-	expect( new URL( page.url() ).search ).toBe( '' );
+	// ?welcome is gone from the address, so reloading doesn't bring it back
+	await expect( page ).toHaveURL( 'https://extension.test/options.html' );
 } );
 
 test( 'opened any other way, there is no welcome', async( { page } ) =>

@@ -1,6 +1,6 @@
 'use strict';
 
-// Needs: JudgeNewKey from rulebook.js
+// Needs: MODIFIER_KEYS from shared.js; JudgeNewKey from rulebook.js
 //
 // The key recorder: what happens while a shortcut row on the settings page waits for a new key. Reading the key off
 // the keyboard, refusing it, cancelling, and ignoring a key that's still held down, all as a plain function, so tests
@@ -27,9 +27,6 @@
 
 var { RecordKey, RECORDER_START } = ( () =>
 {
-	// Keys that only change other keys. Holding just these isn't a shortcut yet.
-	const MODIFIER_KEYS = new Set( [ 'Control', 'Alt', 'AltGraph', 'Shift', 'Meta', 'OS', 'CapsLock', 'Fn' ] );
-
 	/**
 	 * Human readable name for the key itself, independent of keyboard layout where possible.
 	 * @param {KeyboardEvent} e
@@ -88,7 +85,8 @@ var { RecordKey, RECORDER_START } = ( () =>
 	 */
 	const ShortcutFromEvent = ( e ) =>
 	{
-		if( MODIFIER_KEYS.has( e.key ) )
+		// Keys that only change other keys (MODIFIER_KEYS, shared.js). Holding just these isn't a shortcut yet.
+		if( Object.hasOwn( MODIFIER_KEYS, e.key ) )
 		{
 			return null;
 		}
@@ -155,10 +153,11 @@ var { RecordKey, RECORDER_START } = ( () =>
 				return Result( { held: { ...state.held, released: true } }, null, false );
 			}
 
-			// Releasing a modifier without pressing a key: back to "Press a key…"
-			if( state.waiting && !event.ctrlKey && !event.altKey && !event.shiftKey && !event.metaKey )
+			// Releasing a modifier without pressing a key: the preview shows the ones still held, or back to "Press a key…"
+			if( state.waiting )
 			{
-				return Result( { preview: null }, null, false );
+				const [ ctrl, alt, shift, meta ] = [ event.ctrlKey, event.altKey, event.shiftKey, event.metaKey ].map( Boolean );
+				return Result( { preview: ctrl || alt || shift || meta ? { ctrl, alt, shift, meta } : null }, null, false );
 			}
 
 			return Result( {}, null, false );
@@ -185,6 +184,7 @@ var { RecordKey, RECORDER_START } = ( () =>
 			return Result( {}, null, false );
 		}
 
+		// Escape, Backspace and Delete alone (RECORDER_KEYS, shared.js) are never saved, they work the recorder instead
 		const noModifiers = !event.ctrlKey && !event.altKey && !event.shiftKey && !event.metaKey;
 
 		if( event.key === 'Escape' && noModifiers )

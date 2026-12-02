@@ -101,6 +101,14 @@ var PageBridge = ( () =>
 	const AnswerEvent = ( answer, id ) => `hotkeys-steamdb:${answer}:${id}`;
 	const ATTRIBUTES = { press: 'hotkeysPress', wait: 'hotkeysWait' };
 
+	// Each press gets its own id: the key log finds its record by it, and the page's answer is named after it.
+	// The random part stops a store page guessing it ahead of time and answering first, and stops clashes. It can
+	// still read it for the moment the event is sent (it travels on the page's own element), so it's no secret
+	// from a page that is watching.
+	let pressCount = 0;
+	const RandomPart = () => globalThis.crypto?.randomUUID?.() ?? Math.random().toString( 36 ).slice( 2 ) + Math.random().toString( 36 ).slice( 2 );
+	const NewPressId = () => `${Date.now().toString( 36 )}-${++pressCount}-${RandomPart()}`;
+
 	// How long a late answer still corrects the record, after giving up on it
 	const LATE_MS = 10 * ANSWER_MS;
 
@@ -315,17 +323,19 @@ var PageBridge = ( () =>
 		return sent.record;
 	};
 
-	// The ways a plan from DecidePress can run, as its run object says: { open }, { click } or { send }
-	const RUN_KINDS = [ 'open', 'click', 'send' ];
+	// The ways a plan from DecidePress can run, as its run object says: { open }, { click } or { send }, and whether
+	// an answer comes later. A new kind has to say, so the session can't forget to keep its group busy, or free it.
+	const RUN_KINDS = { open: { answered: true }, click: { answered: false }, send: { answered: true } };
 
 	/**
 	 * What Perform needs from the page. content.js hands in the real ones, the tests pretend ones.
 	 *  - hold: keeps the key from the page (left out when there's no key event to hold, like a press that waited)
-	 *  - started: the cooldown starts. flash( element, ok ) and warn(): what the plan asks to show and say.
+	 *  - started( answered ): the cooldown starts; answered says an answer will come later (follow's finished is called then).
+	 *    flash( element, ok ) and warn(): what the plan asks to show and say.
 	 *  - start(): begins the press's record, giving back { id, record, settle }
 	 *  - follow( press, element ) and page( element ): the edges for OpenStore and SendEvent
 	 *  - sendStore( url, background ), openDirect( url ) and click( element ): asking background.js, opening a tab, a SteamDB click
-	 * @typedef {{hold?: () => void, started: () => void, flash: ( element: HTMLElement, ok: boolean ) => void, warn: () => void,
+	 * @typedef {{hold?: () => void, started: ( answered: boolean ) => void, flash: ( element: HTMLElement, ok: boolean ) => void, warn: () => void,
 	 *   start: () => {id: string, record: ( result: string ) => void, settle: ( result: string ) => void},
 	 *   follow: ( press: object, element: HTMLElement ) => FollowEdges, page: ( element: HTMLElement ) => {listen: SendEdges['listen'], dispatch: SendEdges['dispatch']},
 	 *   sendStore: ( url: string, background: boolean ) => Promise<{success?: boolean}>|undefined, openDirect: ( url: string ) => void, click: ( element: HTMLElement ) => void}} PerformEdges
@@ -343,7 +353,9 @@ var PageBridge = ( () =>
 	{
 		const { run } = plan;
 
-		if( run && !RUN_KINDS.some( ( kind ) => kind in run ) )
+		const kind = run && Object.keys( RUN_KINDS ).find( ( name ) => name in run );
+
+		if( run && !kind )
 		{
 			throw new Error( `page-bridge.js doesn't know how to run ${Object.keys( run ).join( ', ' ) || 'nothing'}` );
 		}
@@ -353,7 +365,8 @@ var PageBridge = ( () =>
 			edges.hold?.();
 		}
 
-		edges.started();
+		// Whether an answer will come later, and call finished: only then does the session keep the group busy
+		edges.started( !!kind && RUN_KINDS[ kind ].answered );
 
 		if( plan.flash )
 		{
@@ -396,6 +409,7 @@ var PageBridge = ( () =>
 		ATTRIBUTES,
 		WayOf,
 		AnswerEvent,
+		NewPressId,
 		Step,
 		StoreStep,
 		Follow,

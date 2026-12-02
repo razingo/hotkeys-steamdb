@@ -1,7 +1,7 @@
 'use strict';
 
-// Needs: SHORTCUT_ACTIONS, SETTINGS, STEAM_COOLDOWN, STORE_COOLDOWN_MS, ErrorText and ExtApi from shared.js; SettingsStore and
-// KeyLog from store.js; SettingsPage, ApplyChange, RowView, PageView, SettingsView, SecondsText and
+// Needs: SHORTCUT_ACTIONS, SETTINGS, STEAM_COOLDOWN, STORE_COOLDOWN_MS, ErrorText, ExtApi and WELCOME_QUERY from
+// shared.js; SettingsStore and KeyLog from store.js; SettingsPage, ApplyChange, RowView, PageView, SettingsView, SecondsText and
 // SETTINGS_PAGE_START from settings-page.js;
 // BugReportText from diagnostics.js
 //
@@ -18,6 +18,8 @@
 	const resetButton = document.getElementById( 'reset' );
 	const status = document.getElementById( 'status' );
 	const unreadable = document.getElementById( 'unreadable' );
+	const unreadableText = document.getElementById( 'unreadable-text' );
+	const useDefaults = /** @type {HTMLButtonElement} */ ( document.getElementById( 'use-defaults' ) );
 
 	// One switch per on/off setting, marked with data-setting="<its id in SETTINGS>" in options.html
 	const switches = /** @type {HTMLInputElement[]} */ ( [ ...document.querySelectorAll( 'input[type="checkbox"][data-setting]' ) ] );
@@ -59,8 +61,8 @@
 	const rows = {};
 
 	// The status line is a polite live region below the tabs, so it shows and is read out on every tab. When a message
-	// fades and when an error goes is settings-page.js's call (armStatus, then status-timeout, and pointer events). spokenExtra is
-	// text only screen readers get, after the drawn text.
+	// fades and when an error goes is settings-page.js's call (armStatus, then status-timeout, and pointer events).
+	// spokenExtra is text only screen readers get, after the drawn text.
 	const ShowStatus = ( { status: text, error = false, spokenOnly = false, spokenExtra = '' } ) =>
 	{
 		clearTimeout( statusTimer );
@@ -91,7 +93,8 @@
 		// When the settings couldn't be read, the rows show the defaults, which aren't yours: say so, and lock it all
 		const shown = PageView( page );
 		unreadable.hidden = !shown.locked;
-		unreadable.textContent = shown.unreadable;
+		unreadableText.textContent = shown.unreadable;
+		useDefaults.disabled = shown.useDefaults.disabled;
 		syncSettings.disabled = shown.sync.disabled;
 		syncSettings.checked = shown.sync.checked;
 		syncChoice.hidden = shown.sync.questionHidden;
@@ -173,6 +176,20 @@
 		}
 	};
 
+	/** Switches this browser to the defaults when the synced settings can't be read, and tells SettingsPage how it went */
+	const RunUseDefaults = async() =>
+	{
+		try
+		{
+			await SettingsStore.useDefaultsHere();
+			Dispatch( { type: 'defaults-done' } );
+		}
+		catch( error )
+		{
+			Dispatch( { type: 'defaults-failed', message: ErrorText( error ) } );
+		}
+	};
+
 	/** Turns sync on or off through the store, and tells SettingsPage how it went */
 	const RunSync = async( { on, keep } ) =>
 	{
@@ -214,6 +231,10 @@
 			else if( 'setSync' in effect )
 			{
 				RunSync( effect.setSync );
+			}
+			else if( 'useDefaults' in effect )
+			{
+				RunUseDefaults();
 			}
 			else if( 'focus' in effect )
 			{
@@ -325,12 +346,10 @@
 	document.getElementById( 'sync-keep-this' ).addEventListener( 'click', () => Dispatch( { type: 'sync-answer', keep: 'this' } ) );
 	document.getElementById( 'sync-keep-synced' ).addEventListener( 'click', () => Dispatch( { type: 'sync-answer', keep: 'synced' } ) );
 
+	useDefaults.addEventListener( 'click', () => Dispatch( { type: 'use-defaults' } ) );
 	resetButton.addEventListener( 'click', () => Dispatch( { type: 'reset-click' } ) );
-	resetButton.addEventListener( 'blur', () =>
-	{
-		clearTimeout( resetTimer );
-		Dispatch( { type: 'reset-blur' } );
-	} );
+	// The timer is only ever set by armReset. One left over after a blur finds Reset already put back, and does nothing.
+	resetButton.addEventListener( 'blur', () => Dispatch( { type: 'reset-blur' } ) );
 
 	// Shows the stored settings, and keeps them current when they change in another window (the popup and the
 	// settings tab both open) or on another computer through sync. That includes while a key is being recorded:
@@ -342,14 +361,17 @@
 		Dispatch( { type: 'stored', syncOn: on, readError } );
 
 		// The switches slide only from now on (see .ready in options.css), not as they're first set to what's stored.
-		// A frame has to pass first, or the change that's just been drawn would still slide.
-		requestAnimationFrame( () => requestAnimationFrame( () => document.body.classList.add( 'ready' ) ) );
+		// A frame has to pass first, or the change that's just been drawn would still slide. Only the first time.
+		if( !document.body.classList.contains( 'ready' ) )
+		{
+			requestAnimationFrame( () => requestAnimationFrame( () => document.body.classList.add( 'ready' ) ) );
+		}
 	} );
 
-	// The welcome after installing (background.js opens options.html?welcome). Closing it also takes ?welcome off the
-	// address, so reloading the page doesn't bring it back. It's only text, so the page model doesn't need to know.
+	// The welcome after installing (background.js opens options.html?welcome, see WELCOME_QUERY). Closing it also takes
+	// ?welcome off the address, so reloading the page doesn't bring it back. It's only text, so the page model doesn't need to know.
 	const welcome = document.getElementById( 'welcome' );
-	welcome.hidden = !new URLSearchParams( location.search ).has( 'welcome' );
+	welcome.hidden = !new URLSearchParams( location.search ).has( WELCOME_QUERY );
 
 	document.getElementById( 'welcome-close' ).addEventListener( 'click', () =>
 	{
@@ -390,6 +412,9 @@
 		{
 			details.select();
 			Dispatch( { type: 'details-copy-blocked' } );
+
+			// The message says the details are below, so make sure they are in view and not under the message itself
+			details.scrollIntoView( { block: 'nearest' } );
 		}
 	};
 

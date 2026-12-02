@@ -159,3 +159,9 @@ test( 'the docs hold no stray control characters', () =>
 		expect( found, `${file} has only letters, symbols and line ends` ).toEqual( [] );
 	}
 } );
+// The settings page says "the same options Steam's own menus use", so the README says it that way too
+test( 'the README describes the Steam menu shortcuts the way the settings page does', () =>
+{
+	expect( Read( 'README.md' ).replace( /\s+/g, ' ' ) ).toContain( 'uses the same options Steam\'s own menus use' );
+	expect( Read( 'README.md' ) ).not.toContain( 'calls the functions' );
+} );

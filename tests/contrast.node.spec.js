@@ -86,6 +86,7 @@ test( 'every other text colour on the page is readable on what it sits on', () =
 		[ 'accent', Over( Colour( 'accent-dim' ), bg ), 'accent on --accent-dim (a resting button)' ],
 		[ 'text-strong', Over( Colour( 'accent-dim' ), bg ), 'text-strong on --accent-dim (an off key under the mouse)' ],
 		[ 'danger', Over( Colour( 'danger-dim' ), bg ), 'danger on --danger-dim (the unreadable notice)' ],
+		[ 'muted', Over( Colour( 'notice' ), bg ), 'muted on --notice (small print in the welcome)' ],
 		// Reset waiting for its second click
 		[ 'bg', Colour( 'warning' ), 'bg on --warning (Reset asking again)' ],
 	];
@@ -109,13 +110,13 @@ test( 'no colour is written out anywhere in options.css except in the :root toke
 	expect( rest.match( /#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(/gi ) ?? [] ).toEqual( [] );
 } );
 
-// Spacing is a small scale of tokens too. Only hairlines (1px, 2px), the status bar's 20px that its shadow is tied to
-// and the welcome's 36px that makes room for its close button are written out; calc() lines work from tokens.
+// Spacing is a small scale of tokens too. Only hairlines (1px, 2px) and the welcome's 36px that makes room for its close
+// button are written out; calc() lines work from tokens, and the status line's room above it is --status-reach.
 test( 'padding, margins and gaps in options.css use the --space tokens, apart from a few hairlines', () =>
 {
 	const rest = css.slice( css.indexOf( '}' ) + 1 ).replace( /\/\*[\s\S]*?\*\//g, '' );
 	const spacing = rest.split( '\n' ).filter( ( line ) => /^\s*(padding|margin|gap)[a-z-]*:/.test( line ) && !line.includes( 'calc' ) );
-	const stray = spacing.flatMap( ( line ) => [ ...line.matchAll( /(?<![\w.-])(\d+)px\b/g ) ].map( ( found ) => Number( found[ 1 ] ) ) ).filter( ( px ) => ![ 1, 2, 20, 36 ].includes( px ) );
+	const stray = spacing.flatMap( ( line ) => [ ...line.matchAll( /(?<![\w.-])(\d+)px\b/g ) ].map( ( found ) => Number( found[ 1 ] ) ) ).filter( ( px ) => ![ 1, 2, 36 ].includes( px ) );
 
 	expect( spacing.length ).toBeGreaterThan( 10 );
 	expect( stray ).toEqual( [] );

@@ -182,7 +182,23 @@ const HANDLERS = {
 
 for( const [ name, handle ] of Object.entries( HANDLERS ) )
 {
-	document.addEventListener( `hotkeys-steamdb:${name}`, ( e ) => handle( e.target ) );
+	document.addEventListener( `hotkeys-steamdb:${name}`, ( e ) =>
+	{
+		// Read now: content.js takes the id off the element right after the event
+		const press = PressOf( e.target );
+
+		// If Steam changed something and a handler throws, say so at once instead of leaving the press unanswered
+		const Failed = () => press && Report( press, 'unavailable' );
+
+		try
+		{
+			Promise.resolve( handle( e.target ) ).catch( Failed );
+		}
+		catch
+		{
+			Failed();
+		}
+	} );
 }
 
 } )();

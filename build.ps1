@@ -3,7 +3,7 @@
 # Output: dist/popup-hotkeys-for-steamdb-<version>.zip, with manifest.json at the top level,
 # and the same files unpacked in dist/extension, for Firefox's validator, the tests and "Load unpacked".
 # Older builds in dist/ are removed first, so the only ZIP there is the one to upload.
-# The same files always give the same ZIP, byte for byte (sorted entries, fixed times and permissions).
+# The same files give the same ZIP whenever and wherever they are built with the same PowerShell and .NET (sorted entries, fixed times and permissions). Another zip library may compress differently, so the ZIP that gets attested is the one CI builds.
 # The tests run this first (tests/global-setup.js), so they always check what this builds.
 
 $ErrorActionPreference = 'Stop'
@@ -31,7 +31,7 @@ $optionsPage = Get-Content -Raw -Encoding UTF8 ( Join-Path $root $manifest.optio
 $files += [regex]::Matches( $optionsPage, '(?:src|href)="(?![a-z][a-z0-9+.-]*:|#|//)([^"?#]+)"' ) | ForEach-Object { $_.Groups[ 1 ].Value }
 
 $files += 'LICENSE'
-# Sorted the same way everywhere, so the ZIP comes out the same on any machine
+# Sorted the same way everywhere, so the order of the entries never depends on the machine
 $files = @( $files | Select-Object -Unique )
 [Array]::Sort( $files, [StringComparer]::Ordinal )
 

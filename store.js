@@ -1,6 +1,7 @@
+// @ts-check
 'use strict';
 
-// Needs: NormalizeSettings, SameSettings, CloneDefaults, ErrorText, KEY_RESULT_KINDS, ExtApi and LOG_PREFIX from shared.js
+// Needs: NormalizeSettings, SameSettings, CloneDefaults, ErrorText, KEY_RESULT_KINDS, PlainText, ExtApi and LOG_PREFIX from shared.js
 //
 // Everything kept in extension storage: the settings (SettingsStore) and the last few shortcut presses for bug reports
 // (KeyLog). Used by content.js, options.js and diagnostics.js. Loaded after shared.js. Both go through Changed, so a
@@ -24,6 +25,7 @@ var { KeyLog, SettingsStore } = ( () =>
 	 */
 	const InTurn = () =>
 	{
+		/** @type {Promise<unknown>} */
 		let queue = Promise.resolve();
 
 		return ( task ) =>
@@ -119,7 +121,17 @@ var { KeyLog, SettingsStore } = ( () =>
 		const inTurn = InTurn();
 
 		/** @returns {Promise<KeyRecord[]>} oldest first */
-		const read = async() => ( await ExtApi.storage.local.get( KEY ) )[ KEY ] ?? [];
+		const read = async() =>
+		{
+			const stored = ( await ExtApi.storage.local.get( KEY ) )[ KEY ];
+
+			// Storage is only trusted for what it should hold: a list of records with short plain text (PlainText, shared.js)
+			// in every field the report prints. Anything else is left out, so one bad value can't stop the log or add a fake
+			// line to the bug report.
+			return Array.isArray( stored )
+				? stored.filter( ( record ) => record && [ 'time', 'site', 'action', 'result' ].every( ( field ) => PlainText( record[ field ] ) ) )
+				: [];
+		};
 
 		/**
 		 * Applies one change in turn, after the ones before it have landed, and writes only if the list changed. A record
@@ -142,22 +154,15 @@ var { KeyLog, SettingsStore } = ( () =>
 		/** @param {string} id @param {string} result */
 		const settle = ( id, result ) => Change( ( recent ) => SettleIn( recent, id, result ) );
 
-		// Each press's record gets an id, so a failure that comes back later settles that record instead of adding one
-		let started = 0;
-
-		// The id also names the page's answer event, so it has a random part: a store page can't guess it and answer first
-		const Unguessable = () => globalThis.crypto?.randomUUID?.() ?? Math.random().toString( 36 ).slice( 2 ) + Math.random().toString( 36 ).slice( 2 );
-
 		/**
 		 * Begins one press that was one of your shortcuts. record( result ) says what became of it: "done", or why
 		 * nothing happened. settle( result ) is for an answer that comes back after it was recorded: the same record
-		 * gets it. Both give back a promise that's done once the change is stored.
-		 * @param {{action: string, site: 'steam'|'steamdb'}} press
+		 * gets it, found by its id (PageBridge.NewPressId makes them). Both give back a promise that's done once the
+		 * change is stored.
+		 * @param {{id: string, action: string, site: 'steam'|'steamdb'}} press
 		 */
-		const Start = ( { action, site } ) =>
+		const Start = ( { id, action, site } ) =>
 		{
-			const id = `${Date.now().toString( 36 )}-${++started}-${Unguessable()}`;
-
 			return {
 				id,
 				record: ( result ) =>
@@ -188,6 +193,7 @@ var { KeyLog, SettingsStore } = ( () =>
 	 * - watch( callback ): calls back now and after every change with the newest settings and whether sync is on.
 	 *   When reading fails, it hands over the defaults plus why the read failed; a caller that acts on the settings (content.js) turns the keys off then, since the defaults aren't yours.
 	 * - setSync( on, keep ): turns sync on or off, see below
+	 * - useDefaultsHere(): when the synced settings can't be read, turns sync off here and starts from the defaults
 	 */
 	const SettingsStore = ( () =>
 	{
@@ -222,6 +228,8 @@ var { KeyLog, SettingsStore } = ( () =>
 				return { settings: NormalizeSettings( change( copy ) ?? copy ), syncOn };
 			},
 			same: ( before, after ) => JSON.stringify( before.settings ) === JSON.stringify( after.settings ),
+			// One item called settings. Sync allows 8 KB per item; five shortcuts with their names capped by NormalizeSettings
+			// and four other settings come to under 1 KB at most, so there's no need to split it.
 			write: ( { settings, syncOn } ) => ExtApi.storage[ syncOn ? 'sync' : 'local' ].set( { settings } ),
 		} );
 
@@ -325,7 +333,23 @@ var { KeyLog, SettingsStore } = ( () =>
 			return same ? 'same' : 'adopted';
 		} );
 
-		return { read: Read, update, watch, setSync };
+		/**
+		 * For when the synced settings can't be read, and only after you click for it: turns sync off in this browser
+		 * and starts it on the defaults, stored here. The synced settings aren't touched, so turning sync back on later
+		 * finds them again. With sync already off, the settings that can't be read are this browser's own, so this
+		 * refuses instead of writing over them.
+		 */
+		const useDefaultsHere = () => inTurn( async() =>
+		{
+			if( !await IsSyncOn() )
+			{
+				throw new Error( 'Sync is already off, so these are this browser\'s own settings and they\'re left as they are' );
+			}
+
+			await ExtApi.storage.local.set( { syncSettings: false, settings: CloneDefaults() } );
+		} );
+
+		return { read: Read, update, watch, setSync, useDefaultsHere };
 	} )();
 
 	return { KeyLog, SettingsStore };

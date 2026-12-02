@@ -21,11 +21,14 @@
 		<section id="welcome" class="panel notice welcome" aria-labelledby="welcome-heading" hidden>
 			<h2 id="welcome-heading">Thanks for installing</h2>
 			<p>Hover over a game on steamdb.info or the Steam store and press <kbd>Q</kbd> to open its store page.</p>
-			<p class="muted small">If a key does nothing in a tab that was open before installing, reload that tab.</p>
+			<p class="muted small">If a key does nothing in a tab the browser had put to sleep, reload that tab.</p>
 			<p class="muted small">Wishlist, Follow and Ignore need the <a href="https://github.com/SteamDatabase/BrowserExtension" target="_blank" rel="noopener noreferrer">SteamDB extension</a> on steamdb.info, with your Steam account linked to SteamDB. On the Steam store they need you to be signed in.</p>
 			<button type="button" id="welcome-close" class="icon-button welcome-close" aria-label="Close" title="Close">&times;</button>
 		</section>
-		<p id="unreadable" class="unreadable" role="alert" hidden></p>
+		<div id="unreadable" class="unreadable" hidden>
+			<p id="unreadable-text" role="alert"></p>
+			<button type="button" id="use-defaults" class="btn-steam" title="Turns sync off in this browser and starts from the default settings. Your synced settings stay as they are.">Use the defaults in this browser</button>
+		</div>
 		<div role="tabpanel" id="panel-shortcuts" aria-labelledby="tab-shortcuts">
 			<section aria-labelledby="shortcuts-heading">
 				<h2 id="shortcuts-heading">Keyboard shortcuts</h2>
@@ -36,7 +39,7 @@
 			<section aria-labelledby="options-heading">
 				<h2 id="options-heading">More settings</h2>
 				<div class="toggles">
-					<label class="toggle" title="Choose whether the Q shortcut opens the store page behind this tab or in front of it">
+					<label class="toggle" title="Choose whether the Store shortcut opens the store page behind this tab or in front of it">
 						<input type="checkbox" role="switch" id="store-in-background" data-setting="storeInBackground" aria-describedby="store-in-background-note">
 						<span>
 							<span class="toggle-title">Open the store page in a background tab</span>
@@ -51,11 +54,11 @@
 						</span>
 					</label>
 					<div class="toggle-group">
-						<label class="toggle" title="Turn this on to set how long the Steam keys wait before they work again">
+						<label class="toggle" title="Turn this on to set how long the Wishlist, Follow and Ignore shortcuts wait before they work again">
 							<input type="checkbox" role="switch" id="custom-cooldown" data-setting="customCooldown" aria-describedby="custom-cooldown-note" aria-controls="cooldown-setting">
 							<span>
 								<span class="toggle-title">Change the cooldown</span>
-								<span id="custom-cooldown-note" class="toggle-note muted small">After Wishlist, Follow, Ignore or "Ignore: played elsewhere", those keys wait a moment before they work again, so Steam doesn't start refusing requests. While this is off, it's <span id="cooldown-default">0.5 seconds</span>.</span>
+								<span id="custom-cooldown-note" class="toggle-note muted small">After Wishlist, Follow, Ignore or "Ignore: played elsewhere", those shortcuts wait a moment before they work again, so Steam doesn't start refusing requests. While this is off, it's <span id="cooldown-default">0.5 seconds</span>.</span>
 							</span>
 						</label>
 						<div id="cooldown-setting" class="slider-setting" hidden>
@@ -63,7 +66,7 @@
 								<label for="cooldown">Cooldown</label>
 								<output id="cooldown-value" class="slider-value" for="cooldown" aria-hidden="true"></output>
 							</div>
-							<input type="range" id="cooldown" title="How long Wishlist, Follow and both Ignore keys wait before they work again" data-setting="steamCooldownMs" aria-describedby="cooldown-note">
+							<input type="range" id="cooldown" title="How long Wishlist, Follow and both Ignore shortcuts wait before they work again" data-setting="steamCooldownMs" aria-describedby="cooldown-note">
 							<p id="cooldown-note" class="muted small">Store has its own <span id="store-cooldown">1-second</span> cooldown, so a double press doesn't open two tabs. Set it too short and Steam may refuse requests for a while.</p>
 						</div>
 					</div>

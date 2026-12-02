@@ -5,7 +5,8 @@
 // Finds what's under the mouse and what each shortcut can do with it. Used by content.js.
 //
 // One finder per layout, all with the same shape: given what's under the mouse, return which game it's about (appid,
-// when known) and the actions that work there, or null if this layout doesn't apply. On SteamDB there's one, the game popup. On Steam there are four,
+// when known) and the actions that work there, or null if this layout doesn't apply. On SteamDB there's one, the game
+// popup. On Steam there are four,
 // tried in this order, because whatever is under the mouse comes before the game page's own buttons:
 //  1. a game in Steam's older store sections: list rows and recommendation boxes (they carry data-ds-appid)
 //  2. a box with its own Wishlist / Ignore buttons, such as an older front page recommendation
@@ -26,7 +27,8 @@
  *    Steam's Wishlist button is a javascript: link and browsers don't run those when an extension clicks them
  *  - toggle: Steam's own wishlist and ignore functions, for games in Steam's older store sections
  *  - capsule: the option in the ... menu of one of Steam's newer capsules (element is that ... button)
- * @typedef {{how: 'open', href: string, flash: HTMLElement} | {how: 'click'|'page-click'|'toggle'|'capsule', element: HTMLElement, flash: HTMLElement}} HoverAction
+ * @typedef {{how: 'open', href: string, flash: HTMLElement} | {how: 'click'|'page-click'|'toggle'|'capsule', element:
+ * HTMLElement, flash: HTMLElement}} HoverAction
  * @typedef {{actions: Record<string, HoverAction>, game?: HTMLElement}} HoverTarget
  *   game: the element that is the game, flashed amber when a key has no button on it here. Each layout says which
  *   it is (the popup's Store button, a list row, the game's link). A game page has none: the whole page is the game.
@@ -88,7 +90,7 @@ var FindHoverTarget = ( () =>
 	const Shown = ( root, selector ) => [ ...root.querySelectorAll( selector ) ].filter( IsVisible );
 
 	// The label in the page's markup, hidden parts included
-	const LabelOf = ( el ) => ( el.textContent || el.getAttribute( 'aria-label' ) || '' ).trim().replace( /\s+/g, ' ' );
+	const LabelOf = ( el ) => ( el.textContent.trim() || el.getAttribute( 'aria-label' ) || '' ).trim().replace( /\s+/g, ' ' );
 
 	// Only the text you can see: innerText leaves out hidden elements and scripts. For containers that hold
 	// both a visible and a hidden version of a button.
@@ -103,7 +105,8 @@ var FindHoverTarget = ( () =>
 	 * Walks up from start, at most maxDepth levels and never as far as <body> (no layout is the whole page).
 	 * Returns the first thing visit returns, or null if it returns STOP (it has walked out of the layout) or nothing.
 	 * @template T
-	 * @param {Element|null|undefined} start @param {number} maxDepth @param {( container: Element ) => T|typeof STOP|undefined} visit
+	 * @param {Element|null|undefined} start @param {number} maxDepth @param {( container: Element ) => T|typeof
+	 * STOP|undefined} visit
 	 * @returns {T|null}
 	 */
 	const WalkUp = ( start, maxDepth, visit ) =>
@@ -177,7 +180,8 @@ var FindHoverTarget = ( () =>
 	// shows them when the SteamDB extension is installed.
 	const SteamDbPopup = () =>
 	{
-		const stores = Shown( document, CLICKABLE ).filter( ( el ) => LABELS.loose.store.test( LabelOf( el ) ) );
+		// Label first: it's cheap, and checking whether every link on the page is shown isn't
+		const stores = [ ...document.querySelectorAll( CLICKABLE ) ].filter( ( el ) => LABELS.loose.store.test( LabelOf( el ) ) ).filter( IsVisible );
 
 		// Prefer the most recently added one, popups are usually appended at the end of the page
 		for( const store of stores.reverse() )
@@ -307,9 +311,14 @@ var FindHoverTarget = ( () =>
 	{
 		const buttons = Shown( container, 'button' );
 
-		if( buttons.length )
+		// Steam marks the menu button as one that opens something, so a carousel arrow or any other button beside it
+		// isn't taken for it. Without such a mark (an older capsule), the one button there is.
+		const menus = buttons.filter( ( el ) => el.hasAttribute( 'aria-expanded' ) );
+		const candidates = menus.length ? menus : buttons;
+
+		if( candidates.length )
 		{
-			return buttons.length === 1 ? buttons[ 0 ] : STOP;
+			return candidates.length === 1 ? candidates[ 0 ] : STOP;
 		}
 
 		return undefined;
@@ -325,7 +334,7 @@ var FindHoverTarget = ( () =>
 		}
 
 		// Steam marks the button with a WishlistButton class, the same in every language
-		const marked = Shown( container, '.WishlistButton' )[ 0 ];
+		const marked = Shown( container, '.WishlistButton' ).find( ( el ) => !el.closest( USER_TEXT ) );
 
 		if( marked )
 		{
@@ -333,7 +342,7 @@ var FindHoverTarget = ( () =>
 		}
 
 		// Otherwise by its English text. Visible text only, so a wrapper around a hidden button doesn't count as the button.
-		const matching = Shown( container, 'div, span, button, a' ).filter( ( el ) => LABELS.tileWishlist.test( VisibleTextOf( el ) ) );
+		const matching = Shown( container, 'div, span, button, a' ).filter( ( el ) => !el.closest( USER_TEXT ) && LABELS.tileWishlist.test( VisibleTextOf( el ) ) );
 		return Innermost( matching )[ 0 ];
 	} );
 

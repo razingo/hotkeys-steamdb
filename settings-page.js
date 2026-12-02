@@ -39,6 +39,7 @@ var { SETTINGS_PAGE_START, SettingsPage, RowView, SecondsText, ApplyChange, Page
 	 *   {type: 'sync-switch', on: boolean} | {type: 'sync-answer', keep: 'this'|'synced'} |
 	 *   {type: 'sync-done', on: boolean, keep?: string, result: string} | {type: 'sync-failed', on: boolean, message: string} |
 	 *   {type: 'reset-click'} | {type: 'reset-timeout'} | {type: 'reset-blur'} |
+	 *   {type: 'use-defaults'} | {type: 'defaults-done'} | {type: 'defaults-failed', message: string} |
 	 *   {type: 'saved', written: boolean} | {type: 'save-failed', message: string} |
 	 *   {type: 'set', id: string, value: boolean|number} | {type: 'status-timeout'} | {type: 'pointer'} |
 	 *   {type: 'slider-input', id: string, value: number} | {type: 'slider-release', id: string} |
@@ -47,7 +48,8 @@ var { SETTINGS_PAGE_START, SettingsPage, RowView, SecondsText, ApplyChange, Page
 	 *   {type: 'details-failed', message: string} | {type: 'details-clear'} | {type: 'details-cleared'} |
 	 *   {type: 'details-clear-failed', message: string}} SettingsPageEvent
 	 *   clear: the row's × button. stored: the settings store's watch reported in. sync-done and sync-failed:
-	 *   SettingsStore.setSync finished. saved and save-failed: SettingsStore.update finished. set: a switch or a slider of
+	 *   SettingsStore.setSync finished. use-defaults: the unreadable notice's button; defaults-done and defaults-failed:
+	 *   SettingsStore.useDefaultsHere finished. saved and save-failed: SettingsStore.update finished. set: a switch or a slider of
 	 *   SETTINGS (shared.js) changed to a new value. The slider events: moved (arrow keys count), let go or moved
 	 *   away from, and the save timer ran out. status-timeout: a message was on for its few seconds. pointer: a click or
 	 *   key press is about to be handled (so a standing error can go). details-copy and details-clear: the About
@@ -57,9 +59,9 @@ var { SETTINGS_PAGE_START, SettingsPage, RowView, SecondsText, ApplyChange, Page
 	 * @typedef {{change: SettingsChange} | {setSync: {on: boolean, keep?: string}} | {focus: string} |
 	 *   {status: string, error?: boolean, spokenOnly?: boolean, spokenExtra?: string, fadeMs?: number} | {armReset: number} | {armStatus: number} |
 	 *   {armSlider: {id: string, ms: number}} | {clearSlider: string} |
-	 *   {putBack: true} | {copyDetails: true} | {clearDetails: true}} SettingsPageEffect
+	 *   {putBack: true} | {copyDetails: true} | {clearDetails: true} | {useDefaults: true}} SettingsPageEffect
 	 *   change: change the stored settings like this (ApplyChange). focus is an element id. status is also what screen
-	 *   readers hear: the status line is a polite live region, below the tabs so it shows on every tab. A message
+	 *   readers hear: the status line is a polite live region, outside the tab panels so it shows on every tab. A message
 	 *   fades after a few seconds (armStatus: call back with status-timeout after that many ms, replacing any
 	 *   timer it had; fadeMs on a status says how long it stays instead, which is how Reset's message lasts as long as
 	 *   Reset waits); an error stays until the next click or key (the page says so with pointer).
@@ -67,7 +69,8 @@ var { SETTINGS_PAGE_START, SettingsPage, RowView, SecondsText, ApplyChange, Page
 	 *   with slider-timeout for that slider after that many ms, replacing any timer it had. clearSlider: stop that
 	 *   timer. putBack: show the stored settings again, because the change on screen wasn't saved. A status of '' takes the current message
 	 *   away. spokenOnly: screen readers hear it, but it isn't drawn, because it only repeats what's already on the
-	 *   screen (a row's own error). spokenExtra: more for screen readers to hear after the drawn text.
+	 *   screen (a row's own error). spokenExtra: more for screen readers to hear after the drawn text. useDefaults: call
+	 *   SettingsStore.useDefaultsHere.
 	 *
 	 * @typedef {{shortcut: {id: string, value: Shortcut|null}} | {set: {id: string, value: boolean|number}} | {reset: true}} SettingsChange
 	 *   a shortcut set or turned off (null), one of SETTINGS set, or everything back to the defaults
@@ -81,7 +84,7 @@ var { SETTINGS_PAGE_START, SettingsPage, RowView, SecondsText, ApplyChange, Page
 	const CHANGING_EVENTS = new Set( [ 'click', 'keydown', 'clear', 'set', 'sync-switch', 'sync-answer', 'reset-click', 'slider-input', 'slider-release', 'slider-timeout' ] );
 
 	// Shown for as long as the settings can't be read
-	const UNREADABLE_MESSAGE = 'Couldn\'t read your settings, so nothing here can be changed right now. Your settings weren\'t lost. Reopen this page to try again.';
+	const UNREADABLE_MESSAGE = 'Couldn\'t read your settings, so nothing here can be changed right now. Your settings weren\'t lost. Reopen this page to try again, or if it keeps happening, use the defaults in this browser for now.';
 
 	// How long Reset waits for its second click
 	const RESET_CONFIRM_MS = 4000;
@@ -94,6 +97,9 @@ var { SETTINGS_PAGE_START, SettingsPage, RowView, SecondsText, ApplyChange, Page
 	const SLIDER_SAVE_MS = 400;
 
 	const RECORDER_EVENTS = new Set( [ 'click', 'blur', 'keydown', 'keyup' ] );
+
+	// What a row waiting for a key says, out loud in the status line and as the key's name. One wording for both.
+	const RecordingText = ( name ) => `Press the new shortcut for ${name}, or Esc or Tab to cancel`;
 
 	/**
 	 * Every event on the settings page goes through here. Returns the new state, the effects for options.js to carry
@@ -124,6 +130,8 @@ var { SETTINGS_PAGE_START, SettingsPage, RowView, SecondsText, ApplyChange, Page
 
 	const SliderSetting = ( id ) => SETTINGS.find( ( setting ) => setting.id === id );
 
+	// The real work behind SettingsPage: one event in, the new state and the effects out. It never arms the status
+	// line's fade itself, SettingsPage adds that from whatever was said last.
 	const Page = ( state, event, settings ) =>
 	{
 		const Result = ( next = {}, effects = [], handled = false ) => ( { state: { ...state, ...next }, effects, handled } );
@@ -165,7 +173,7 @@ var { SETTINGS_PAGE_START, SettingsPage, RowView, SecondsText, ApplyChange, Page
 			if( starting )
 			{
 				const { name } = SHORTCUT_ACTIONS.find( ( { id } ) => id === recorder.waiting );
-				effects.push( { status: `Press the new shortcut for ${name}, or Esc to cancel` } );
+				effects.push( { status: RecordingText( name ) } );
 				recorder.refused = {};
 			}
 
@@ -251,7 +259,7 @@ var { SETTINGS_PAGE_START, SettingsPage, RowView, SecondsText, ApplyChange, Page
 
 			case 'sync-failed':
 				// The question hides when it fails, so keyboard focus goes back to the switch like after an answer
-				return Result( { syncBusy: false, asking: false, switchOn: !event.on }, [ ...( state.asking ? [ { focus: 'sync-settings' } ] : [] ), { status: `Couldn't turn sync ${event.on ? 'on' : 'off'}: ${event.message}`, error: true } ] );
+				return Result( { syncBusy: false, asking: false, switchOn: !event.on }, [ ...( state.asking ? [ { focus: 'sync-settings' } ] : [] ), { status: event.on ? `Couldn't turn sync on: ${event.message}` : `Couldn't turn sync off: ${event.message}`, error: true } ] );
 
 			// Reset asks for a second click, so one stray click can't wipe out your own shortcuts.
 			// Resetting also stops any recording and clears the rows' refusals.
@@ -263,6 +271,18 @@ var { SETTINGS_PAGE_START, SettingsPage, RowView, SecondsText, ApplyChange, Page
 			case 'reset-timeout':
 			case 'reset-blur':
 				return Result( { resetArmed: false } );
+
+			// The only thing that works while the settings can't be read, and only on a click: sync off here, the defaults
+			// stored in this browser. One at a time, like the sync switch.
+			case 'use-defaults':
+				return state.unreadable && !state.syncBusy ? Result( { syncBusy: true }, [ { useDefaults: true } ] ) : Result();
+
+			// The button hides once the settings read again, so keyboard focus goes to the tabs instead of getting lost
+			case 'defaults-done':
+				return Result( { syncBusy: false, switchOn: false }, [ { focus: 'tab-shortcuts' }, { status: 'Sync turned off. This browser uses the default settings now, and your synced ones are still there for when you turn sync back on.' } ] );
+
+			case 'defaults-failed':
+				return Result( { syncBusy: false }, [ { status: `Couldn't switch to the defaults: ${event.message}`, error: true } ] );
 
 			// Nothing to say when nothing changed, like turning off a shortcut that's already off. A warning about the key is
 			// on its row already, so it's only added for screen readers, after "Saved".
@@ -345,7 +365,7 @@ var { SETTINGS_PAGE_START, SettingsPage, RowView, SecondsText, ApplyChange, Page
 			return [ id, {
 				// Only modifiers held so far, like "Ctrl + …", or the prompt
 				text: recording ? ( recorder.preview ? `${ModifierNames( recorder.preview, platform ).join( ' + ' )} + …` : 'Press a key…' ) : ( shown || 'Off' ),
-				label: recording ? `${name}: press the new shortcut, or Esc to cancel` : `${name} shortcut: ${shown || 'off'}. Click to change`,
+				label: recording ? RecordingText( name ) : shown ? `${name} shortcut: ${shown}. Click to change` : `${name} shortcut is off. Click to change`,
 				recording,
 				off: !recording && !shortcut,
 				canClear: !!shortcut && !recording,
@@ -403,6 +423,7 @@ var { SETTINGS_PAGE_START, SettingsPage, RowView, SecondsText, ApplyChange, Page
 		return {
 			locked,
 			unreadable: locked ? UNREADABLE_MESSAGE : '',
+			useDefaults: { disabled: state.syncBusy },
 			sync: { checked: state.switchOn, disabled: locked, questionHidden: !state.asking, answersDisabled: state.syncBusy },
 			reset: { text: state.resetArmed ? 'Click again to reset' : RESET_LABEL, armed: state.resetArmed, disabled: locked },
 		};

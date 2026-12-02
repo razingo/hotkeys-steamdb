@@ -1,3 +1,4 @@
+// @ts-check
 'use strict';
 
 // Needs: nothing from the other files
@@ -12,8 +13,11 @@
 
 /**
  * @typedef {{code: string, label: string, ctrl: boolean, alt: boolean, shift: boolean, meta: boolean}} Shortcut
- * @typedef {{shortcuts: Record<string, Shortcut|null>, storeInBackground: boolean, steamStorePages: boolean,
- *   customCooldown: boolean, steamCooldownMs: number}} Settings
+ * @typedef {{onlyWith?: string, cooldownGroup?: string, min?: number, max?: number, step?: number}} SettingExtras
+ *   what a setting in SETTINGS may have besides its id, kind, default and Valid
+ * @typedef {(typeof SETTINGS)[number]} Setting one entry of SETTINGS
+ * @typedef {{shortcuts: Record<string, Shortcut|null>} & {[S in Setting as S['id']]: S['default']}} Settings
+ *   the shortcuts, plus one value per entry of SETTINGS, so a new setting there is in this type too
  */
 
 // Adding an action here also needs a way for hover-target.js to find it on the page. The list order matters: when
@@ -47,8 +51,10 @@ var SETTINGS = ( () =>
 	/**
 	 * A slider setting: a number from min to max in steps. What's stored is made into one the slider can show (in
 	 * range, on a step), and anything that isn't a number gives null, so the default stays.
-	 * onlyWith: the switch whose control shows it.
-	 * @param {string} id @param {{default: number, min: number, max: number, step: number, onlyWith?: string}} range
+	 * onlyWith: the switch whose control shows it. cooldownGroup: the cooldown group whose length it sets while in use.
+	 * @template {string} Id
+	 * @param {Id} id @param {{default: number, min: number, max: number, step: number, onlyWith?: string, cooldownGroup?: string}} range
+	 * @returns {{id: Id, kind: 'slider', default: number, Valid: ( stored: unknown ) => number|null} & SettingExtras}
 	 */
 	const Slider = ( id, range ) => ( {
 		id,
@@ -59,7 +65,12 @@ var SETTINGS = ( () =>
 			: null,
 	} );
 
-	/** An on/off setting @param {string} id @param {boolean} on its default */
+	/**
+	 * An on/off setting
+	 * @template {string} Id
+	 * @param {Id} id @param {boolean} on its default
+	 * @returns {{id: Id, kind: 'switch', default: boolean, Valid: ( stored: unknown ) => boolean|null} & SettingExtras}
+	 */
 	const Switch = ( id, on ) => ( { id, default: on, kind: 'switch', Valid: ( stored ) => typeof stored === 'boolean' ? stored : null } );
 
 	return [
@@ -69,7 +80,7 @@ var SETTINGS = ( () =>
 		Switch( 'steamStorePages', true ),
 		// Use your own cooldown for Wishlist, Follow and Ignore instead of the default
 		Switch( 'customCooldown', false ),
-		Slider( 'steamCooldownMs', { ...STEAM_COOLDOWN, onlyWith: 'customCooldown' } ),
+		Slider( 'steamCooldownMs', { ...STEAM_COOLDOWN, onlyWith: 'customCooldown', cooldownGroup: 'steam-request' } ),
 	];
 } )();
 
@@ -80,11 +91,25 @@ var SETTINGS = ( () =>
  */
 var IsInUse = ( setting, settings ) => !setting.onlyWith || !!settings[ setting.onlyWith ];
 
-/** Each cooldown group's length with these settings, for DecidePress @param {Settings} settings */
-var CooldownsOf = ( settings ) => ( {
-	'store': STORE_COOLDOWN_MS,
-	'steam-request': IsInUse( SETTINGS.find( ( { id } ) => id === 'steamCooldownMs' ), settings ) ? settings.steamCooldownMs : STEAM_COOLDOWN.default,
-} );
+/**
+ * Each cooldown group's length with these settings, for DecidePress. A setting with a cooldownGroup sets that
+ * group's length while it's in use; otherwise the group keeps its default.
+ * @param {Settings} settings
+ */
+var CooldownsOf = ( settings ) =>
+{
+	const lengths = { 'store': STORE_COOLDOWN_MS, 'steam-request': STEAM_COOLDOWN.default };
+
+	for( const setting of SETTINGS )
+	{
+		if( setting.cooldownGroup && IsInUse( setting, settings ) )
+		{
+			lengths[ setting.cooldownGroup ] = Number( settings[ setting.id ] );
+		}
+	}
+
+	return lengths;
+};
 
 /** @type {Settings} */
 var DEFAULT_SETTINGS = ( () =>
@@ -99,13 +124,18 @@ var DEFAULT_SETTINGS = ( () =>
 		meta: false,
 	} );
 
-	return {
+	// Built from the lists, so the checker can't see the setting names in it: it's told they're all there
+	return /** @type {Settings} */ ( {
 		shortcuts: Object.fromEntries( SHORTCUT_ACTIONS.map( ( { id, defaultKey } ) => [ id, PlainKey( defaultKey ) ] ) ),
 		...Object.fromEntries( SETTINGS.map( ( setting ) => [ setting.id, setting.default ] ) ),
-	};
+	} );
 } )();
 
 var ExtApi = globalThis.browser ?? globalThis.chrome;
+
+// background.js opens the settings page with this in the address after installing, and options.js shows the welcome
+// when it's there
+var WELCOME_QUERY = 'welcome';
 
 // Every line the extension writes to the console starts with this
 var LOG_PREFIX = '[Popup Hotkeys for SteamDB]';
@@ -178,25 +208,61 @@ var KEY_RESULT_KINDS = {
 /** @returns {Settings} */
 var CloneDefaults = () => structuredClone( DEFAULT_SETTINGS );
 
+// Real key names and labels are a few characters ("KeyQ", "Ctrl + Shift + Q"), and so is every field of a key record.
+// Anything read back from storage that's much longer than that is broken or made up.
+var MAX_PLAIN_TEXT = 32;
+
+/**
+ * The rule for text read back from storage that ends up on a line of the bug report: a short string, without a line
+ * break or other control character that could add a fake line
+ */
+var PlainText = ( text ) => typeof text === 'string' && text.length <= MAX_PLAIN_TEXT && !/[\p{Cc}\u2028\u2029]/u.test( text );
+
+/**
+ * A shortcut's label is shown on its key and read out, so on top of that it needs something you can see: not only
+ * spaces, and no invisible formatting characters (zero-width ones, or ones that flip the text's direction) that could
+ * make it look like another key
+ */
+var VisibleLabel = ( text ) => PlainText( text ) && text.trim() !== '' && !/\p{Cf}/u.test( text );
+
+// Keys that are never a shortcut by themselves, by the name the browser gives them (KeyboardEvent.key) and the codes
+// they can have. The recorder waits for another key while only these are held, so it never saves one.
+var MODIFIER_KEYS = {
+	Control: [ 'ControlLeft', 'ControlRight' ],
+	Alt: [ 'AltLeft', 'AltRight' ],
+	AltGraph: [ 'AltRight' ],
+	Shift: [ 'ShiftLeft', 'ShiftRight' ],
+	Meta: [ 'MetaLeft', 'MetaRight' ],
+	OS: [ 'OSLeft', 'OSRight' ],
+	CapsLock: [ 'CapsLock' ],
+	Fn: [ 'Fn' ],
+};
+
+// Keys that do something else when pressed alone while a row records, so they're never saved without a modifier:
+// Escape cancels, Backspace and Delete turn the shortcut off. Their key names and codes are the same.
+var RECORDER_KEYS = [ 'Escape', 'Backspace', 'Delete' ];
+
+/**
+ * Whether a shortcut can be stored and read back as it is: a key code, a label you can see, the four modifiers, and
+ * a key the recorder could have saved. NormalizeSettings keeps a stored shortcut only if this says yes, and the
+ * rulebook refuses a new key it says no to, so a saved key never quietly turns back into the default.
+ * @param {Shortcut} s
+ */
+var IsStorableShortcut = ( s ) => !!s && typeof s === 'object' &&
+	typeof s.code === 'string' && s.code !== '' && PlainText( s.code ) &&
+	VisibleLabel( s.label ) &&
+	[ s.ctrl, s.alt, s.shift, s.meta ].every( ( flag ) => typeof flag === 'boolean' ) &&
+	!Object.values( MODIFIER_KEYS ).some( ( codes ) => codes.includes( s.code ) ) &&
+	!( RECORDER_KEYS.includes( s.code ) && !s.ctrl && !s.alt && !s.shift && !s.meta );
+
 /**
  * Turns whatever was stored into complete settings: anything missing or broken gets its default.
  * @returns {Settings}
  */
 var NormalizeSettings = ( () =>
 {
-	// Real key names and labels are a few characters ("KeyQ", "Ctrl + Shift + Q"). A synced value much longer than that
-	// is broken or made up, so that shortcut keeps its default.
-	const MAX_KEY_TEXT = 32;
-
-	// A line break or other control character can't be in a real one either, and would add a fake line to the bug report
-	// the label is pasted into
-	const PlainText = ( text ) => text.length <= MAX_KEY_TEXT && !/[\p{Cc}\u2028\u2029]/u.test( text );
-
-	/** A stored shortcut is either null (turned off) or a full shortcut object. Anything else is ignored. */
-	const IsValidShortcut = ( s ) => s === null || ( !!s && typeof s === 'object' &&
-		typeof s.code === 'string' && s.code !== '' && PlainText( s.code ) &&
-		typeof s.label === 'string' && PlainText( s.label ) &&
-		[ s.ctrl, s.alt, s.shift, s.meta ].every( ( flag ) => typeof flag === 'boolean' ) );
+	/** A stored shortcut is either null (turned off) or one IsStorableShortcut accepts. Anything else is ignored. */
+	const IsValidShortcut = ( s ) => s === null || IsStorableShortcut( s );
 
 	/** Only the six fields a shortcut has, so nothing else that came along with a synced one is kept */
 	const Rebuilt = ( s ) => s === null ? null : { code: s.code, label: s.label, ctrl: s.ctrl, alt: s.alt, shift: s.shift, meta: s.meta };
@@ -212,7 +278,7 @@ var NormalizeSettings = ( () =>
 
 		for( const { id, Valid } of SETTINGS )
 		{
-			settings[ id ] = Valid( stored[ id ] ) ?? settings[ id ];
+			/** @type {Record<string, unknown>} */ ( settings )[ id ] = Valid( stored[ id ] ) ?? settings[ id ];
 		}
 
 		for( const { id } of SHORTCUT_ACTIONS )

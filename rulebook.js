@@ -1,6 +1,7 @@
+// @ts-check
 'use strict';
 
-// Needs: SHORTCUT_ACTIONS and SameShortcut from shared.js
+// Needs: SHORTCUT_ACTIONS, SameShortcut and IsStorableShortcut from shared.js
 //
 // The rulebook for shortcuts: which keys can be used, which the browser keeps for itself, who wins a shared key, how
 // a key is named on each OS, and which action a key press is. Used by content.js (through key-press.js),
@@ -16,7 +17,7 @@
  * @typedef {{mac: boolean, windows: boolean, linux: boolean, firefox: boolean}} Platform
  */
 
-var { DetectPlatform, PLATFORM, ModifierNames, FormatShortcut, BrowserShortcutFor, JudgeShortcut, JudgeSettings, JudgeNewKey, ActionForKey } = ( () =>
+var { DetectPlatform, PLATFORM, ModifierNames, FormatShortcut, BROWSER_SHORTCUTS, BrowserShortcutFor, JudgeShortcut, JudgeSettings, JudgeNewKey, ActionForKey } = ( () =>
 {
 	/** @returns {Platform} */
 	const DetectPlatform = ( nav = navigator ) =>
@@ -188,6 +189,14 @@ var { DetectPlatform, PLATFORM, ModifierNames, FormatShortcut, BrowserShortcutFo
 	 * @param {Platform} [platform]
 	 * @returns {{keys: string, does: string, reserved?: boolean}|null}
 	 */
+	// Each entry's keys taken apart once, when the script loads: the key code and the modifiers it needs
+	const TAKEN_APART = BROWSER_SHORTCUTS.map( ( entry ) =>
+	{
+		const parts = entry.keys.split( '+' );
+		const code = parts.pop();
+		return { entry, code, mod: parts.includes( 'Mod' ), ctrl: parts.includes( 'Ctrl' ), alt: parts.includes( 'Alt' ), shift: parts.includes( 'Shift' ) };
+	} );
+
 	const BrowserShortcutFor = ( s, platform = PLATFORM ) =>
 	{
 		if( !s )
@@ -195,25 +204,13 @@ var { DetectPlatform, PLATFORM, ModifierNames, FormatShortcut, BrowserShortcutFo
 			return null;
 		}
 
-		const found = BROWSER_SHORTCUTS.find( ( { keys, when } ) =>
-		{
-			if( when && !when( platform ) )
-			{
-				return false;
-			}
-
-			const parts = keys.split( '+' );
-			const code = parts.pop();
-			const mod = parts.includes( 'Mod' );
-			const ctrl = parts.includes( 'Ctrl' ) || ( mod && !platform.mac );
-			const meta = mod && platform.mac;
-
-			return s.code === code &&
-				s.ctrl === ctrl &&
-				s.meta === meta &&
-				s.shift === parts.includes( 'Shift' ) &&
-				s.alt === parts.includes( 'Alt' );
-		} );
+		const found = TAKEN_APART.find( ( { entry, code, mod, ctrl, alt, shift } ) =>
+			( !entry.when || entry.when( platform ) ) &&
+			s.code === code &&
+			s.ctrl === ( ctrl || ( mod && !platform.mac ) ) &&
+			s.meta === ( mod && platform.mac ) &&
+			s.shift === shift &&
+			s.alt === alt )?.entry;
 
 		if( !found )
 		{
@@ -238,7 +235,9 @@ var { DetectPlatform, PLATFORM, ModifierNames, FormatShortcut, BrowserShortcutFo
 	 */
 	const JudgeShortcut = ( shortcut, { action, others = [], platform = PLATFORM } ) =>
 	{
+		/** @param {string} reason @param {string} message @returns {{verdict: 'refused', reason: string, message: string}} */
 		const Refused = ( reason, message ) => ( { verdict: 'refused', reason, message } );
+		/** @param {string} reason @param {string} message @returns {{verdict: 'warned', reason: string, message: string}} */
 		const Warned = ( reason, message ) => ( { verdict: 'warned', reason, message } );
 
 		if( !shortcut )
@@ -251,14 +250,15 @@ var { DetectPlatform, PLATFORM, ModifierNames, FormatShortcut, BrowserShortcutFo
 		// Shift + Tab moves back the other way, so it's just as needed as Tab itself
 		if( shortcut.code === 'Tab' && !shortcut.ctrl && !shortcut.alt && !shortcut.meta )
 		{
-			return Refused( 'tab', `${shortcut.shift ? 'Shift + Tab is' : 'Tab is'} needed to move around pages. Pick another key.` );
+			return Refused( 'tab', shortcut.shift ? 'Shift + Tab is needed to move around pages. Pick another key.' : 'Tab is needed to move around pages. Pick another key.' );
 		}
 
-		// Some keys (on-screen keyboards, a few media keys) have no key code. Saved like that, the shortcut
-		// would be thrown away as broken next time the settings load, and quietly turn back into the default.
-		if( !shortcut.code )
+		// Some keys (on-screen keyboards, a few media keys) have no key code, or a name too long or odd to keep. Saved
+		// like that, the shortcut would be thrown away as broken next time the settings load, and quietly turn back into
+		// the default. IsStorableShortcut (shared.js) is that same check.
+		if( !IsStorableShortcut( shortcut ) )
 		{
-			return Refused( 'no-code', 'This key can\'t be used for a shortcut. Pick another key.' );
+			return Refused( 'unusable', 'This key can\'t be used for a shortcut. Pick another key.' );
 		}
 
 		const browserShortcut = BrowserShortcutFor( shortcut, platform );
@@ -346,5 +346,5 @@ var { DetectPlatform, PLATFORM, ModifierNames, FormatShortcut, BrowserShortcutFo
 			SHORTCUT_ACTIONS.find( ( { id } ) => verdicts[ id ].verdict !== 'refused' && EventMatches( e, shortcuts[ id ] ) )?.id;
 	} )();
 
-	return { DetectPlatform, PLATFORM, ModifierNames, FormatShortcut, BrowserShortcutFor, JudgeShortcut, JudgeSettings, JudgeNewKey, ActionForKey };
+	return { DetectPlatform, PLATFORM, ModifierNames, FormatShortcut, BROWSER_SHORTCUTS, BrowserShortcutFor, JudgeShortcut, JudgeSettings, JudgeNewKey, ActionForKey };
 } )();

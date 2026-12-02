@@ -19,6 +19,23 @@ const SYNCED = SettingsWith( { shortcuts: { wishlist: Key( 'X' ) } } );
 
 test.describe( 'the sync switch', () =>
 {
+	test( 'when the synced settings can\'t be read, using the defaults turns sync off here and leaves the synced ones alone', async() =>
+	{
+		const page = await OpenStore( { local: { settings: MINE }, sync: { settings: SYNCED } } );
+
+		await page.evaluate( () => SettingsStore.useDefaultsHere() );
+		expect( await Stored( page ) ).toEqual( { local: { syncSettings: false, settings: SettingsWith( {} ) }, sync: { settings: SYNCED } } );
+	} );
+
+	test( 'with sync already off, using the defaults refuses: those are this browser\'s own settings', async() =>
+	{
+		const page = await OpenStore( { local: { syncSettings: false, settings: MINE } } );
+
+		const error = await page.evaluate( () => SettingsStore.useDefaultsHere().then( () => '', ( e ) => e.message ) );
+		expect( error ).toMatch( /^Sync is already off/ );
+		expect( ( await Stored( page ) ).local ).toEqual( { syncSettings: false, settings: MINE } );
+	} );
+
 	test( 'off: this browser keeps the settings it had, now stored locally', async() =>
 	{
 		const page = await OpenStore( { sync: { settings: SYNCED } } );
@@ -169,6 +186,22 @@ test( 'watch hands over the settings and whether sync is on, now and after chang
 	await expect.poll( () => page.evaluate( () => window.seen.at( -1 ) ) ).toEqual( { wishlist: 'Z', syncOn: true } );
 } );
 
+// Turning sync off in another tab writes only syncSettings, but which settings count changes with it
+test( 'watch hands over the other storage\'s settings when only the sync switch changed', async() =>
+{
+	const page = await OpenStore( { local: { settings: MINE }, sync: { settings: SYNCED } } );
+
+	await page.evaluate( () =>
+	{
+		window.seen = [];
+		SettingsStore.watch( ( settings, syncOn ) => window.seen.push( { wishlist: settings.shortcuts.wishlist.label, syncOn } ) );
+	} );
+	await expect.poll( () => page.evaluate( () => window.seen ) ).toEqual( [ { wishlist: 'X', syncOn: true } ] );
+
+	await page.evaluate( () => browser.storage.local.set( { syncSettings: false } ) );
+	await expect.poll( () => page.evaluate( () => window.seen.at( -1 ) ) ).toEqual( { wishlist: 'Z', syncOn: false } );
+} );
+
 test( 'when the read fails, watch hands over the defaults and says why, so they aren\'t taken for yours', async() =>
 {
 	const page = await OpenStore( { sync: { settings: MINE } } );
@@ -201,6 +234,10 @@ test( 'watch ends on the newest settings when reads finish out of order', async(
 		SettingsStore.watch( ( settings ) => window.seen.push( settings.shortcuts.wishlist.label ) );
 	} );
 	await expect.poll( () => page.evaluate( () => window.seen ) ).toEqual( [ 'W' ] );
+
+	// The first read is counted a moment after it's handed over. Counting it below would let the check finish before A
+	// has had its chance to show up.
+	await expect.poll( () => page.evaluate( () => window.__settingsReads ) ).toBe( 1 );
 
 	// Two quick changes. Each refresh reads twice (is sync on? then the settings). The first refresh's settings read
 	// sees A but answers late; the second change comes while it waits, and its refresh sees B and answers first.
@@ -326,6 +363,51 @@ test.describe( 'what was stored, made into settings', () =>
 
 		// Real labels, with spaces, symbols and accents, are fine
 		expect( await shortcuts( 'wishlist', { ...wishlist, label: 'Ctrl + Ä' } ) ).toMatchObject( { label: 'Ctrl + Ä' } );
+	} );
+
+	// The label is drawn on the key, so it has to show something, and not hide characters that make it look like another key
+	test( 'a synced shortcut whose label is blank or has invisible characters keeps its default', async() =>
+	{
+		const page = await OpenStore( {} );
+		const shortcuts = ( id, shortcut ) => page.evaluate( ( [ id, shortcut ] ) => NormalizeSettings( { shortcuts: { [ id ]: shortcut } } ).shortcuts[ id ], [ id, shortcut ] );
+		const wishlist = { code: 'KeyZ', label: 'Z', ctrl: false, alt: false, shift: false, meta: false };
+
+		for( const bad of [ '', '   ', 'Z\u200B', '\u202EZ', '\u2066Z\u2069', '\uFEFF' ] )
+		{
+			expect( await shortcuts( 'wishlist', { ...wishlist, label: bad } ), JSON.stringify( bad ) ).toMatchObject( { code: 'KeyW' } );
+		}
+	} );
+
+	// None of these can come from the recorder: modifiers alone wait for another key, and Escape, Backspace and Delete
+	// alone cancel or turn the shortcut off
+	test( 'a synced shortcut on a modifier key, or on a bare Escape, Backspace or Delete, keeps its default', async() =>
+	{
+		const page = await OpenStore( {} );
+		const shortcuts = ( id, shortcut ) => page.evaluate( ( [ id, shortcut ] ) => NormalizeSettings( { shortcuts: { [ id ]: shortcut } } ).shortcuts[ id ], [ id, shortcut ] );
+		const plain = { ctrl: false, alt: false, shift: false, meta: false };
+
+		for( const code of [ 'ShiftLeft', 'ControlRight', 'AltRight', 'MetaLeft', 'OSLeft', 'CapsLock', 'Fn', 'Escape', 'Backspace', 'Delete' ] )
+		{
+			expect( await shortcuts( 'wishlist', { ...plain, code, label: code } ), code ).toMatchObject( { code: 'KeyW' } );
+			expect( await shortcuts( 'wishlist', { ...plain, ctrl: true, code: 'ShiftLeft', label: 'Shift' } ), 'with a modifier too' ).toMatchObject( { code: 'KeyW' } );
+		}
+
+		// With a modifier, Escape and the others are ordinary keys the recorder does save
+		expect( await shortcuts( 'wishlist', { ...plain, shift: true, code: 'Escape', label: 'Escape' } ) ).toMatchObject( { code: 'Escape', shift: true } );
+	} );
+
+	// Only the stored object's own shortcuts count, not ones it gets from somewhere up its prototype chain
+	test( 'a shortcut the stored shortcuts only inherit keeps its default', async() =>
+	{
+		const page = await OpenStore( {} );
+
+		const wishlist = await page.evaluate( () =>
+		{
+			const inherited = Object.create( { wishlist: { code: 'KeyZ', label: 'Z', ctrl: false, alt: false, shift: false, meta: false } } );
+			return NormalizeSettings( { shortcuts: inherited } ).shortcuts.wishlist;
+		} );
+
+		expect( wishlist ).toMatchObject( { code: 'KeyW', label: 'W' } );
 	} );
 
 	// Otherwise turning sync on could ask "which settings?" over a slider neither side uses

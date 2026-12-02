@@ -7,7 +7,8 @@
 	--panel-border: rgba(255, 255, 255, 0.06);
 	--text: #c7d5e0;
 	--text-strong: #ffffff;
-	--muted: #8f98a0;
+	/* Light enough for 4.5:1 on the welcome's blue tint too, the palest thing it sits on */
+	--muted: #959ea6;
 	--accent: #66c0f4;
 	--accent-dim: rgba(102, 192, 244, 0.2);
 	--key-bg: #32404e;
@@ -26,11 +27,15 @@
 	--column: 520px;
 	--gutter: 16px;
 
-	/* The spacing scale: padding, margins and gaps are one of these, or 0, 1px or 2px. The two other values on purpose are the status bar's 20px (its shadow reaches that far) and the welcome's 36px (room for its close button). tests/contrast.node.spec.js keeps the list. */
+	/* The spacing scale: padding, margins and gaps use one of these, or 0, 1px or 2px.
+	   Exceptions: --status-reach and the welcome's 36px (room for its ×). tests/contrast.node.spec.js keeps the list. */
 	--space-1: 4px;
 	--space-2: 8px;
 	--space-3: 12px;
 	--space-4: 16px;
+
+	/* How far up the status line's shadow reaches. It keeps that much room above itself, so the last button isn't under it. */
+	--status-reach: 20px;
 
 	/* One corner size for everything but the round switch */
 	--radius: 3px;
@@ -137,8 +142,10 @@ body {
 	text-transform: uppercase;
 }
 
-.tabs [role="tab"]:hover {
-	color: var(--text-strong);
+@media (hover: hover) {
+	.tabs [role="tab"]:hover {
+		color: var(--text-strong);
+	}
 }
 
 .tabs [role="tab"][aria-selected="true"] {
@@ -294,8 +301,10 @@ a {
 	color: var(--accent);
 }
 
-a:hover {
-	color: var(--text-strong);
+@media (hover: hover) {
+	a:hover {
+		color: var(--text-strong);
+	}
 }
 
 a:focus-visible,
@@ -325,9 +334,12 @@ textarea:focus-visible {
 	overflow-wrap: anywhere;
 }
 
-/* Only while it can be clicked: a locked key (settings couldn't be read) stays still */
-.key:enabled:hover {
-	background: linear-gradient(to bottom, var(--key-hover-top) 0%, var(--key-hover-bottom) 100%);
+/* Only while it can be clicked: a locked key (settings couldn't be read) stays still. Hover looks go only where
+   there's a mouse: on a touch screen a tap would leave them stuck on. */
+@media (hover: hover) {
+	.key:enabled:hover {
+		background: linear-gradient(to bottom, var(--key-hover-top) 0%, var(--key-hover-bottom) 100%);
+	}
 }
 
 /* Pressed down, like a key */
@@ -346,8 +358,15 @@ textarea:focus-visible {
 	font-family: inherit;
 }
 
-.key.off:enabled:hover {
-	background: var(--accent-dim);
+@media (hover: hover) {
+	.key.off:enabled:hover {
+		background: var(--accent-dim);
+	}
+}
+
+/* An empty slot has no keycap edge to press down into */
+.key.off:enabled:active {
+	box-shadow: none;
 }
 
 /* A key that works but has a warning (Ctrl + F, say): an amber edge, so it doesn't look like a healthy one.
@@ -383,9 +402,11 @@ textarea:focus-visible {
 	line-height: 1;
 }
 
-.icon-button:hover {
-	background: var(--accent-dim);
-	color: var(--text-strong);
+@media (hover: hover) {
+	.icon-button:hover {
+		background: var(--accent-dim);
+		color: var(--text-strong);
+	}
 }
 
 .clear:disabled {
@@ -460,12 +481,14 @@ kbd {
 
 /* The whole row is clickable, so the whole row answers the mouse. A switch inside a .toggle-group is left to the group,
    which lights up the switch and its slider as one block (below), so the switch half isn't painted twice. */
-.toggles > .toggle:hover:not(:has( input:disabled )) {
-	background: var(--row-hover);
-}
+@media (hover: hover) {
+	.toggles > .toggle:hover:not(:has( input:disabled )) {
+		background: var(--row-hover);
+	}
 
-.toggle:hover input[role="switch"]:not(:checked):enabled {
-	border-color: var(--muted);
+	.toggle:hover input[role="switch"]:not(:checked):enabled {
+		border-color: var(--muted);
+	}
 }
 
 /* The ring is blue, and so is a switch that's on, so it turns white there */
@@ -500,13 +523,9 @@ body:not(.ready) .toggle input[role="switch"]::before {
 	}
 }
 
-/* Buttons, tabs and the × ease their colours in, and press down 1px like the keys do. A button whose hover is a
-   gradient can't ease it (a gradient isn't a colour), so those still swap at once. */
-.tabs [role="tab"],
+/* Tabs, the × and an off key ease their colours in, and buttons press down 1px like the keys do. A button whose hover
+   is a gradient can't ease it (a gradient isn't a colour), so its text doesn't ease either: both swap at once. */
 .icon-button,
-.btn-steam,
-.btn-github,
-.btn-footer,
 .key.off {
 	transition: color var(--t-fast), background-color var(--t-fast);
 }
@@ -528,9 +547,6 @@ body:not(.ready) .toggle input[role="switch"]::before {
 	.toggle input[role="switch"]::before,
 	.tabs [role="tab"],
 	.icon-button,
-	.btn-steam,
-	.btn-github,
-	.btn-footer,
 	.key.off {
 		transition: none;
 	}
@@ -572,8 +588,10 @@ body:not(.ready) .toggle input[role="switch"]::before {
 	display: none;
 }
 
-.toggle-group:hover:not(:has( input:disabled )) {
-	background: var(--row-hover);
+@media (hover: hover) {
+	.toggle-group:hover:not(:has( input:disabled )) {
+		background: var(--row-hover);
+	}
 }
 
 .slider-setting:has( input:disabled ) {
@@ -655,12 +673,14 @@ body:not(.ready) .toggle input[role="switch"]::before {
 	box-shadow: 0 1px 2px var(--shadow-soft);
 }
 
-.slider-setting input[type="range"]:enabled:hover::-webkit-slider-runnable-track {
-	border-color: var(--text);
-}
+@media (hover: hover) {
+	.slider-setting input[type="range"]:enabled:hover::-webkit-slider-runnable-track {
+		border-color: var(--text);
+	}
 
-.slider-setting input[type="range"]:enabled:hover::-moz-range-track {
-	border-color: var(--text);
+	.slider-setting input[type="range"]:enabled:hover::-moz-range-track {
+		border-color: var(--text);
+	}
 }
 
 /* Focus shows as a ring round the knob instead of a box round the whole width of the slider */
@@ -713,7 +733,7 @@ body:not(.ready) .toggle input[role="switch"]::before {
 	display: flex;
 	flex-wrap: wrap;
 	gap: var(--space-2);
-	margin: var(--space-2) 0 var(--space-2);
+	margin: var(--space-2) 0;
 }
 
 .actions {
@@ -723,17 +743,19 @@ body:not(.ready) .toggle input[role="switch"]::before {
 	margin-top: var(--space-4);
 }
 
-/* Steam's dark blue button, also the footer's GitHub link */
+/* Steam's dark blue button. The footer's GitHub link has the same colours, and its shape from .btn-footer. */
 .btn-steam,
 .btn-github {
 	background: var(--accent-dim);
 	color: var(--accent);
 }
 
-.btn-steam:enabled:hover,
-.btn-github:hover {
-	background: linear-gradient(-60deg, var(--hover-from) 5%, var(--hover-to) 95%);
-	color: var(--text-strong);
+@media (hover: hover) {
+	.btn-steam:enabled:hover,
+	.btn-github:hover {
+		background: linear-gradient(-60deg, var(--hover-from) 5%, var(--hover-to) 95%);
+		color: var(--text-strong);
+	}
 }
 
 .btn-steam {
@@ -741,7 +763,10 @@ body:not(.ready) .toggle input[role="switch"]::before {
 	padding: var(--space-2) var(--space-3);
 	border: none;
 	border-radius: var(--radius);
-	white-space: nowrap;
+
+	/* A long label wraps inside the button at 320px instead of pushing the page sideways */
+	max-width: 100%;
+	text-wrap: balance;
 }
 
 /* Reset waiting for its second click. Also with the mouse still over it, which is where it is after the first click. */
@@ -756,8 +781,7 @@ body:not(.ready) .toggle input[role="switch"]::before {
 .status {
 	position: sticky;
 	bottom: 0;
-	/* The shadow above reaches about 20px up, so the last button isn't left under it */
-	margin: 20px calc(-1 * var(--gutter)) 0;
+	margin: var(--status-reach) calc(-1 * var(--gutter)) 0;
 	padding: var(--space-2) var(--gutter);
 	border-top: 1px solid var(--edge);
 	background: var(--bg-top);
@@ -765,22 +789,21 @@ body:not(.ready) .toggle input[role="switch"]::before {
 	font-size: var(--font-sm);
 	overflow-wrap: anywhere;
 
-	/* Out to both edges of the window, whatever the column's width, with a soft shadow above it over the content */
-	box-shadow: 0 0 0 100vmax var(--bg-top), 0 -8px 12px -4px var(--shadow-soft);
-	clip-path: inset(-20px -100vmax 0);
+	/* Out to both edges of the window, whatever the column's width. The border image paints the bar and its top line
+	   sideways only, so nothing solid lands on the content above: just the soft shadow. */
+	border-image: linear-gradient(to bottom, var(--edge) 1px, var(--bg-top) 1px) fill 0 / 0 / 0 100vmax;
+	box-shadow: 0 -8px 12px -4px var(--shadow-soft);
+	clip-path: inset(calc(-1 * var(--status-reach)) -100vmax 0);
 }
 
 /* Nothing to show, or spoken only: without the look it has when it's drawn */
 .status:empty,
 .status.spoken-only {
-	margin-top: 0;
+	margin: 0;
 	padding: 0;
 	border: 0;
+	border-image: none;
 	box-shadow: none;
-}
-
-.status.spoken-only {
-	margin: 0;
 }
 
 /* An error stays until your next click or key press */
@@ -844,6 +867,10 @@ body:not(.ready) .toggle input[role="switch"]::before {
 	overflow-wrap: anywhere;
 }
 
+.unreadable p {
+	margin: 0 0 var(--space-2);
+}
+
 /* The About tab's bug report details */
 .report-buttons {
 	display: flex;
@@ -863,10 +890,15 @@ body:not(.ready) .toggle input[role="switch"]::before {
 	color: var(--text);
 	font: var(--font-sm)/1.4 var(--mono);
 	resize: vertical;
+
+	/* Scrolled into view when copying is blocked: room below for the status line's two lines, so it isn't hidden under them */
+	scroll-margin-bottom: 5em;
 }
 
-.details:hover {
-	border-color: var(--accent);
+@media (hover: hover) {
+	.details:hover {
+		border-color: var(--accent);
+	}
 }
 
 /* Footer: the two link buttons, centred */
@@ -899,9 +931,11 @@ body:not(.ready) .toggle input[role="switch"]::before {
 	text-shadow: 1px 1px 0 var(--shadow-text);
 }
 
-.btn-coffee:hover {
-	background: linear-gradient(to right, var(--green-hover-from) 5%, var(--green-hover-to) 95%);
-	color: var(--text-strong);
+@media (hover: hover) {
+	.btn-coffee:hover {
+		background: linear-gradient(to right, var(--green-hover-from) 5%, var(--green-hover-to) 95%);
+		color: var(--text-strong);
+	}
 }
 
 /* High contrast mode, for the parts that count on our colours: buttons without a border, the bars, the keycap being
@@ -922,6 +956,11 @@ body:not(.ready) .toggle input[role="switch"]::before {
 	.status {
 		background: Canvas;
 		color: CanvasText;
+	}
+
+	/* The bar's sideways paint would keep our colour, so it stays the column's width here, with a plain edge */
+	.status {
+		border-image: none;
 	}
 
 	.key.recording,

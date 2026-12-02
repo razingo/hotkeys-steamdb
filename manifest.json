@@ -1,7 +1,7 @@
 {
 	"manifest_version": 3,
 	"name": "Popup Hotkeys for SteamDB",
-	"version": "1.11.16",
+	"version": "1.11.17",
 	"description": "Shortcuts for steamdb.info and the Steam store: Q store page, W wishlist, E follow, R ignore, T played elsewhere. Unofficial.",
 	"homepage_url": "https://github.com/razingo/hotkeys-steamdb",
 	"minimum_chrome_version": "121",
@@ -43,6 +43,7 @@
 		},
 		{
 			"matches": [ "https://store.steampowered.com/*" ],
+			"exclude_matches": [ "https://store.steampowered.com/login/*", "https://store.steampowered.com/checkout/*", "https://store.steampowered.com/account/*" ],
 			"js": [ "steam-page-click.js" ],
 			"run_at": "document_idle",
 			"world": "MAIN"

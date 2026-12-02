@@ -12,6 +12,7 @@ body:
         - **Right after updating the extension:** refresh the page first.
         - **The game flashes amber:** a key pressed during its cooldown is ignored on purpose. Wait a moment and try again, see [Troubleshooting](https://github.com/razingo/hotkeys-steamdb#troubleshooting).
         - **Details from the extension help a lot:** in the extension's settings, open the **About** tab and click **Copy details for a bug report**, then paste them below. They show which shortcuts are active, why your last few presses did or didn't work, and your browser, system and extension version.
+        - **Issues are public.** Don't paste anything private: no passwords, cookies or links with tokens in them, and nothing from a page that shows your account. A security problem goes [here instead](https://github.com/razingo/hotkeys-steamdb/security/advisories/new).
         - "Extension error … is not valid JSON" comes from the SteamDB extension, not this one. See [Troubleshooting](https://github.com/razingo/hotkeys-steamdb#troubleshooting).
 
   - type: dropdown
@@ -66,10 +67,8 @@ body:
     id: page
     attributes:
       label: Page address
-      description: The address of the page where it happened.
+      description: Where it happened, if it's a page anyone can open (a game, a chart, a sale). Leave it out if the address is private, or just name the kind of page.
       placeholder: https://steamdb.info/charts/
-    validations:
-      required: true
 
   - type: dropdown
     id: steamdb-extension
@@ -126,7 +125,7 @@ body:
     attributes:
       label: Extension version
       description: Shown on the About tab of the extension's settings. Skip this if you pasted the details above.
-      placeholder: 1.11.16
+      placeholder: 1.11.17
 
   - type: textarea
     id: screenshots

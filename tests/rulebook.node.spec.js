@@ -140,9 +140,64 @@ test( 'refuses Tab and Shift + Tab, which are needed to move around pages', asyn
 	}
 } );
 
-test( 'refuses a key without a key code', async() =>
+// Only Tab and Shift + Tab move focus. With Alt or the Windows key (Cmd) it's something else, judged on its own terms.
+test( 'Alt + Tab and Cmd or Windows key + Tab aren\'t refused as Tab', async() =>
 {
-	expect( await Judge( page, { code: '' }, PLATFORMS[ 'Chrome on Windows' ] ) ).toMatchObject( { verdict: 'refused', reason: 'no-code' } );
+	for( const [ name, platform ] of Object.entries( PLATFORMS ) )
+	{
+		expect( ( await Judge( page, { code: 'Tab', alt: true }, platform ) ).reason, name ).not.toBe( 'tab' );
+		expect( ( await Judge( page, { code: 'Tab', meta: true }, platform ) ).reason, name ).not.toBe( 'tab' );
+	}
+} );
+
+test( 'refuses a key without a key code, or one whose name couldn\'t be kept or seen', async() =>
+{
+	const windows = PLATFORMS[ 'Chrome on Windows' ];
+
+	expect( await Judge( page, { code: '' }, windows ) ).toMatchObject( { verdict: 'refused', reason: 'unusable' } );
+	expect( await Judge( page, { code: 'KeyZ', label: 'Z'.repeat( 33 ) }, windows ) ).toMatchObject( { verdict: 'refused', reason: 'unusable' } );
+	expect( await Judge( page, { code: 'KeyZ', label: 'Z\u200B' }, windows ) ).toMatchObject( { verdict: 'refused', reason: 'unusable' } );
+} );
+
+// The list is written by hand, so check it reads the way BrowserShortcutFor takes it apart: modifiers in one order,
+// then one key code, and no key listed twice where both entries apply
+test( 'the browser shortcut list is written the same way throughout, and no key is in it twice for one browser', async() =>
+{
+	const { keys, repeated } = await page.evaluate( ( platforms ) => ( {
+		keys: BROWSER_SHORTCUTS.map( ( { keys } ) => keys ),
+		repeated: Object.entries( platforms ).flatMap( ( [ name, platform ] ) =>
+		{
+			const here = BROWSER_SHORTCUTS.filter( ( { when } ) => !when || when( platform ) ).map( ( { keys } ) => keys );
+			return here.filter( ( keys, i ) => here.indexOf( keys ) !== i ).map( ( keys ) => `${keys} in ${name}` );
+		} ),
+	} ), PLATFORMS );
+
+	const CODE = /^(Key[A-Z]|Digit\d|F\d{1,2}|Arrow(Up|Down|Left|Right)|Space|Tab|Enter|Home|End|PageUp|PageDown|Delete|Equal|Minus|Comma|Slash|Quote|Bracket(Left|Right))$/;
+
+	for( const written of keys )
+	{
+		expect( written, 'modifiers in the order Mod, Ctrl, Alt, Shift' ).toMatch( /^(Mod\+)?(Ctrl\+)?(Alt\+)?(Shift\+)?[^+]+$/ );
+		expect( written.split( '+' ).at( -1 ), written ).toMatch( CODE );
+	}
+
+	expect( repeated ).toEqual( [] );
+} );
+
+// Each reserved entry, on every OS and browser it applies to, really ends as a refusal (not a warning, or a pass because
+// the key was built a different way than the list means)
+test( 'every reserved browser shortcut is refused wherever it applies', async() =>
+{
+	const missed = await page.evaluate( ( platforms ) => Object.entries( platforms ).flatMap( ( [ name, platform ] ) =>
+		BROWSER_SHORTCUTS.filter( ( { reserved, when } ) => reserved && ( !when || when( platform ) ) ).flatMap( ( { keys } ) =>
+		{
+			const parts = keys.split( '+' );
+			const code = parts.pop();
+			const shortcut = Build( { code, mod: parts.includes( 'Mod' ), ctrl: parts.includes( 'Ctrl' ), alt: parts.includes( 'Alt' ), shift: parts.includes( 'Shift' ) }, platform );
+			const { reason } = JudgeShortcut( shortcut, { action: 'Wishlist', platform } );
+			return reason === 'reserved' ? [] : [ `${keys} in ${name}: ${reason || 'ok'}` ];
+		} ) ), PLATFORMS );
+
+	expect( missed ).toEqual( [] );
 } );
 
 test( 'refuses a key that wins for another action, and names that action', async() =>
