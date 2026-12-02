@@ -256,5 +256,6 @@ test( 'the key being recorded stays blue with the mouse over it, in the keycap f
 
 	await expect( key ).toHaveClass( 'key recording' );
 	await expect( key ).toHaveCSS( 'background-image', 'linear-gradient(to right, rgb(37, 111, 191) 0%, rgb(26, 68, 194) 100%)' );
-	await expect( key ).toHaveCSS( 'font-family', 'ui-monospace, "Cascadia Mono", Consolas, monospace' );
+	// Chromium quotes the name with a space in it and Firefox doesn't
+	await expect( key ).toHaveCSS( 'font-family', /^ui-monospace, "?Cascadia Mono"?, Consolas, monospace$/ );
 } );
