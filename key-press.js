@@ -299,7 +299,9 @@ var PressSession = ( { site, findTarget, now = () => performance.now() } ) =>
 	 * Waits for the popup a plan with a wait is expecting. Each time the page changes (watch calls back), the press is
 	 * decided again; once the answer is anything but "still nothing under the mouse", it's carried out. If the wait runs
 	 * out, the waiting plan is carried out as it was. Either way it happens once, and watching stops.
-	 * @param {{action?: string, skip?: string}} gate @param {() => Settings} settings @param {PressPlan} waiting
+	 * The settings are looked at again each time. If they can't be read any more, or the shortcut has been turned off in
+	 * the meantime, the press is dropped. gate is the key's answer, or a function that gives it for the current settings.
+	 * @param {{action?: string, skip?: string}|(( settings: Settings ) => {action?: string, skip?: string})} gate @param {() => Settings|null} settings @param {PressPlan} waiting
 	 * @param {{watch: ( changed: () => void ) => () => void, setTimer: ( run: () => void, ms: number ) => any, clearTimer: ( timer: any ) => void, carry: ( plan: PressPlan, at: number ) => void}} how
 	 *        watch starts calling changed when the page changes, and gives back a way to stop
 	 */
@@ -308,6 +310,19 @@ var PressSession = ( { site, findTarget, now = () => performance.now() } ) =>
 		let over = false;
 		let stop = () => {};
 		let timer;
+
+		const GateFor = typeof gate === 'function' ? gate : () => gate;
+
+		// Settings gone (a read failed) or the shortcut turned off: the press is no longer yours to carry out
+		const Drop = () =>
+		{
+			if( !over )
+			{
+				over = true;
+				stop();
+				clearTimer( timer );
+			}
+		};
 
 		const Finish = ( plan, at ) =>
 		{
@@ -324,7 +339,16 @@ var PressSession = ( { site, findTarget, now = () => performance.now() } ) =>
 
 		stop = watch( () =>
 		{
-			const { at, plan } = Decide( gate, settings() );
+			const current = settings();
+			const latest = current && GateFor( current );
+
+			if( !latest?.action )
+			{
+				Drop();
+				return;
+			}
+
+			const { at, plan } = Decide( latest, current );
 			const decided = DecidePress.AfterWait( waiting, plan );
 
 			if( decided )
@@ -333,7 +357,7 @@ var PressSession = ( { site, findTarget, now = () => performance.now() } ) =>
 			}
 		} );
 
-		timer = setTimer( () => Finish( waiting, now() ), waiting.wait );
+		timer = setTimer( () => settings() ? Finish( waiting, now() ) : Drop(), waiting.wait );
 	};
 
 	/**
@@ -368,7 +392,7 @@ var PressSession = ( { site, findTarget, now = () => performance.now() } ) =>
 		if( plan.wait )
 		{
 			hold();
-			Wait( gate, settings, plan, { watch, setTimer, clearTimer, carry } );
+			Wait( ( latest ) => KeyGate( key, { focus, shortcuts: latest.shortcuts, verdicts: VerdictsFor( latest ) } ), settings, plan, { watch, setTimer, clearTimer, carry } );
 			return;
 		}
 

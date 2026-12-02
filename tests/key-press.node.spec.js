@@ -427,6 +427,63 @@ test( 'a redrawn SteamDB popup: the key is held once, waited for, and carried ou
 	expect( seen.held ).toBe( 1 );
 } );
 
+// While a key waits for SteamDB's popup, settings can go missing (a failed read) or the shortcut can be turned off
+// (in another tab). Either way the press is dropped, and nothing throws.
+test.describe( 'a key waiting for a redrawn popup, when the settings change under it', () =>
+{
+	const Waiting = () =>
+	{
+		const popup = SteamDbPopup();
+		const pressing = Pressing( { target: popup } );
+
+		pressing.press( 'KeyQ' );
+		pressing.seen.carried.length = 0;
+		popup.find = () => null;
+		pressing.clock.time += 200;
+		pressing.press( 'KeyQ' );
+
+		return { ...pressing, popup };
+	};
+
+	test( 'settings that can\'t be read any more: the press is dropped, the watching stops, and nothing throws', () =>
+	{
+		const { popup, seen, page } = Waiting();
+
+		seen.settings = null;
+		popup.find = SteamDbPopup().find;
+
+		expect( () => page.changed() ).not.toThrow();
+		expect( seen.carried ).toEqual( [] );
+		expect( page.stopped ).toBe( 1 );
+
+		// The timer running out later doesn't carry it out either
+		page.timer.run();
+		expect( seen.carried ).toEqual( [] );
+	} );
+
+	test( 'settings missing when the time runs out: the press is dropped', () =>
+	{
+		const { seen, page } = Waiting();
+
+		seen.settings = null;
+		page.timer.run();
+
+		expect( seen.carried ).toEqual( [] );
+	} );
+
+	test( 'the shortcut turned off meanwhile: the press is dropped, not carried out', () =>
+	{
+		const { popup, seen, page } = Waiting();
+
+		seen.settings = NormalizeSettings( { shortcuts: { store: null } } );
+		popup.find = SteamDbPopup().find;
+		page.changed();
+
+		expect( seen.carried ).toEqual( [] );
+		expect( page.stopped ).toBe( 1 );
+	} );
+} );
+
 test( 'a new settings object means the shortcuts are judged again', () =>
 {
 	const { seen, press } = Pressing();
