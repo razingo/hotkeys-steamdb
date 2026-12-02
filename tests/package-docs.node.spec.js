@@ -1,0 +1,129 @@
+// @ts-check
+'use strict';
+
+// The README, the bug report form and docs/ARCHITECTURE.md checked against the code, so a change to a shortcut, a cooldown
+// or a script can't leave the docs saying the old thing.
+
+const { test, expect } = require( '@playwright/test' );
+const { Shared, Read, SHIPPED, manifest } = require( './helpers' );
+
+// What the stores, the About tab and the README say the extension does, checked against the shortcut list
+test( 'every description names every shortcut, and the stores\' one fits their limit', () =>
+{
+	const { SHORTCUT_ACTIONS, DEFAULT_SETTINGS } = Shared( 'shared.js' );
+	const keys = SHORTCUT_ACTIONS.map( ( { id } ) => DEFAULT_SETTINGS.shortcuts[ id ].label );
+	// Each action's full name; "Ignore: played elsewhere" counts as named when the text says "played elsewhere"
+	const names = SHORTCUT_ACTIONS.map( ( { name } ) => name.split( ': ' ).at( -1 ) );
+	expect( names ).toHaveLength( keys.length );
+
+	// Chrome's limit for the description
+	expect( manifest.description.length ).toBeLessThanOrEqual( 132 );
+
+	for( const key of keys )
+	{
+		expect( manifest.description, `the manifest's description names ${key}` ).toMatch( new RegExp( `\\b${key}\\b` ) );
+	}
+
+	const about = Read( 'options.html' ).match( /<h2 id="about-heading">About<\/h2>\s*<div class="panel">\s*<p>([^<]*)<\/p>/ )[ 1 ];
+	// The README's opening, up to the screenshots
+	const readme = Read( 'README.md' ).split( /^\|/m )[ 0 ];
+
+	for( const name of names )
+	{
+		expect( about.toLowerCase(), `the About tab names ${name}` ).toContain( name.toLowerCase() );
+		expect( readme.toLowerCase(), `the README's opening names ${name}` ).toContain( name.toLowerCase() );
+	}
+} );
+
+test( 'the README and the bug report form list the same default keys as shared.js', () =>
+{
+	const { SHORTCUT_ACTIONS, DEFAULT_SETTINGS } = Shared( 'shared.js' );
+	const readme = Read( 'README.md' );
+	const defaults = SHORTCUT_ACTIONS.map( ( { id } ) => DEFAULT_SETTINGS.shortcuts[ id ].label );
+
+	// The shortcut table, one row per key, in the same order as the settings page
+	const table = [ ...readme.matchAll( /^\| <kbd>(\w)<\/kbd> \|/gm ) ].map( ( match ) => match[ 1 ] );
+	expect( table ).toEqual( defaults );
+
+	// "Reset to defaults restores Q / W / E / R / T"
+	expect( readme ).toContain( `restores ${defaults.join( ' / ' )}` );
+
+	// The bug report form's shortcut choices, such as "Store (Q)", in the same order
+	const form = [ ...Read( '.github/ISSUE_TEMPLATE/bug_report.yml' ).matchAll( /^\s+- "?[^\n(]+\((\w)\)"?$/gm ) ].map( ( match ) => match[ 1 ] );
+	expect( form ).toEqual( defaults );
+
+	// The settings page names the shortcuts instead of keys, so it stays right after you change them.
+	// Its notes shouldn't mention any default key as a word of its own, like the "W, E, R and T" it once had.
+	const notes = [ ...Read( 'options.html' ).matchAll( /class="toggle-note[^"]*">([^<]*)</g ) ].map( ( match ) => match[ 1 ] );
+	expect( notes.length ).toBeGreaterThan( 0 );
+
+	for( const note of notes )
+	{
+		for( const key of defaults )
+		{
+			expect( note, `the note "${note}" names the key ${key}` ).not.toMatch( new RegExp( `\\b${key}\\b` ) );
+		}
+	}
+} );
+
+// The code guide lists every script in the extension, so a new file gets described there
+test( 'docs/ARCHITECTURE.md has a row for every script the extension ships', () =>
+{
+	const guide = Read( 'docs/ARCHITECTURE.md' );
+
+	for( const file of SHIPPED.filter( ( name ) => name.endsWith( '.js' ) || name.endsWith( '.html' ) ) )
+	{
+		expect( guide, `docs/ARCHITECTURE.md mentions ${file}` ).toContain( `\`${file}\`` );
+	}
+} );
+
+// The README's Settings list calls each switch by the name it has on the settings page
+test( 'the README names every switch on the settings page the way the page does', () =>
+{
+	const titles = [ ...Read( 'options.html' ).matchAll( /<span class="toggle-title">([^<]+)<\/span>/g ) ].map( ( match ) => match[ 1 ] );
+	const readme = Read( 'README.md' );
+
+	expect( titles.length ).toBeGreaterThan( 0 );
+
+	for( const title of titles )
+	{
+		expect( readme, `the README's Settings list has "${title}"` ).toContain( `- **${title}:**` );
+	}
+} );
+
+// The README and the settings page give the cooldowns in seconds. These are the numbers the code uses, written the
+// way the settings page writes them (SecondsText), so changing a number in shared.js means changing the docs too.
+test( 'the README gives the same cooldown and wait lengths as the code', () =>
+{
+	const { STEAM_COOLDOWN, STORE_COOLDOWN_MS, SecondsText, DecidePress } = Shared( 'shared.js', 'rulebook.js', 'page-bridge.js', 'key-press.js', 'key-recorder.js', 'settings-page.js' );
+	const readme = Read( 'README.md' );
+
+	for( const phrase of [
+		`share a ${SecondsText( STEAM_COOLDOWN.default, true )} cooldown`,
+		`from ${STEAM_COOLDOWN.min / 1000} to ${SecondsText( STEAM_COOLDOWN.max )}`,
+		`wait ${SecondsText( STEAM_COOLDOWN.default )} before they work again`,
+		`goes back to ${SecondsText( STEAM_COOLDOWN.default )}`,
+		`own ${SecondsText( STORE_COOLDOWN_MS, true )} cooldown`,
+		`waits up to ${SecondsText( DecidePress.POPUP_WAIT_MS )} for the popup`,
+	] )
+	{
+		expect( readme, `the README says "${phrase}"` ).toContain( phrase );
+	}
+
+	// And nothing in words that would go stale without anyone noticing
+	expect( readme ).not.toMatch( /half a second|half-second|one-second/ );
+} );
+
+test( 'the README sections the issue forms link to exist', () =>
+{
+	const headings = new Set( [ ...Read( 'README.md' ).matchAll( /^#+ (.+)$/gm ) ]
+		.map( ( match ) => match[ 1 ].toLowerCase().replace( /[^\w\s-]/g, '' ).trim().replace( /\s+/g, '-' ) ) );
+
+	for( const form of [ 'bug_report.yml', 'idea.yml' ] )
+	{
+		for( const [ , anchor ] of Read( `.github/ISSUE_TEMPLATE/${form}` ).matchAll( /hotkeys-steamdb#([\w-]+)/g ) )
+		{
+			expect( headings.has( anchor ), `#${anchor} (linked from ${form}) is a README heading` ).toBe( true );
+		}
+	}
+} );

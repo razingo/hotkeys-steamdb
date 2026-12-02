@@ -15,7 +15,7 @@
 	--danger: #ff7b6b;
 	--warning: #e8b64c;
 	--notice: rgba(102, 192, 244, 0.08);
-	/* Steam's green, a shade darker than Steam's own so its text stays readable (4.5:1, tests/package.node.spec.js) */
+	/* Steam's green, a shade darker than Steam's own so its text stays readable (4.5:1, tests/contrast.node.spec.js) */
 	--green-from: #466f13;
 	--green-to: #3a5e10;
 	--green-text: #d2efa9;
@@ -37,7 +37,7 @@
 	--key-hover-bottom: #3a4a5b;
 
 	/* A key being recorded, and Steam's blue hover on buttons. Their light ends stop a shade darker than Steam's,
-	   so white text on them stays readable (4.5:1, tests/package.node.spec.js). */
+	   so white text on them stays readable (4.5:1, tests/contrast.node.spec.js). */
 	--recording-from: #256fbf;
 	--recording-to: #1a44c2;
 	--hover-from: #2f6585;

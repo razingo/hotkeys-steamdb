@@ -14,4 +14,5 @@ module.exports = {
 	...require( './lib/build' ),
 	...require( './lib/pages' ),
 	...require( './lib/counters' ),
+	...require( './lib/repo' ),
 };

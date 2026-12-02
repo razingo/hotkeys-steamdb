@@ -14,7 +14,7 @@ $version = $manifest.version
 
 # Exactly what the extension loads, worked out from the manifest and the settings page, plus the license.
 # So a new script only needs adding where it's loaded. README, docs/, tests, build files and .git stay out,
-# and so does any stray image in icons/ that the manifest doesn't name. tests/package.node.spec.js checks the result.
+# and so does any stray image in icons/ that the manifest doesn't name. tests/package-build.node.spec.js checks the result.
 $files = @( 'manifest.json' )
 $files += $manifest.icons.PSObject.Properties.Value
 $files += $manifest.action.default_icon.PSObject.Properties.Value
