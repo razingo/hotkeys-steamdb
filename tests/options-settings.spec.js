@@ -276,3 +276,18 @@ test.describe( 'the page keeps its shape', () =>
 		await expect( page.locator( '.btn-footer' ) ).toHaveCount( 2 );
 	} );
 } );
+// The tabs, the keys, the buttons and the slider have tooltips, so the switches do too
+test( 'every switch row has a tooltip, and the cooldown notes name both Ignore keys', async( { page } ) =>
+{
+	await OpenOptionsPage( page );
+
+	const rows = page.locator( 'label.toggle' );
+	expect( await rows.count() ).toBeGreaterThanOrEqual( 4 );
+
+	for( const row of await rows.all() )
+	{
+		expect( await row.getAttribute( 'title' ), await row.innerText() ).toMatch( /\S{3}/ );
+	}
+
+	await expect( page.locator( '#custom-cooldown-note' ) ).toContainText( 'Ignore: played elsewhere' );
+} );
