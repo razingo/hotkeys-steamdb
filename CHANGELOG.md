@@ -4,9 +4,26 @@ What changed in each version. The newest is at the top.
 
 ## 1.11.14
 
+### Changed
+
+- The settings page is a little tighter: padding and gaps follow a small spacing scale, so the page is about 30 px shorter in the popup.
+- Both bug report tooltips say "last 10 shortcut presses", the welcome's × just says Close, and "The other settings are replaced" reads plainer. A test ties the number 10 to what the extension really keeps.
+- The tab underline eases like the tab's text, and a long key combination wraps inside its key instead of pushing the page sideways.
+
 ### Fixed
 
-- 
+- When your settings can't be read, the shortcuts now stay off until a read works. Before, the key script fell back to the factory defaults, so a shortcut you had turned off (or a Steam store switch you had turned off) came back to life.
+- Typing in a text box inside a shadow root no longer has its letters swallowed by a shortcut.
+- A key event without a key name (Chrome sends one when you pick from its autofill list) no longer breaks a row that is waiting for a key.
+
+### For developers
+
+- The press plan says where a store tab opens (`run.open` plus `run.background`), so `content.js` only carries it out and a Node test checks both settings.
+- `IsInUse( setting, settings )` in `shared.js` is the one rule for "does this setting do anything", used by the cooldown, the sync check, the bug report and the settings page. `hover-target.js` has one `GamesIn( container )` for "which games does this part of the page link to".
+- `options.css` has `--space-` tokens next to the `--font-` ones, and the no-stray-values test covers spacing and the `font` shorthand. The slider's knob nudge is worked out from `--knob`.
+- New tests: a failed read leaves the keys alone and recovers, typing in a shadow root, a long key at 320 px, the knob's centring, a keyless key event, and the bug report number.
+- The two real-extension polls use Playwright's `intervals` instead of sleeping, and the page-bridge answers test waits on the first answer instead of a 10 ms loop.
+- Looked at and left alone: pulling the flash bookkeeping into its own function (two browser tests already check a double flash restores the outline, so it would only move code), and two guesses about the settings page that turned out to be on purpose (a save clears old red messages, and the warning is spoken with the next "Saved", both already tested).
 
 ## 1.11.13
 
