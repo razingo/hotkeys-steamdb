@@ -33,7 +33,7 @@ What changed in each version. The newest is at the top.
 - The cooldown slider names the cooldown group it sets, and the welcome page's address has one name in `shared.js`.
 - `IsStorableShortcut` in `shared.js` is the one storable-shortcut rule; the rulebook calls a key that fails it `unusable` and exports `BROWSER_SHORTCUTS`.
 - `shared.js`, `store.js` and `rulebook.js` are type checked (`npm run typecheck`, also in CI).
-- The release builds the ZIP again and only signs it if its SHA-256 matches the tested one. Node 24 comes from `package.json`, and CI checks the packages' registry signatures.
+- The release builds the ZIP again and only signs it if its SHA-256 matches the tested one. Node 24 comes from `package.json`, and CI checks the packages' registry signatures. The workflows use checkout 7.0.1, setup-node 7.1.0 and upload-artifact 7.0.2, still pinned to exact commits.
 - A security policy (`SECURITY.md`), and issue forms that point security problems to a private report and warn against pasting private things.
 - `docs/ARCHITECTURE.md` covers setup, running one test, debugging, recipes for common changes, where each message lives, what a page's own scripts can see, and making a release.
 - Notes on what the longest functions do, and comments that say what's true, including what the press id's random part really stops: guessing ahead of time and clashes, not a page that reads it as the event is sent.
