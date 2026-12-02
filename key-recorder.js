@@ -155,10 +155,11 @@ var { RecordKey, RECORDER_START } = ( () =>
 				return Result( { held: { ...state.held, released: true } }, null, false );
 			}
 
-			// Releasing a modifier without pressing a key: back to "Press a key…"
-			if( state.waiting && !event.ctrlKey && !event.altKey && !event.shiftKey && !event.metaKey )
+			// Releasing a modifier without pressing a key: the preview shows the ones still held, or back to "Press a key…"
+			if( state.waiting )
 			{
-				return Result( { preview: null }, null, false );
+				const [ ctrl, alt, shift, meta ] = [ event.ctrlKey, event.altKey, event.shiftKey, event.metaKey ].map( Boolean );
+				return Result( { preview: ctrl || alt || shift || meta ? { ctrl, alt, shift, meta } : null }, null, false );
 			}
 
 			return Result( {}, null, false );

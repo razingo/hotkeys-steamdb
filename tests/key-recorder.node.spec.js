@@ -91,6 +91,15 @@ test( 'modifiers on their own show a preview, and letting go of them goes back t
 	expect( released.state ).toMatchObject( { waiting: 'follow', preview: null } );
 } );
 
+test( 'letting go of one modifier while holding another shows the one still held', async() =>
+{
+	const both = [ Click( 'follow' ), Down( 'ControlLeft', 'Control', { ctrlKey: true } ), Down( 'ShiftLeft', 'Shift', { ctrlKey: true, shiftKey: true } ) ];
+	expect( ( await Feed( page, both ) ).state.preview ).toEqual( { ctrl: true, alt: false, shift: true, meta: false } );
+
+	const partly = await Feed( page, [ ...both, Up( 'ShiftLeft', 'Shift', { ctrlKey: true } ) ] );
+	expect( partly.state ).toMatchObject( { waiting: 'follow', preview: { ctrl: true, alt: false, shift: false, meta: false } } );
+	expect( partly.effects ).toEqual( [] );
+} );
 test( 'a refused key says why on its row, until the row is clicked again', async() =>
 {
 	// Q belongs to Store
