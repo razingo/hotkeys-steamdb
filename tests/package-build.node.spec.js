@@ -144,3 +144,22 @@ test( 'the newest changelog section is filled in', () =>
 	expect( bullets.filter( ( line ) => line.trim() === '-' ), 'no empty "- " lines left from bump.ps1' ).toEqual( [] );
 	expect( newest, 'no empty parts left from bump.ps1' ).not.toMatch( /^### .+\n\n(?=###|$)/m );
 } );
+
+// A tag can be moved to other code, a commit can't. The comment after the commit says which version it is.
+test( 'every action in the workflows is pinned to a commit', () =>
+{
+	const workflows = fs.readdirSync( path.join( ROOT, '.github/workflows' ) ).filter( ( file ) => file.endsWith( '.yml' ) );
+
+	expect( workflows.length ).toBeGreaterThan( 0 );
+
+	for( const file of workflows )
+	{
+		const text = Read( `.github/workflows/${file}` );
+
+		// Local ones (./.github/workflows/tests.yml) are in this repository already
+		for( const [ , action ] of text.matchAll( /^\s*(?:- )?uses: (?!\.\/)(\S+)/gm ) )
+		{
+			expect( action, `${file}: ${action}` ).toMatch( /@[0-9a-f]{40}$/ );
+		}
+	}
+} );
