@@ -242,8 +242,10 @@ test( 'a press that can\'t work before anything is sent flashes amber and leaves
 const Session = ( { site = 'steamdb', target = SteamDbPopup() } = {} ) =>
 {
 	const clock = { time: 10000, timers: [] };
-	const session = PressSession( { site, findTarget: () => target.find(), now: () => clock.time } );
-	return { clock, target, session };
+	const page = WaitingPage( clock );
+	const { watch, setTimer, clearTimer } = page.how;
+	const session = PressSession( { site, findTarget: () => target.find(), now: () => clock.time, watch, setTimer, clearTimer } );
+	return { clock, target, session, page };
 };
 
 const SETTINGS = NormalizeSettings( {} );
@@ -275,7 +277,7 @@ test( 'on Steam, a request that has no answer yet keeps its group shut past the 
 {
 	const { clock, session } = SteamSession();
 	const first = session.Decide( { action: 'wishlist' }, SETTINGS );
-	session.Started( first.plan, first.at );
+	session.Started( first.plan, first.at, true );
 
 	clock.time += 700;
 	expect( session.Decide( { action: 'wishlist' }, SETTINGS ).plan ).toMatchObject( { result: 'cooldown' } );
@@ -288,7 +290,7 @@ test( 'a request nobody reports finished stops holding its group after twice the
 {
 	const { clock, session } = SteamSession();
 	const first = session.Decide( { action: 'wishlist' }, SETTINGS );
-	session.Started( first.plan, first.at );
+	session.Started( first.plan, first.at, true );
 
 	clock.time += 1999;
 	expect( session.Decide( { action: 'wishlist' }, SETTINGS ).plan ).toMatchObject( { result: 'cooldown' } );
@@ -301,11 +303,11 @@ test( 'finishing an old press does not free the group of a newer one', () =>
 {
 	const { clock, session } = SteamSession();
 	const first = session.Decide( { action: 'wishlist' }, SETTINGS );
-	session.Started( first.plan, first.at );
+	session.Started( first.plan, first.at, true );
 
 	clock.time += 2100;
 	const second = session.Decide( { action: 'wishlist' }, SETTINGS );
-	session.Started( second.plan, second.at );
+	session.Started( second.plan, second.at, true );
 	session.Finished( first.plan, first.at );
 
 	clock.time += 600;
@@ -361,14 +363,13 @@ const WaitingPage = ( clock ) =>
 const StartWaiting = () =>
 {
 	const popup = SteamDbPopup();
-	const { clock, session } = Session( { target: popup } );
+	const { clock, session, page } = Session( { target: popup } );
 	session.Decide( { action: 'store' }, SETTINGS );
 	popup.find = () => null;
 	clock.time += 200;
 
 	const { plan: waiting } = session.Decide( { action: 'store' }, SETTINGS );
-	const page = WaitingPage( clock );
-	session.Wait( { action: 'store' }, () => SETTINGS, waiting, page.how );
+	session.Wait( () => ( { action: 'store' } ), () => SETTINGS, waiting, { carry: page.how.carry } );
 	return { popup, clock, session, page, waiting };
 };
 
@@ -429,8 +430,7 @@ const Key = ( code ) => ( { code, ctrlKey: false, altKey: false, shiftKey: false
  */
 const Pressing = ( { settings = SETTINGS, target = SteamDbPopup(), site = 'steamdb', pageAnswers = true } = {} ) =>
 {
-	const { clock, session } = Session( { target, site } );
-	const page = WaitingPage( clock );
+	const { clock, session, page } = Session( { target, site } );
 	const seen = { held: 0, records: [], sent: [], flashes: [], dispatched: [], settings, listeners: {} };
 
 	const edges = {
@@ -462,7 +462,7 @@ const Pressing = ( { settings = SETTINGS, target = SteamDbPopup(), site = 'steam
 		settings: () => seen.settings,
 		hold: () => seen.held++,
 		edges,
-	}, { watch: page.how.watch, setTimer: page.how.setTimer, clearTimer: page.how.clearTimer } );
+	} );
 
 	return { clock, target, session, page, seen, press };
 };

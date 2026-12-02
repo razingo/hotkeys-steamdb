@@ -237,9 +237,12 @@ var DecidePress = ( () =>
  * started, when a popup was last seen on SteamDB, which shortcuts are active for the settings it was last given, and
  * the wait for a popup that's being redrawn. content.js gives it the page (findTarget, and how to watch for changes)
  * and carries out what comes back, so none of this touches the page and the clock can be a pretend one.
- * @param {{site: 'steam'|'steamdb', findTarget: () => HoverTarget|null, now?: () => number}} page
+ * watch starts calling changed when the page changes and gives back a way to stop; setTimer and clearTimer are the
+ * page's timers. Like now, they're the same for every press, so they're given once here.
+ * @param {{site: 'steam'|'steamdb', findTarget: () => HoverTarget|null, now?: () => number,
+ *   watch: ( changed: () => void ) => () => void, setTimer: ( run: () => void, ms: number ) => any, clearTimer: ( timer: any ) => void}} page
  */
-var PressSession = ( { site, findTarget, now = () => performance.now() } ) =>
+var PressSession = ( { site, findTarget, now = () => performance.now(), watch, setTimer, clearTimer } ) =>
 {
 	/** When each cooldown group last started, on the clock of now() @type {Record<string, number>} */
 	const lastUsed = {};
@@ -295,15 +298,15 @@ var PressSession = ( { site, findTarget, now = () => performance.now() } ) =>
 		return { at, plan: DecidePress( gate, { site, steamOn: settings.steamStorePages, background: settings.storeInBackground, findTarget: Find, now: at, popupSeenAt, lastUsed, cooldowns: CooldownsOf( settings ), busy } ) };
 	};
 
-	/** The plan is being carried out: its cooldown starts */
-	const Started = ( plan, at ) =>
+	/** The plan is being carried out: its cooldown starts. answered: an answer comes later (PageBridge.Perform says) */
+	const Started = ( plan, at, answered = false ) =>
 	{
 		if( plan.cooldown )
 		{
 			lastUsed[ plan.cooldown ] = at;
 
-			// Something sent or opened gets an answer later, and until then the group stays shut
-			if( plan.run && ( 'open' in plan.run || 'send' in plan.run ) )
+			// Something that gets an answer later keeps the group shut until then
+			if( answered )
 			{
 				waitingSince[ plan.cooldown ] = at;
 			}
@@ -325,19 +328,15 @@ var PressSession = ( { site, findTarget, now = () => performance.now() } ) =>
 	 * out, the waiting plan is carried out as it was. Either way it happens once, and watching stops.
 	 * The settings are looked at again each time. If they can't be read any more, or the shortcut has been turned off in
 	 * the meantime, the press is dropped, and dropped() is called so it can leave a record (the key was already kept from
-	 * the page, so nothing else would show it happened). gate is the key's answer, or a function that gives it for the
-	 * current settings.
-	 * @param {{action?: string, skip?: string}|(( settings: Settings ) => {action?: string, skip?: string})} gate @param {() => Settings|null} settings @param {PressPlan} waiting
-	 * @param {{watch: ( changed: () => void ) => () => void, setTimer: ( run: () => void, ms: number ) => any, clearTimer: ( timer: any ) => void, carry: ( plan: PressPlan, at: number ) => void, dropped?: () => void}} how
-	 *        watch starts calling changed when the page changes, and gives back a way to stop
+	 * the page, so nothing else would show it happened). gateFor gives the key's answer for the current settings.
+	 * @param {( settings: Settings ) => {action?: string, skip?: string}} gateFor @param {() => Settings|null} settings @param {PressPlan} waiting
+	 * @param {{carry: ( plan: PressPlan, at: number ) => void, dropped?: () => void}} how
 	 */
-	const Wait = ( gate, settings, waiting, { watch, setTimer, clearTimer, carry, dropped } ) =>
+	const Wait = ( gateFor, settings, waiting, { carry, dropped } ) =>
 	{
 		let over = false;
 		let stop = () => {};
 		let timer;
-
-		const GateFor = typeof gate === 'function' ? gate : () => gate;
 
 		// Settings gone (a read failed) or the shortcut turned off: the press is no longer yours to carry out
 		const Drop = () =>
@@ -367,7 +366,7 @@ var PressSession = ( { site, findTarget, now = () => performance.now() } ) =>
 		stop = watch( () =>
 		{
 			const current = settings();
-			const latest = current && GateFor( current );
+			const latest = current && gateFor( current );
 
 			if( !latest?.action )
 			{
@@ -399,9 +398,8 @@ var PressSession = ( { site, findTarget, now = () => performance.now() } ) =>
 	 *        without hold and started); this joins them to the session, so the cooldown starts and the group is freed when
 	 *        the answer comes, and holds the key when the press is carried out at once, but not after a wait, which
 	 *        already held it. A press dropped during a wait leaves a "no target" record.
-	 * @param {Omit<Parameters<typeof Wait>[3], 'carry'|'dropped'>} how as for Wait, without carry and dropped
 	 */
-	const Press = ( key, { focus, settings, hold, edges }, { watch, setTimer, clearTimer } ) =>
+	const Press = ( key, { focus, settings, hold, edges } ) =>
 	{
 		/** Carries out a plan decided at `at`, with the page's own parts and this session's start and finish */
 		const Carry = ( plan, at, holdKey ) => PageBridge.Perform( plan, {
@@ -409,7 +407,7 @@ var PressSession = ( { site, findTarget, now = () => performance.now() } ) =>
 			hold: holdKey,
 			warn: () => edges.warn( plan ),
 			start: () => edges.start( plan ),
-			started: () => Started( plan, at ),
+			started: ( answered ) => Started( plan, at, answered ),
 			follow: ( press, element ) => ( { ...edges.follow( press, element ), finished: () => Finished( plan, at ) } ),
 		} );
 
@@ -420,8 +418,9 @@ var PressSession = ( { site, findTarget, now = () => performance.now() } ) =>
 			return;
 		}
 
-		const gate = KeyGate( key, { focus, shortcuts: current.shortcuts, verdicts: VerdictsFor( current ) } );
-		const { plan, at } = Decide( gate, current );
+		// The key's answer for some settings: now, and again during a wait, when they may have changed
+		const GateFor = ( latest ) => KeyGate( key, { focus, shortcuts: latest.shortcuts, verdicts: VerdictsFor( latest ) } );
+		const { plan, at } = Decide( GateFor( current ), current );
 
 		if( !plan )
 		{
@@ -431,10 +430,7 @@ var PressSession = ( { site, findTarget, now = () => performance.now() } ) =>
 		if( plan.wait )
 		{
 			hold();
-			Wait( ( latest ) => KeyGate( key, { focus, shortcuts: latest.shortcuts, verdicts: VerdictsFor( latest ) } ), settings, plan, {
-				watch,
-				setTimer,
-				clearTimer,
+			Wait( GateFor, settings, plan, {
 				carry: ( carried, when ) => Carry( carried, when ),
 				dropped: () => edges.start( plan ).record( plan.result ),
 			} );

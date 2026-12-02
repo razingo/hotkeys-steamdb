@@ -23,6 +23,16 @@ const Run = ( ...events ) =>
 	} );
 };
 
+test( 'two presses never get the same id, and the random part differs', () =>
+{
+	const first = PageBridge.NewPressId();
+	const second = PageBridge.NewPressId();
+
+	expect( first ).not.toBe( second );
+	expect( first.length, 'a random part, not only the time and a counter' ).toBeGreaterThan( 20 );
+	expect( first.split( '-' ).slice( 2 ).join( '-' ), 'the random part' ).not.toBe( second.split( '-' ).slice( 2 ).join( '-' ) );
+} );
+
 test( 'a button answers while it\'s being sent: recorded and flashed straight away, and nothing more to wait for', () =>
 {
 	expect( Run( { sent: true, answer: 'done' } ) ).toEqual( [ { phase: 'answered', record: 'done', flash: true, stop: true } ] );

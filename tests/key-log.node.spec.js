@@ -24,7 +24,7 @@ test.describe( 'KeyLog records', () =>
 	{
 		for( const [ action, result, site = 'steam' ] of presses )
 		{
-			await KeyLog.Start( { action, site } ).record( result );
+			await KeyLog.Start( { id: String( Math.random() ), action, site } ).record( result );
 		}
 
 		return { list: ( await KeyLog.read() ).map( ( r ) => `${r.action} ${r.result}${r.site === 'steamdb' ? ' (steamdb)' : ''}` ), writes: window.__writes };
@@ -34,22 +34,13 @@ test.describe( 'KeyLog records', () =>
 	{
 		const [ record ] = await page.evaluate( async() =>
 		{
-			await KeyLog.Start( { action: 'store', site: 'steamdb' } ).record( 'done' );
+			await KeyLog.Start( { id: 'press-1', action: 'store', site: 'steamdb' } ).record( 'done' );
 			return KeyLog.read();
 		} );
 
 		expect( record ).toMatchObject( { site: 'steamdb', action: 'store', result: 'done' } );
-		expect( record.id ).toEqual( expect.any( String ) );
-		expect( record.id.length, 'a random part, not only the time and a counter' ).toBeGreaterThan( 20 );
+		expect( record.id, 'the id it was started with' ).toBe( 'press-1' );
 		expect( new Date( record.time ).toISOString() ).toBe( record.time );
-	} );
-
-	test( 'two presses never get the same id, and the random part differs', async() =>
-	{
-		const [ first, second ] = await page.evaluate( () => [ KeyLog.Start( { action: 'store', site: 'steam' } ).id, KeyLog.Start( { action: 'store', site: 'steam' } ).id ] );
-
-		expect( first ).not.toBe( second );
-		expect( first.split( '-' ).slice( 2 ).join( '-' ), 'the random part' ).not.toBe( second.split( '-' ).slice( 2 ).join( '-' ) );
 	} );
 
 	test( 'a run of typing is one record, so typing a search can\'t push a failed press out', async() =>
@@ -105,8 +96,8 @@ test.describe( 'KeyLog records', () =>
 	{
 		const result = await page.evaluate( async() =>
 		{
-			const first = KeyLog.Start( { action: 'store', site: 'steam' } );
-			const second = KeyLog.Start( { action: 'wishlist', site: 'steam' } );
+			const first = KeyLog.Start( { id: String( Math.random() ), action: 'store', site: 'steam' } );
+			const second = KeyLog.Start( { id: String( Math.random() ), action: 'wishlist', site: 'steam' } );
 			await first.record( 'done' );
 			await second.record( 'done' );
 			await second.settle( 'page-unavailable' );
@@ -115,7 +106,7 @@ test.describe( 'KeyLog records', () =>
 			// Pushed out of the list by ten more, then settled: nothing to settle, nothing written
 			for( let i = 0; i < 10; i++ )
 			{
-				await KeyLog.Start( { action: 'follow', site: 'steam' } ).record( i % 2 ? 'done' : 'no-target' );
+				await KeyLog.Start( { id: String( Math.random() ), action: 'follow', site: 'steam' } ).record( i % 2 ? 'done' : 'no-target' );
 			}
 
 			const writes = window.__writes;
@@ -143,7 +134,7 @@ test.describe( 'KeyLog records', () =>
 	{
 		const after = await page.evaluate( async() =>
 		{
-			await KeyLog.Start( { action: 'store', site: 'steam' } ).record( 'done' );
+			await KeyLog.Start( { id: String( Math.random() ), action: 'store', site: 'steam' } ).record( 'done' );
 			await KeyLog.clear();
 			return KeyLog.read();
 		} );
