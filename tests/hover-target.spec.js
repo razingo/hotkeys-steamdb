@@ -377,6 +377,15 @@ test.describe( 'the finders stop before they press the wrong game\'s button', ()
 		expect( await Target( page ) ).toMatchObject( { store: { how: 'open' }, wishlist: { how: 'page-click', element: 'Add to wishlist' } } );
 	} );
 
+	test( 'a sale tile never takes "Add to wishlist" from a review or a game\'s description as its button', async( { page } ) =>
+	{
+		const written = '<div class="review_box"><div class="WishlistButton" role="button">Add to wishlist</div><span>Add to wishlist</span></div>';
+		await OpenWithContentScript( page, { url: STORE_FRONT, html: Page( `<div class="tile" style="width: 200px; height: 80px">${GameLink( 7, 'Tile', 'id="tile"' )}${written}</div>` ) } );
+		await page.hover( '#tile' );
+
+		expect( Object.keys( await Target( page ) ) ).toEqual( [ 'store' ] );
+	} );
+
 	test( 'a game page without Steam\'s ids still finds its buttons by their English labels', async( { page } ) =>
 	{
 		await OpenWithContentScript( page, { url: GAME_PAGE, html: Page( '<div class="queue_actions_ctn"><a class="btn_medium" href="javascript:void( 0 )">Add to your wishlist</a><div class="btn_medium">Follow</div><div class="btn_medium">Ignore</div></div>' ) } );

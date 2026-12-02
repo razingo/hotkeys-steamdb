@@ -180,7 +180,8 @@ var FindHoverTarget = ( () =>
 	// shows them when the SteamDB extension is installed.
 	const SteamDbPopup = () =>
 	{
-		const stores = Shown( document, CLICKABLE ).filter( ( el ) => LABELS.loose.store.test( LabelOf( el ) ) );
+		// Label first: it's cheap, and checking whether every link on the page is shown isn't
+		const stores = [ ...document.querySelectorAll( CLICKABLE ) ].filter( ( el ) => LABELS.loose.store.test( LabelOf( el ) ) ).filter( IsVisible );
 
 		// Prefer the most recently added one, popups are usually appended at the end of the page
 		for( const store of stores.reverse() )
@@ -333,7 +334,7 @@ var FindHoverTarget = ( () =>
 		}
 
 		// Steam marks the button with a WishlistButton class, the same in every language
-		const marked = Shown( container, '.WishlistButton' )[ 0 ];
+		const marked = Shown( container, '.WishlistButton' ).find( ( el ) => !el.closest( USER_TEXT ) );
 
 		if( marked )
 		{
@@ -341,7 +342,7 @@ var FindHoverTarget = ( () =>
 		}
 
 		// Otherwise by its English text. Visible text only, so a wrapper around a hidden button doesn't count as the button.
-		const matching = Shown( container, 'div, span, button, a' ).filter( ( el ) => LABELS.tileWishlist.test( VisibleTextOf( el ) ) );
+		const matching = Shown( container, 'div, span, button, a' ).filter( ( el ) => !el.closest( USER_TEXT ) && LABELS.tileWishlist.test( VisibleTextOf( el ) ) );
 		return Innermost( matching )[ 0 ];
 	} );
 
