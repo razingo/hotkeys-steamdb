@@ -334,3 +334,90 @@ test( 'waiting: a popup that\'s back but can\'t do the action is carried out as 
 
 	expect( page.carried[ 0 ].plan ).toMatchObject( { result: 'not-here' } );
 } );
+
+// Press: one key from the key to carrying it out. The key is a plain object, the page is the same stand-ins as above.
+const Key = ( code ) => ( { code, ctrlKey: false, altKey: false, shiftKey: false, metaKey: false } );
+
+/** A page for Press: what it was told to hold and carry, with the settings it's given as a function */
+const Pressing = ( { settings = SETTINGS, target = SteamDbPopup() } = {} ) =>
+{
+	const { clock, session } = Session( { target } );
+	const page = WaitingPage( clock );
+	const seen = { held: 0, carried: [], settings };
+
+	const press = ( code ) => session.Press( Key( code ), {
+		focus: { tag: 'body' },
+		settings: () => seen.settings,
+		hold: () => seen.held++,
+		carry: ( plan, at, hold ) => seen.carried.push( { plan, at, hold } ),
+	}, { watch: page.how.watch, setTimer: page.how.setTimer, clearTimer: page.how.clearTimer } );
+
+	return { clock, target, session, page, seen, press };
+};
+
+test( 'a press is carried out at once, with the way to hold the key', () =>
+{
+	const { clock, seen, press } = Pressing();
+
+	press( 'KeyQ' );
+
+	expect( seen.carried ).toHaveLength( 1 );
+	expect( seen.carried[ 0 ].plan ).toMatchObject( { action: 'store', run: { open: STORE_LINK } } );
+	expect( seen.carried[ 0 ].at ).toBe( clock.time );
+	expect( typeof seen.carried[ 0 ].hold ).toBe( 'function' );
+	expect( seen.held, 'carrying it out is what holds the key, not Press' ).toBe( 0 );
+} );
+
+test( 'nothing happens before the settings have loaded, or for a key that isn\'t a shortcut', () =>
+{
+	const { target, seen, press } = Pressing( { settings: null } );
+
+	press( 'KeyQ' );
+	seen.settings = SETTINGS;
+	press( 'KeyZ' );
+
+	expect( seen.carried ).toEqual( [] );
+	expect( seen.held ).toBe( 0 );
+	expect( target.searched, 'the page wasn\'t searched' ).toBe( 0 );
+} );
+
+test( 'a redrawn SteamDB popup: the key is held once, waited for, and carried out without holding it again', () =>
+{
+	const popup = SteamDbPopup();
+	const { clock, seen, page, press } = Pressing( { target: popup } );
+
+	press( 'KeyQ' );
+	seen.carried.length = 0;
+
+	popup.find = () => null;
+	clock.time += 200;
+	press( 'KeyQ' );
+
+	expect( seen.held ).toBe( 1 );
+	expect( seen.carried ).toEqual( [] );
+	expect( page.timer.ms ).toBe( 1000 );
+
+	popup.find = SteamDbPopup().find;
+	page.changed();
+
+	expect( seen.carried ).toHaveLength( 1 );
+	expect( seen.carried[ 0 ].plan ).toMatchObject( { action: 'store', run: { open: STORE_LINK } } );
+	expect( seen.carried[ 0 ].hold, 'it was held already' ).toBeUndefined();
+	expect( seen.held ).toBe( 1 );
+} );
+
+test( 'a new settings object means the shortcuts are judged again', () =>
+{
+	const { seen, press } = Pressing();
+
+	press( 'KeyQ' );
+	expect( seen.carried ).toHaveLength( 1 );
+
+	seen.settings = NormalizeSettings( { shortcuts: { store: null } } );
+	press( 'KeyQ' );
+	expect( seen.carried, 'Store is off now' ).toHaveLength( 1 );
+
+	seen.settings = SETTINGS;
+	press( 'KeyQ' );
+	expect( seen.carried ).toHaveLength( 2 );
+} );

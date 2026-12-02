@@ -163,3 +163,30 @@ test( 'every action in the workflows is pinned to a commit', () =>
 		}
 	}
 } );
+// Neither workflow needs the checkout's token after the checkout. Only the release job may write.
+test( 'the workflows keep no checkout token, install without scripts and only the release job writes', () =>
+{
+	const release = Read( '.github/workflows/release.yml' );
+	const tests = Read( '.github/workflows/tests.yml' );
+
+	for( const [ file, text ] of [ [ 'release.yml', release ], [ 'tests.yml', tests ] ] )
+	{
+		const checkouts = text.match( /uses: actions\/checkout@/g ).length;
+		expect( text.match( /persist-credentials: false/g )?.length, `${file}: every checkout drops the token` ).toBe( checkouts );
+	}
+
+	expect( tests ).toContain( 'npm ci --ignore-scripts' );
+
+	// The top-level permissions are read-only. The write ones (contents, and the two the attestation needs) are in the
+	// release job, once each.
+	for( const text of [ release, tests ] )
+	{
+		expect( text.split( /^jobs:/m )[ 0 ] ).toMatch( /^permissions:\n  contents: read\n/m );
+	}
+
+	for( const right of [ 'contents: write', 'id-token: write', 'attestations: write' ] )
+	{
+		expect( release.match( new RegExp( right, 'g' ) ), right ).toHaveLength( 1 );
+		expect( tests ).not.toContain( right );
+	}
+} );

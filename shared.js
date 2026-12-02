@@ -50,7 +50,7 @@ var SETTINGS = ( () =>
 	 * onlyWith: the switch whose control shows it.
 	 * @param {string} id @param {{default: number, min: number, max: number, step: number, onlyWith?: string}} range
 	 */
-	var Slider = ( id, range ) => ( {
+	const Slider = ( id, range ) => ( {
 		id,
 		kind: 'slider',
 		...range,
@@ -60,7 +60,7 @@ var SETTINGS = ( () =>
 	} );
 
 	/** An on/off setting @param {string} id @param {boolean} on its default */
-	var Switch = ( id, on ) => ( { id, default: on, kind: 'switch', Valid: ( stored ) => typeof stored === 'boolean' ? stored : null } );
+	const Switch = ( id, on ) => ( { id, default: on, kind: 'switch', Valid: ( stored ) => typeof stored === 'boolean' ? stored : null } );
 
 	return [
 		// Open the store page in a background tab instead of switching to it

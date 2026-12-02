@@ -2,6 +2,25 @@
 
 What changed in each version. The newest is at the top.
 
+## 1.11.12
+
+### Changed
+
+- Every switch on the settings page has a tooltip. The cooldown note names both Ignore keys, the Open in a background tab note says what on and off do, and the Support text points at the button at the bottom.
+- Each release's ZIP now has a signed build record. To check a download came from this repository's release workflow, run `gh attestation verify <the zip> --repo razingo/hotkeys-steamdb`.
+
+### Fixed
+
+- In Windows high contrast mode the Buy me a coffee and GitHub buttons at the bottom keep an edge instead of turning into bare text.
+
+### For developers
+
+- `PressSession.Press` takes a key press from the key to the plan to carry out: it waits for the settings, works out which shortcuts are active once per settings change, and holds the key for a redrawn SteamDB popup or carries the press out at once. `content.js` keeps the trusted-key check and the page's own parts, and a Node test covers wait versus carry.
+- The workflows keep no checkout token after the checkout, the test job installs with `--ignore-scripts`, and only the release job can write (a test checks all three). The release job signs the ZIP's build record with a pinned `actions/attest-build-provenance`.
+- The switch's size and slide follow the `--knob` token. New tests: forced colours, a 320 px wide window, the switch geometry, and a contrast check of every text colour on the page (not just the buttons). The docs test fails on a stray control character, which repairs a path in `docs/ARCHITECTURE.md`.
+- The About tests stub the clipboard for each outcome. One test that only read link addresses is gone.
+- `KeyLog` defines its read once, `content.js` one flash choice, and `Slider` and `Switch` in `shared.js` are `const`.
+
 ## 1.11.11
 
 ### Changed

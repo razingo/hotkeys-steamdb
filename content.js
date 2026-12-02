@@ -1,8 +1,7 @@
 'use strict';
 
-// Needs: StoreRequest, LOG_PREFIX and ExtApi from shared.js; JudgeSettings from rulebook.js; SettingsStore and
-// KeyLog from store.js; FindHoverTarget from hover-target.js; PageBridge from page-bridge.js; KeyGate, DecidePress
-// and PressSession from key-press.js
+// Needs: StoreRequest, LOG_PREFIX and ExtApi from shared.js; SettingsStore and KeyLog from store.js;
+// FindHoverTarget from hover-target.js; PageBridge from page-bridge.js; DecidePress and PressSession from key-press.js
 //
 // Runs on steamdb.info (buttons in the game popup) and on the Steam store: game pages, the front page,
 // store lists, recommendations and sale pages. hover-target.js finds what's under the mouse and how each
@@ -24,19 +23,15 @@
 	/** @type {Settings|null} null for the few milliseconds before they've loaded; keys are left alone until then */
 	let settings = null;
 
-	/** Which shortcuts are active, worked out once per settings change instead of on every key press */
-	let verdicts = {};
-
 	SettingsStore.watch( ( latest ) =>
 	{
 		settings = latest;
-		verdicts = JudgeSettings( latest.shortcuts );
 	} );
 
 	// The manifest only runs this on SteamDB and the Steam store
 	const SITE = location.hostname === 'steamdb.info' ? 'steamdb' : 'steam';
 
-	/** What has focus, as plain facts for KeyGate */
+	/** What has focus, as plain facts for the key gate */
 	const FocusOf = ( el ) => el instanceof HTMLElement
 		? { tag: el.localName, type: el instanceof HTMLInputElement ? el.type : '', editable: el.isContentEditable }
 		: { tag: '' };
@@ -71,13 +66,16 @@
 		} );
 	};
 
+	// Blue when it worked, amber when it didn't
+	const FlashResult = ( element, ok ) => Flash( element, ok ? FLASH.ok : FLASH.nothingDone );
+
 	/**
 	 * What PageBridge needs to follow one press while it waits for an answer: the flash goes on the game (for a
 	 * capsule that's the game, not its "..." button), and a late answer settles the press's record.
 	 * @param {{settle: ( result: string ) => void}} press @param {HTMLElement} flash
 	 */
 	const FollowEdges = ( press, flash ) => ( {
-		flash: ( ok ) => Flash( flash, ok ? FLASH.ok : FLASH.nothingDone ),
+		flash: ( ok ) => FlashResult( flash, ok ),
 		settle: press.settle,
 		setTimer: ( run, ms ) => setTimeout( run, ms ),
 		clearTimer: ( timer ) => clearTimeout( timer ),
@@ -113,14 +111,10 @@
 	 * these are the page's own parts it uses: the key event, the flash, the console, the log, Steam's page, the
 	 * extension's messages, new tabs and a click.
 	 */
-	const Carry = ( plan, now, e ) => PageBridge.Perform( plan, {
-		hold: e && ( () =>
-		{
-			e.preventDefault();
-			e.stopPropagation();
-		} ),
+	const Carry = ( plan, now, hold ) => PageBridge.Perform( plan, {
+		hold,
 		started: () => session.Started( plan, now ),
-		flash: ( element, ok ) => Flash( element, ok ? FLASH.ok : FLASH.nothingDone ),
+		flash: FlashResult,
 		warn: () => console.warn( `${LOG_PREFIX} steam-page-click.js has nothing for ${plan.action} here` ),
 		start: () => KeyLog.Start( { action: plan.action, site: SITE } ),
 		follow: FollowEdges,
@@ -129,6 +123,7 @@
 		openDirect: ( url ) => window.open( url, '_blank', 'noopener' ),
 		click: ( element ) => element.click(),
 	} );
+
 	/**
 	 * Tells the session when the page changes, for a press that's waiting on a popup being redrawn. The page is
 	 * searched once per frame at most, however many changes the redraw makes. Gives back a way to stop.
@@ -158,29 +153,19 @@
 	document.addEventListener( 'keydown', ( e ) =>
 	{
 		// A page can fire its own key events. Only a key you pressed counts.
-		if( !settings || !e.isTrusted )
+		if( !e.isTrusted )
 		{
 			return;
 		}
 
-		// Repeats, typing in a text box (but not a focused checkbox or button), and keys that aren't shortcuts
-		const gate = KeyGate( e, { focus: FocusOf( e.target ), shortcuts: settings.shortcuts, verdicts } );
-		const { plan, at } = session.Decide( gate, settings );
-
-		if( !plan )
-		{
-			return;
-		}
-
-		// The key is kept from the page while waiting: it was meant for the popup
-		if( plan.wait )
+		// The key is kept from the page when there's something here for it to do, or while waiting for a popup
+		const hold = () =>
 		{
 			e.preventDefault();
 			e.stopPropagation();
-			session.Wait( gate, () => settings, plan, { watch: WatchPage, setTimer: setTimeout, clearTimer: clearTimeout, carry: Carry } );
-			return;
-		}
+		};
 
-		Carry( plan, at, e );
+		session.Press( e, { focus: FocusOf( e.target ), settings: () => settings, hold, carry: Carry },
+			{ watch: WatchPage, setTimer: setTimeout, clearTimer: clearTimeout } );
 	}, true );
 } )();

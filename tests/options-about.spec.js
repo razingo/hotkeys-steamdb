@@ -6,35 +6,50 @@
 const { test, expect } = require( '@playwright/test' );
 const { OpenOptionsPage, SettingsWith } = require( './helpers' );
 
-test( 'About tab shows the links', async( { page } ) =>
-{
-	await OpenOptionsPage( page );
+// What the details say, and how they're worded, is tested in diagnostics.node.spec.js. These check the page gathers them
+// from storage and that each way the clipboard can go is told to you.
+const Details = ( page ) => page.getByRole( 'textbox', { name: 'Details for a bug report' } );
 
-	await page.getByRole( 'tab', { name: 'About' } ).click();
-
-	await expect( page.getByRole( 'link', { name: 'github.com/razingo/hotkeys-steamdb' } ) ).toHaveAttribute( 'href', 'https://github.com/razingo/hotkeys-steamdb' );
-	await expect( page.getByRole( 'link', { name: /Buy me a coffee/ } ) ).toHaveAttribute( 'href', 'https://buymeacoffee.com/razingo' );
-	await expect( page.getByRole( 'link', { name: /GitHub/ } ).last() ).toHaveAttribute( 'href', 'https://github.com/razingo/hotkeys-steamdb' );
-} );
-
-test( 'the About tab copies details for a bug report, and can clear the shortcut presses', async( { page } ) =>
+/** Opens the About tab and copies the details, with the clipboard doing what the test says */
+const CopyDetails = async( page, clipboard ) =>
 {
 	const recent = [ { time: '2026-12-01T10:20:30.000Z', site: 'steamdb', action: 'wishlist', result: 'no-target' } ];
 	await OpenOptionsPage( page, { sync: { settings: SettingsWith( { shortcuts: { follow: null } } ) }, local: { recentKeys: recent } } );
+	await page.evaluate( ( works ) => Object.defineProperty( navigator, 'clipboard', {
+		configurable: true,
+		value: { writeText: () => works ? Promise.resolve() : Promise.reject( new Error( 'blocked' ) ) },
+	} ), clipboard === 'works' );
 
 	await page.getByRole( 'tab', { name: 'About' } ).click();
 	await page.getByRole( 'button', { name: 'Copy details for a bug report' } ).click();
+};
 
-	// Shown in the box too, whether or not the browser let it go to the clipboard
-	const details = page.getByRole( 'textbox', { name: 'Details for a bug report' } );
-	await expect( details ).toBeVisible();
-	await expect( details ).toHaveValue( /^Popup Hotkeys for SteamDB test\nBrowser: .+ on .+\nSync: on\nShortcuts:\n {2}Store: Q\n/ );
-	await expect( details ).toHaveValue( /\n {2}Follow: off\n/ );
-	await expect( details ).toHaveValue( /Last shortcut presses \(times in UTC\):\n {2}2026-12-01 10:20:30 steamdb wishlist: no-target \(nothing under the mouse\)$/ );
-	await expect( page.locator( '#status' ) ).toHaveText( /Copied|Copying was blocked here/ );
+test( 'the About tab shows what it gathered for a bug report, and says when it was copied', async( { page } ) =>
+{
+	await CopyDetails( page, 'works' );
+
+	// Shown in the box too, from the stored settings and shortcut presses
+	await expect( Details( page ) ).toBeVisible();
+	await expect( Details( page ) ).toHaveValue( /^Popup Hotkeys for SteamDB test\n/ );
+	await expect( Details( page ) ).toHaveValue( /\n {2}Follow: off\n/ );
+	await expect( Details( page ) ).toHaveValue( /2026-12-01 10:20:30 steamdb wishlist: no-target/ );
+	await expect( page.locator( '#status' ) ).toHaveText( 'Copied, now paste it into your bug report' );
+} );
+
+test( 'when the browser blocks the clipboard, the details stay in the box and the page says what to do', async( { page } ) =>
+{
+	await CopyDetails( page, 'blocked' );
+
+	await expect( Details( page ) ).toBeVisible();
+	await expect( page.locator( '#status' ) ).toHaveText( /^Copying was blocked here, but the details below are selected, so press (Ctrl|Cmd) \+ C$/ );
+} );
+
+test( 'clearing the shortcut presses empties the list and hides the details', async( { page } ) =>
+{
+	await CopyDetails( page, 'works' );
 
 	await page.getByRole( 'button', { name: 'Clear the shortcut presses' } ).click();
-	await expect( details ).toBeHidden();
+	await expect( Details( page ) ).toBeHidden();
 	await expect.poll( () => page.evaluate( () => window.__storage.local.recentKeys ) ).toBeUndefined();
 } );
 

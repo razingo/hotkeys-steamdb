@@ -150,3 +150,12 @@ test( 'docs/ARCHITECTURE.md lists every Node spec in tests/', () =>
 		expect( onDisk, `${name} exists` ).toContain( name );
 	}
 } );
+// A "\t" in a doc that was meant as text once became a real tab and ate the next letter of a path
+test( 'the docs hold no stray control characters', () =>
+{
+	for( const file of [ 'README.md', 'CHANGELOG.md', 'docs/ARCHITECTURE.md' ] )
+	{
+		const found = [ ...Read( file ).matchAll( /[\x00-\x09\x0b-\x1f\x7f]/g ) ].map( ( match ) => `0x${match[ 0 ].charCodeAt( 0 ).toString( 16 )} at ${match.index}` );
+		expect( found, `${file} has only letters, symbols and line ends` ).toEqual( [] );
+	}
+} );

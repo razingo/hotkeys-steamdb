@@ -370,18 +370,19 @@ kbd {
 }
 
 /* On/off switch: a checkbox with role="switch", drawn as a track with a sliding knob, placed after the text.
-   The knob is --knob (14px) with 2px around it, so it slides 36 - 2 * 1 (border) - 2 * 2 - 14 = 16px. */
+   The knob is --knob with 2px around it and the track's 1px border outside that, so the track is 2 * --knob + 8px
+   wide and --knob + 6px tall, and the knob slides --knob + 2px. All three follow --knob, so one number resizes it. */
 .toggle input[role="switch"] {
 	appearance: none;
 	position: relative;
 	flex-shrink: 0;
 	order: 2;
-	width: 36px;
-	height: 20px;
+	width: calc( var(--knob) * 2 + 8px );
+	height: calc( var(--knob) + 6px );
 	margin: 0;
 	background: var(--key-bg);
 	border: 1px solid var(--key-border);
-	border-radius: 10px;
+	border-radius: 999px;
 	cursor: pointer;
 	transition: background-color var(--t-fast), border-color var(--t-fast);
 }
@@ -405,7 +406,7 @@ kbd {
 
 .toggle input[role="switch"]:checked::before {
 	background: var(--text-strong);
-	transform: translateX(16px);
+	transform: translateX( calc( var(--knob) + 2px ) );
 }
 
 /* The whole row is clickable, so the whole row answers the mouse. A switch inside a .toggle-group is left to the group,
@@ -858,6 +859,11 @@ a:hover {
 	.btn-steam,
 	.icon-button {
 		border: 1px solid transparent;
+	}
+
+	/* The two footer link buttons are only their gradient otherwise, which this mode drops: give them an edge */
+	.btn-footer {
+		border: 1px solid LinkText;
 	}
 
 	.topbar,

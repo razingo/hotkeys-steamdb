@@ -22,14 +22,17 @@ jobs:
 
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: 24
           cache: npm
 
+      # --ignore-scripts: no package needs an install script, so none gets to run on the runner
       - name: Install test tools
-        run: npm ci
+        run: npm ci --ignore-scripts
 
       - name: Install Chromium and Firefox
         run: npx playwright install --with-deps chromium firefox

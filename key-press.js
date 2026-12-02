@@ -1,6 +1,6 @@
 'use strict';
 
-// Needs: SHORTCUT_ACTIONS, KEY_RESULT_KINDS, CooldownsOf and IsSteamStoreLink from shared.js; ActionForKey from rulebook.js; PageBridge from page-bridge.js
+// Needs: SHORTCUT_ACTIONS, KEY_RESULT_KINDS, CooldownsOf and IsSteamStoreLink from shared.js; ActionForKey and JudgeSettings from rulebook.js; PageBridge from page-bridge.js
 //
 // What one key press does, worked out without touching the page: KeyGate says whether it counts and as which
 // shortcut, then DecidePress what to do with it. Loaded after page-bridge.js, before content.js. content.js listens
@@ -232,16 +232,31 @@ var DecidePress = ( () =>
 } )();
 
 /**
- * What one tab remembers between key presses, and how a press is decided and waited for with it: when each cooldown
- * group last started, when a popup was last seen on SteamDB, and the wait for a popup that's being redrawn. content.js
- * gives it the page (findTarget, and how to watch for changes) and carries out what comes back, so none of this
- * touches the page and the clock can be a pretend one.
+ * What one tab remembers between key presses, and how a press goes from key to plan: when each cooldown group last
+ * started, when a popup was last seen on SteamDB, which shortcuts are active for the settings it was last given, and
+ * the wait for a popup that's being redrawn. content.js gives it the page (findTarget, and how to watch for changes)
+ * and carries out what comes back, so none of this touches the page and the clock can be a pretend one.
  * @param {{site: 'steam'|'steamdb', findTarget: () => HoverTarget|null, now?: () => number}} page
  */
 var PressSession = ( { site, findTarget, now = () => performance.now() } ) =>
 {
 	/** When each cooldown group last started, on the clock of now() @type {Record<string, number>} */
 	const lastUsed = {};
+
+	// Which shortcuts are active, worked out once per settings change instead of on every key press. The settings
+	// store hands out a new object for each change, so the object itself tells when to work them out again.
+	let judged = { settings: null, verdicts: {} };
+
+	/** @param {Settings} settings */
+	const VerdictsFor = ( settings ) =>
+	{
+		if( judged.settings !== settings )
+		{
+			judged = { settings, verdicts: JudgeSettings( settings.shortcuts ) };
+		}
+
+		return judged.verdicts;
+	};
 
 	// When findTarget last found something on SteamDB, so DecidePress can tell a popup being redrawn from no popup at all
 	let popupSeenAt = -Infinity;
@@ -321,5 +336,44 @@ var PressSession = ( { site, findTarget, now = () => performance.now() } ) =>
 		timer = setTimer( () => Finish( waiting, now() ), waiting.wait );
 	};
 
-	return { Decide, Started, Wait };
+	/**
+	 * One key press, from the key to carrying it out. Nothing happens while the settings aren't loaded yet. A press
+	 * that counts is carried out at once, or, when SteamDB's popup is being redrawn, held back from the page and
+	 * waited for (see Wait).
+	 * @param {{code: string, ctrlKey: boolean, altKey: boolean, shiftKey: boolean, metaKey: boolean, repeat?: boolean, isComposing?: boolean}} key
+	 *        a KeyboardEvent works
+	 * @param {{focus: {tag: string, type?: string, editable?: boolean}, settings: () => Settings|null, hold: () => void,
+	 *   carry: ( plan: PressPlan, at: number, hold?: () => void ) => void}} press
+	 *        hold keeps the key from the page. carry gets it too when the press is carried out at once, so it can hold
+	 *        the key then, but not after a wait, which already held it.
+	 * @param {Parameters<typeof Wait>[3]} how as for Wait, without carry
+	 */
+	const Press = ( key, { focus, settings, hold, carry }, { watch, setTimer, clearTimer } ) =>
+	{
+		const current = settings();
+
+		if( !current )
+		{
+			return;
+		}
+
+		const gate = KeyGate( key, { focus, shortcuts: current.shortcuts, verdicts: VerdictsFor( current ) } );
+		const { plan, at } = Decide( gate, current );
+
+		if( !plan )
+		{
+			return;
+		}
+
+		if( plan.wait )
+		{
+			hold();
+			Wait( gate, settings, plan, { watch, setTimer, clearTimer, carry } );
+			return;
+		}
+
+		carry( plan, at, hold );
+	};
+
+	return { Press, Decide, Started, Wait };
 };
