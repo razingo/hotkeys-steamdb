@@ -241,6 +241,34 @@ test.describe( 'the page keeps its shape', () =>
 		expect( outside, 'nothing runs past the right edge' ).toEqual( [] );
 	} );
 
+	test( 'a long key combination wraps inside its key and nothing sticks out, even at 320 px', async( { page } ) =>
+	{
+		await page.setViewportSize( { width: 320, height: 700 } );
+		const long = { code: 'ArrowRight', label: 'Ctrl + Shift + Alt + ArrowRight', ctrl: true, alt: true, shift: true, meta: false };
+		await OpenOptionsPage( page, { sync: { settings: SettingsWith( { shortcuts: { wishlist: long } } ) } } );
+
+		const key = page.locator( '#key-wishlist' );
+		await expect( key ).toContainText( 'ArrowRight' );
+
+		const { lines, scroll, client } = await key.evaluate( ( el ) => ( {
+			lines: Math.round( el.getBoundingClientRect().height / parseFloat( getComputedStyle( el ).lineHeight || '16' ) ),
+			scroll: document.documentElement.scrollWidth,
+			client: document.documentElement.clientWidth,
+		} ) );
+
+		expect( lines, 'a few lines at most' ).toBeLessThanOrEqual( 3 );
+		expect( scroll, 'no sideways scrolling' ).toBeLessThanOrEqual( client );
+	} );
+
+	test( 'the slider\'s knob is centred on its track', async( { page } ) =>
+	{
+		await OpenOptionsPage( page, { sync: { settings: SettingsWith( { customCooldown: true } ) } } );
+
+		// The 4px inside of the track, and the knob's nudge worked out from the knob's size
+		expect( await page.locator( ':root' ).evaluate( () => parseFloat( getComputedStyle( document.documentElement ).getPropertyValue( '--knob' ) ) ) ).toBe( 14 );
+		expect( await page.evaluate( () => [ ...document.styleSheets ].flatMap( ( sheet ) => [ ...sheet.cssRules ] ).find( ( rule ) => rule.selectorText?.includes( '::-webkit-slider-thumb' ) )?.style.marginTop ) ).toMatch( /var\(--knob\)/ );
+	} );
+
 	test( 'the switch is sized from the knob, so its knob ends inside the track', async( { page } ) =>
 	{
 		await OpenOptionsPage( page, { sync: { settings: SettingsWith( { storeInBackground: true } ) } } );

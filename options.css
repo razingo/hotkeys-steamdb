@@ -81,7 +81,7 @@ body {
 	margin: 0;
 	background: var(--bg);
 	color: var(--text);
-	font: 14px/1.45 "Motiva Sans", "Segoe UI", Arial, Helvetica, sans-serif;
+	font: var(--font-base)/1.45 "Motiva Sans", "Segoe UI", Arial, Helvetica, sans-serif;
 }
 
 /* Heard by screen readers but not drawn. The status line uses it too, when it only repeats what's on the screen
@@ -222,8 +222,8 @@ strong {
 	flex: 1 1 140px;
 	flex-direction: column;
 	min-width: 0;
+	overflow-wrap: anywhere;
 }
-
 
 /* A shortcut's or an option's name: the same colour in both lists */
 .row-name,
@@ -243,6 +243,9 @@ strong {
 .row-warning {
 	flex-basis: 100%;
 	margin: 0;
+
+	/* A refusal can name a long key */
+	overflow-wrap: anywhere;
 
 	/* A second line starts under the text, not under the sign */
 	padding-left: 1.3em;
@@ -272,6 +275,14 @@ button {
 	cursor: pointer;
 }
 
+a {
+	color: var(--accent);
+}
+
+a:hover {
+	color: var(--text-strong);
+}
+
 a:focus-visible,
 button:focus-visible,
 input:focus-visible,
@@ -293,6 +304,10 @@ textarea:focus-visible {
 	font-family: var(--mono);
 	font-size: var(--font-md);
 	text-align: center;
+
+	/* A very long combination wraps inside the key instead of pushing the page sideways */
+	max-width: 100%;
+	overflow-wrap: anywhere;
 }
 
 /* Only while it can be clicked: a locked key (settings couldn't be read) stays still */
@@ -479,6 +494,10 @@ body:not(.ready) .toggle input[role="switch"]::before {
 	transform: translateY(1px);
 }
 
+.tabs [role="tab"] {
+	transition: color var(--t-fast), background-color var(--t-fast), border-bottom-color var(--t-fast);
+}
+
 @media (prefers-reduced-motion: reduce) {
 	.toggle input[role="switch"],
 	.toggle input[role="switch"]::before,
@@ -594,8 +613,8 @@ body:not(.ready) .toggle input[role="switch"]::before {
 	width: var(--knob);
 	height: var(--knob);
 
-	/* Centred on the 4px inside of the track */
-	margin-top: -5px;
+	/* Centred on the 4px inside of the track, whatever size the knob is */
+	margin-top: calc( ( 4px - var(--knob) ) / 2 );
 	background: var(--text-strong);
 	border: none;
 	border-radius: 50%;
@@ -815,19 +834,11 @@ body:not(.ready) .toggle input[role="switch"]::before {
 	border: 1px solid var(--accent-dim);
 	border-radius: var(--radius);
 	color: var(--text);
-	font: 12px/1.4 var(--mono);
+	font: var(--font-sm)/1.4 var(--mono);
 	resize: vertical;
 }
 
-/* Footer with Steam's green purchase-style button */
-
-a {
-	color: var(--accent);
-}
-
-a:hover {
-	color: var(--text-strong);
-}
+/* Footer: the two link buttons, centred */
 
 .bottombar {
 	display: flex;

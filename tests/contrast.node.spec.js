@@ -117,4 +117,10 @@ test( 'every font size in options.css is a --font token from :root', () =>
 
 	expect( sizes.length ).toBeGreaterThan( 0 );
 	expect( sizes.filter( ( size ) => !/^font-size: var\(--font-[a-z]+\);$/.test( size ) ) ).toEqual( [] );
+
+	// The font shorthand carries a size too: it has to be a token, or `inherit`
+	const shorthands = rest.match( /(?<![-\w])font:[^;]+;/g ) ?? [];
+
+	expect( shorthands.length ).toBeGreaterThan( 0 );
+	expect( shorthands.filter( ( font ) => font !== 'font: inherit;' && !/^font: var\(--font-[a-z]+\)\//.test( font ) ) ).toEqual( [] );
 } );
