@@ -109,6 +109,19 @@ test( 'no colour is written out anywhere in options.css except in the :root toke
 	expect( rest.match( /#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(/gi ) ?? [] ).toEqual( [] );
 } );
 
+// Spacing is a small scale of tokens too. Only hairlines (1px, 2px), the status bar's 20px that its shadow is tied to
+// and the welcome's 36px that makes room for its close button are written out; calc() lines work from tokens.
+test( 'padding, margins and gaps in options.css use the --space tokens, apart from a few hairlines', () =>
+{
+	const rest = css.slice( css.indexOf( '}' ) + 1 ).replace( /\/\*[\s\S]*?\*\//g, '' );
+	const spacing = rest.split( '\n' ).filter( ( line ) => /^\s*(padding|margin|gap)[a-z-]*:/.test( line ) && !line.includes( 'calc' ) );
+	const stray = spacing.flatMap( ( line ) => [ ...line.matchAll( /(?<![\w.-])(\d+)px\b/g ) ].map( ( found ) => Number( found[ 1 ] ) ) ).filter( ( px ) => ![ 1, 2, 20, 36 ].includes( px ) );
+
+	expect( spacing.length ).toBeGreaterThan( 10 );
+	expect( stray ).toEqual( [] );
+	expect( css ).toMatch( /--space-1: 4px;[\s\S]*--space-4: 16px;/ );
+} );
+
 // Font sizes are tokens too, so the type scale is one list
 test( 'every font size in options.css is a --font token from :root', () =>
 {
