@@ -11,10 +11,10 @@
 		<h1>Popup Hotkeys for SteamDB</h1>
 		<p class="muted">Hover over a game on steamdb.info or the Steam store, then press a shortcut.</p>
 
-		<nav class="tabs" role="tablist" aria-label="Settings sections">
+		<div class="tabs" role="tablist" aria-label="Settings sections">
 			<button type="button" role="tab" id="tab-shortcuts" aria-controls="panel-shortcuts" aria-selected="true">Shortcuts</button>
 			<button type="button" role="tab" id="tab-about" aria-controls="panel-about" aria-selected="false" tabindex="-1">About</button>
-		</nav>
+		</div>
 	</header>
 
 	<main>
@@ -50,20 +50,22 @@
 							<span id="steam-store-pages-note" class="toggle-note muted small">On game pages the shortcuts press Steam's own buttons. Elsewhere on the store, hover over a game first. Wishlist, Follow and Ignore need you to be signed in to Steam.</span>
 						</span>
 					</label>
-					<label class="toggle">
-						<input type="checkbox" role="switch" id="custom-cooldown" data-setting="customCooldown" aria-describedby="custom-cooldown-note" aria-controls="cooldown-setting">
-						<span>
-							<span class="toggle-title">Change the cooldown</span>
-							<span id="custom-cooldown-note" class="toggle-note muted small">After Wishlist, Follow or either Ignore, those keys wait a moment before they work again, so Steam doesn't start refusing requests. While this is off, it's <span id="cooldown-default">0.5 seconds</span>.</span>
-						</span>
-					</label>
-					<div id="cooldown-setting" class="slider-setting" hidden>
-						<div class="slider-row">
-							<label for="cooldown">Cooldown</label>
-							<output id="cooldown-value" class="slider-value" for="cooldown" aria-hidden="true"></output>
+					<div class="toggle-group">
+						<label class="toggle">
+							<input type="checkbox" role="switch" id="custom-cooldown" data-setting="customCooldown" aria-describedby="custom-cooldown-note" aria-controls="cooldown-setting">
+							<span>
+								<span class="toggle-title">Change the cooldown</span>
+								<span id="custom-cooldown-note" class="toggle-note muted small">After Wishlist, Follow or either Ignore, those keys wait a moment before they work again, so Steam doesn't start refusing requests. While this is off, it's <span id="cooldown-default">0.5 seconds</span>.</span>
+							</span>
+						</label>
+						<div id="cooldown-setting" class="slider-setting" hidden>
+							<div class="slider-row">
+								<label for="cooldown">Cooldown</label>
+								<output id="cooldown-value" class="slider-value" for="cooldown" aria-hidden="true"></output>
+							</div>
+							<input type="range" id="cooldown" title="How long Wishlist, Follow and Ignore wait before they work again" data-setting="steamCooldownMs" aria-describedby="cooldown-note">
+							<p id="cooldown-note" class="muted small">Store has its own <span id="store-cooldown">1-second</span> cooldown, so a double press doesn't open two tabs. Set it too short and Steam may refuse requests for a while.</p>
 						</div>
-						<input type="range" id="cooldown" title="How long Wishlist, Follow and Ignore wait before they work again" data-setting="steamCooldownMs" aria-describedby="cooldown-note">
-						<p id="cooldown-note" class="muted small">Store has its own <span id="store-cooldown">1-second</span> cooldown, so a double press doesn't open two tabs. Set it too short and Steam may refuse requests for a while.</p>
 					</div>
 					<label class="toggle">
 						<input type="checkbox" role="switch" id="sync-settings" aria-describedby="sync-settings-note">
