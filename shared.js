@@ -196,25 +196,61 @@ var KEY_RESULT_KINDS = {
 /** @returns {Settings} */
 var CloneDefaults = () => structuredClone( DEFAULT_SETTINGS );
 
+// Real key names and labels are a few characters ("KeyQ", "Ctrl + Shift + Q"), and so is every field of a key record.
+// Anything read back from storage that's much longer than that is broken or made up.
+var MAX_PLAIN_TEXT = 32;
+
+/**
+ * The rule for text read back from storage that ends up on a line of the bug report: a short string, without a line
+ * break or other control character that could add a fake line
+ */
+var PlainText = ( text ) => typeof text === 'string' && text.length <= MAX_PLAIN_TEXT && !/[\p{Cc}\u2028\u2029]/u.test( text );
+
+/**
+ * A shortcut's label is shown on its key and read out, so on top of that it needs something you can see: not only
+ * spaces, and no invisible formatting characters (zero-width ones, or ones that flip the text's direction) that could
+ * make it look like another key
+ */
+var VisibleLabel = ( text ) => PlainText( text ) && text.trim() !== '' && !/\p{Cf}/u.test( text );
+
+// Keys that are never a shortcut by themselves, by the name the browser gives them (KeyboardEvent.key) and the codes
+// they can have. The recorder waits for another key while only these are held, so it never saves one.
+var MODIFIER_KEYS = {
+	Control: [ 'ControlLeft', 'ControlRight' ],
+	Alt: [ 'AltLeft', 'AltRight' ],
+	AltGraph: [ 'AltRight' ],
+	Shift: [ 'ShiftLeft', 'ShiftRight' ],
+	Meta: [ 'MetaLeft', 'MetaRight' ],
+	OS: [ 'OSLeft', 'OSRight' ],
+	CapsLock: [ 'CapsLock' ],
+	Fn: [ 'Fn' ],
+};
+
+// Keys that do something else when pressed alone while a row records, so they're never saved without a modifier:
+// Escape cancels, Backspace and Delete turn the shortcut off. Their key names and codes are the same.
+var RECORDER_KEYS = [ 'Escape', 'Backspace', 'Delete' ];
+
+/**
+ * Whether a shortcut can be stored and read back as it is: a key code, a label you can see, the four modifiers, and
+ * a key the recorder could have saved. NormalizeSettings keeps a stored shortcut only if this says yes, and the
+ * rulebook refuses a new key it says no to, so a saved key never quietly turns back into the default.
+ * @param {Shortcut} s
+ */
+var IsStorableShortcut = ( s ) => !!s && typeof s === 'object' &&
+	typeof s.code === 'string' && s.code !== '' && PlainText( s.code ) &&
+	VisibleLabel( s.label ) &&
+	[ s.ctrl, s.alt, s.shift, s.meta ].every( ( flag ) => typeof flag === 'boolean' ) &&
+	!Object.values( MODIFIER_KEYS ).some( ( codes ) => codes.includes( s.code ) ) &&
+	!( RECORDER_KEYS.includes( s.code ) && !s.ctrl && !s.alt && !s.shift && !s.meta );
+
 /**
  * Turns whatever was stored into complete settings: anything missing or broken gets its default.
  * @returns {Settings}
  */
 var NormalizeSettings = ( () =>
 {
-	// Real key names and labels are a few characters ("KeyQ", "Ctrl + Shift + Q"). A synced value much longer than that
-	// is broken or made up, so that shortcut keeps its default.
-	const MAX_KEY_TEXT = 32;
-
-	// A line break or other control character can't be in a real one either, and would add a fake line to the bug report
-	// the label is pasted into
-	const PlainText = ( text ) => text.length <= MAX_KEY_TEXT && !/[\p{Cc}\u2028\u2029]/u.test( text );
-
-	/** A stored shortcut is either null (turned off) or a full shortcut object. Anything else is ignored. */
-	const IsValidShortcut = ( s ) => s === null || ( !!s && typeof s === 'object' &&
-		typeof s.code === 'string' && s.code !== '' && PlainText( s.code ) &&
-		typeof s.label === 'string' && PlainText( s.label ) &&
-		[ s.ctrl, s.alt, s.shift, s.meta ].every( ( flag ) => typeof flag === 'boolean' ) );
+	/** A stored shortcut is either null (turned off) or one IsStorableShortcut accepts. Anything else is ignored. */
+	const IsValidShortcut = ( s ) => s === null || IsStorableShortcut( s );
 
 	/** Only the six fields a shortcut has, so nothing else that came along with a synced one is kept */
 	const Rebuilt = ( s ) => s === null ? null : { code: s.code, label: s.label, ctrl: s.ctrl, alt: s.alt, shift: s.shift, meta: s.meta };

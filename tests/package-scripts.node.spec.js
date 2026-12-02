@@ -136,7 +136,7 @@ test( 'every way hover-target.js says an action is done is one page-bridge.js kn
 test( 'each script shares exactly these names, and nothing leaks', () =>
 {
 	const SHARES = {
-		'rulebook.js': [ 'DetectPlatform', 'PLATFORM', 'ModifierNames', 'FormatShortcut', 'BrowserShortcutFor', 'JudgeShortcut', 'JudgeSettings', 'JudgeNewKey', 'ActionForKey' ],
+		'rulebook.js': [ 'DetectPlatform', 'PLATFORM', 'ModifierNames', 'FormatShortcut', 'BROWSER_SHORTCUTS', 'BrowserShortcutFor', 'JudgeShortcut', 'JudgeSettings', 'JudgeNewKey', 'ActionForKey' ],
 		'hover-target.js': [ 'FindHoverTarget' ],
 		'page-bridge.js': [ 'PageBridge' ],
 		'key-press.js': [ 'KeyGate', 'DecidePress', 'PressSession' ],

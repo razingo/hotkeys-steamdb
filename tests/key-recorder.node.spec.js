@@ -45,6 +45,31 @@ const Feed = ( page, events ) => page.evaluate( ( events ) =>
 	return { state, effects, handled };
 }, events );
 
+// A key the recorder saves but the settings then throw away would quietly turn back into the default
+test( 'every key the recorder saves is kept as it is when the settings are read back', async() =>
+{
+	const keys = [ [ 'KeyG' ], SPACE, [ 'Numpad7', '7' ], [ 'Quote', 'Dead' ], [ 'Slash', 'Unidentified' ], [ 'F7', 'F7' ], [ 'ArrowLeft', 'ArrowLeft' ],
+		[ 'MediaTrackPrevious', 'MediaTrackPrevious' ], [ 'Escape', 'Escape', { shiftKey: true } ], [ 'KeyQ', 'q', { ctrlKey: true, altKey: true, shiftKey: true } ] ];
+	const saved = [];
+
+	for( const [ code, key, modifiers ] of keys )
+	{
+		saved.push( ...( await Feed( page, [ Click( 'follow' ), Down( code, key, modifiers ) ] ) ).effects.map( ( effect ) => effect.shortcut ) );
+	}
+
+	expect( saved ).toHaveLength( keys.length );
+	const read = await page.evaluate( ( saved ) => saved.map( ( shortcut ) => NormalizeSettings( { shortcuts: { follow: shortcut } } ).shortcuts.follow ), saved );
+	expect( read ).toEqual( saved );
+} );
+
+test( 'a key whose name is too long to keep is refused, not saved and lost later', async() =>
+{
+	const { effects, state } = await Feed( page, [ Click( 'follow' ), Down( 'LaunchApp1', 'A'.repeat( 40 ) ) ] );
+
+	expect( effects ).toEqual( [] );
+	expect( state.refused.follow ).toMatch( /^This key can't be used/ );
+} );
+
 test( 'clicking a row starts waiting, a key saves it and stops waiting', async() =>
 {
 	const { state, effects } = await Feed( page, [ Click( 'follow' ), Down( 'KeyG' ) ] );

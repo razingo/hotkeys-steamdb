@@ -345,6 +345,37 @@ test.describe( 'what was stored, made into settings', () =>
 		expect( await shortcuts( 'wishlist', { ...wishlist, label: 'Ctrl + Ä' } ) ).toMatchObject( { label: 'Ctrl + Ä' } );
 	} );
 
+	// The label is drawn on the key, so it has to show something, and not hide characters that make it look like another key
+	test( 'a synced shortcut whose label is blank or has invisible characters keeps its default', async() =>
+	{
+		const page = await OpenStore( {} );
+		const shortcuts = ( id, shortcut ) => page.evaluate( ( [ id, shortcut ] ) => NormalizeSettings( { shortcuts: { [ id ]: shortcut } } ).shortcuts[ id ], [ id, shortcut ] );
+		const wishlist = { code: 'KeyZ', label: 'Z', ctrl: false, alt: false, shift: false, meta: false };
+
+		for( const bad of [ '', '   ', 'Z\u200B', '\u202EZ', '\u2066Z\u2069', '\uFEFF' ] )
+		{
+			expect( await shortcuts( 'wishlist', { ...wishlist, label: bad } ), JSON.stringify( bad ) ).toMatchObject( { code: 'KeyW' } );
+		}
+	} );
+
+	// None of these can come from the recorder: modifiers alone wait for another key, and Escape, Backspace and Delete
+	// alone cancel or turn the shortcut off
+	test( 'a synced shortcut on a modifier key, or on a bare Escape, Backspace or Delete, keeps its default', async() =>
+	{
+		const page = await OpenStore( {} );
+		const shortcuts = ( id, shortcut ) => page.evaluate( ( [ id, shortcut ] ) => NormalizeSettings( { shortcuts: { [ id ]: shortcut } } ).shortcuts[ id ], [ id, shortcut ] );
+		const plain = { ctrl: false, alt: false, shift: false, meta: false };
+
+		for( const code of [ 'ShiftLeft', 'ControlRight', 'AltRight', 'MetaLeft', 'OSLeft', 'CapsLock', 'Fn', 'Escape', 'Backspace', 'Delete' ] )
+		{
+			expect( await shortcuts( 'wishlist', { ...plain, code, label: code } ), code ).toMatchObject( { code: 'KeyW' } );
+			expect( await shortcuts( 'wishlist', { ...plain, ctrl: true, code: 'ShiftLeft', label: 'Shift' } ), 'with a modifier too' ).toMatchObject( { code: 'KeyW' } );
+		}
+
+		// With a modifier, Escape and the others are ordinary keys the recorder does save
+		expect( await shortcuts( 'wishlist', { ...plain, shift: true, code: 'Escape', label: 'Escape' } ) ).toMatchObject( { code: 'Escape', shift: true } );
+	} );
+
 	// Otherwise turning sync on could ask "which settings?" over a slider neither side uses
 	test( 'sync ignores a different cooldown while "Change the cooldown" is off on both sides, and not otherwise', async() =>
 	{
