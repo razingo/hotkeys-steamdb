@@ -59,7 +59,7 @@
 	const rows = {};
 
 	// The status line is a polite live region below the tabs, so it shows and is read out on every tab. When a message
-	// fades and when an error goes is settings-page.js's call (status-timeout and pointer events). spokenExtra is
+	// fades and when an error goes is settings-page.js's call (armStatus, then status-timeout, and pointer events). spokenExtra is
 	// text only screen readers get, after the drawn text.
 	const ShowStatus = ( { status: text, error = false, spokenOnly = false, spokenExtra = '' } ) =>
 	{
@@ -75,15 +75,7 @@
 			extra.textContent = `. ${spokenExtra}`;
 			status.append( extra );
 		}
-
-		if( text && !error )
-		{
-			statusTimer = setTimeout( () => Dispatch( { type: 'status-timeout' } ), STATUS_MS );
-		}
 	};
-
-	// How long a message stays
-	const STATUS_MS = 3000;
 
 	/** The slider's place, and the number written next to it. A screen reader hears the slider's value text instead. */
 	const ShowSlider = ( { input, output }, { value, text, fill } ) =>
@@ -226,6 +218,11 @@
 			else if( 'status' in effect )
 			{
 				ShowStatus( effect );
+			}
+			else if( 'armStatus' in effect )
+			{
+				clearTimeout( statusTimer );
+				statusTimer = setTimeout( () => Dispatch( { type: 'status-timeout' } ), effect.armStatus );
 			}
 			else if( 'armReset' in effect )
 			{

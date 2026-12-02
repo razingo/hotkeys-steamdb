@@ -55,13 +55,13 @@ var { SETTINGS_PAGE_START, SettingsPage, RowView, SecondsText, ApplyChange, Page
 	 *   options.js's job).
 	 *
 	 * @typedef {{change: SettingsChange} | {setSync: {on: boolean, keep?: string}} | {focus: string} |
-	 *   {status: string, error?: boolean, spokenOnly?: boolean, spokenExtra?: string} | {armReset: number} |
+	 *   {status: string, error?: boolean, spokenOnly?: boolean, spokenExtra?: string} | {armReset: number} | {armStatus: number} |
 	 *   {armSlider: {id: string, ms: number}} | {clearSlider: string} |
 	 *   {putBack: true} | {copyDetails: true} | {clearDetails: true}} SettingsPageEffect
 	 *   change: change the stored settings like this (ApplyChange). focus is an element id. status is also what screen
 	 *   readers hear: the status line is a polite live region, below the tabs so it shows on every tab. A message
-	 *   fades after a few seconds (call back with status-timeout); an error stays until the next click or key (the
-	 *   page says so with pointer). armReset: call back with reset-timeout after that many ms. armSlider: call back
+	 *   fades after a few seconds (armStatus: call back with status-timeout after that many ms, replacing any
+	 *   timer it had); an error stays until the next click or key (the page says so with pointer). armReset: call back with reset-timeout after that many ms. armSlider: call back
 	 *   with slider-timeout for that slider after that many ms, replacing any timer it had. clearSlider: stop that
 	 *   timer. putBack: show the stored settings again, because the change on screen wasn't saved. A status of '' takes the current message
 	 *   away. spokenOnly: screen readers hear it, but it isn't drawn, because it only repeats what's already on the
@@ -84,6 +84,9 @@ var { SETTINGS_PAGE_START, SettingsPage, RowView, SecondsText, ApplyChange, Page
 	// How long Reset waits for its second click
 	const RESET_CONFIRM_MS = 4000;
 
+	// How long a message stays on the status line
+	const STATUS_MS = 3000;
+
 	// A slider is saved once it's let go, or this long after the last move (arrow keys, or holding it still), so a drag
 	// or a run of arrow presses is one save and one "Saved"
 	const SLIDER_SAVE_MS = 400;
@@ -100,9 +103,16 @@ var { SETTINGS_PAGE_START, SettingsPage, RowView, SecondsText, ApplyChange, Page
 	{
 		const result = Page( state, event, settings );
 
-		// Whether an error is showing now, from the last thing said
+		// Whether an error is showing now, from the last thing said. A message fades; an error or an empty one doesn't.
 		const said = result.effects.findLast( ( effect ) => 'status' in effect );
-		return said ? { ...result, state: { ...result.state, statusError: !!said.error } } : result;
+
+		if( !said )
+		{
+			return result;
+		}
+
+		const fades = said.status !== '' && !said.error;
+		return { ...result, state: { ...result.state, statusError: !!said.error }, effects: fades ? [ ...result.effects, { armStatus: STATUS_MS } ] : result.effects };
 	};
 
 	/** Where an effect from the key recorder goes: a change to the settings */
