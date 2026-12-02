@@ -19,6 +19,23 @@ const SYNCED = SettingsWith( { shortcuts: { wishlist: Key( 'X' ) } } );
 
 test.describe( 'the sync switch', () =>
 {
+	test( 'when the synced settings can\'t be read, using the defaults turns sync off here and leaves the synced ones alone', async() =>
+	{
+		const page = await OpenStore( { local: { settings: MINE }, sync: { settings: SYNCED } } );
+
+		await page.evaluate( () => SettingsStore.useDefaultsHere() );
+		expect( await Stored( page ) ).toEqual( { local: { syncSettings: false, settings: SettingsWith( {} ) }, sync: { settings: SYNCED } } );
+	} );
+
+	test( 'with sync already off, using the defaults refuses: those are this browser\'s own settings', async() =>
+	{
+		const page = await OpenStore( { local: { syncSettings: false, settings: MINE } } );
+
+		const error = await page.evaluate( () => SettingsStore.useDefaultsHere().then( () => '', ( e ) => e.message ) );
+		expect( error ).toMatch( /^Sync is already off/ );
+		expect( ( await Stored( page ) ).local ).toEqual( { syncSettings: false, settings: MINE } );
+	} );
+
 	test( 'off: this browser keeps the settings it had, now stored locally', async() =>
 	{
 		const page = await OpenStore( { sync: { settings: SYNCED } } );

@@ -846,6 +846,10 @@ body:not(.ready) .toggle input[role="switch"]::before {
 	overflow-wrap: anywhere;
 }
 
+.unreadable p {
+	margin: 0 0 var(--space-2);
+}
+
 /* The About tab's bug report details */
 .report-buttons {
 	display: flex;

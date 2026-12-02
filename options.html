@@ -25,7 +25,10 @@
 			<p class="muted small">Wishlist, Follow and Ignore need the <a href="https://github.com/SteamDatabase/BrowserExtension" target="_blank" rel="noopener noreferrer">SteamDB extension</a> on steamdb.info, with your Steam account linked to SteamDB. On the Steam store they need you to be signed in.</p>
 			<button type="button" id="welcome-close" class="icon-button welcome-close" aria-label="Close" title="Close">&times;</button>
 		</section>
-		<p id="unreadable" class="unreadable" role="alert" hidden></p>
+		<div id="unreadable" class="unreadable" hidden>
+			<p id="unreadable-text" role="alert"></p>
+			<button type="button" id="use-defaults" class="btn-steam" title="Turns sync off in this browser and starts from the default settings. Your synced settings stay as they are.">Use the defaults in this browser</button>
+		</div>
 		<div role="tabpanel" id="panel-shortcuts" aria-labelledby="tab-shortcuts">
 			<section aria-labelledby="shortcuts-heading">
 				<h2 id="shortcuts-heading">Keyboard shortcuts</h2>

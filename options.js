@@ -18,6 +18,8 @@
 	const resetButton = document.getElementById( 'reset' );
 	const status = document.getElementById( 'status' );
 	const unreadable = document.getElementById( 'unreadable' );
+	const unreadableText = document.getElementById( 'unreadable-text' );
+	const useDefaults = /** @type {HTMLButtonElement} */ ( document.getElementById( 'use-defaults' ) );
 
 	// One switch per on/off setting, marked with data-setting="<its id in SETTINGS>" in options.html
 	const switches = /** @type {HTMLInputElement[]} */ ( [ ...document.querySelectorAll( 'input[type="checkbox"][data-setting]' ) ] );
@@ -91,7 +93,8 @@
 		// When the settings couldn't be read, the rows show the defaults, which aren't yours: say so, and lock it all
 		const shown = PageView( page );
 		unreadable.hidden = !shown.locked;
-		unreadable.textContent = shown.unreadable;
+		unreadableText.textContent = shown.unreadable;
+		useDefaults.disabled = shown.useDefaults.disabled;
 		syncSettings.disabled = shown.sync.disabled;
 		syncSettings.checked = shown.sync.checked;
 		syncChoice.hidden = shown.sync.questionHidden;
@@ -173,6 +176,20 @@
 		}
 	};
 
+	/** Switches this browser to the defaults when the synced settings can't be read, and tells SettingsPage how it went */
+	const RunUseDefaults = async() =>
+	{
+		try
+		{
+			await SettingsStore.useDefaultsHere();
+			Dispatch( { type: 'defaults-done' } );
+		}
+		catch( error )
+		{
+			Dispatch( { type: 'defaults-failed', message: ErrorText( error ) } );
+		}
+	};
+
 	/** Turns sync on or off through the store, and tells SettingsPage how it went */
 	const RunSync = async( { on, keep } ) =>
 	{
@@ -214,6 +231,10 @@
 			else if( 'setSync' in effect )
 			{
 				RunSync( effect.setSync );
+			}
+			else if( 'useDefaults' in effect )
+			{
+				RunUseDefaults();
 			}
 			else if( 'focus' in effect )
 			{
@@ -325,6 +346,7 @@
 	document.getElementById( 'sync-keep-this' ).addEventListener( 'click', () => Dispatch( { type: 'sync-answer', keep: 'this' } ) );
 	document.getElementById( 'sync-keep-synced' ).addEventListener( 'click', () => Dispatch( { type: 'sync-answer', keep: 'synced' } ) );
 
+	useDefaults.addEventListener( 'click', () => Dispatch( { type: 'use-defaults' } ) );
 	resetButton.addEventListener( 'click', () => Dispatch( { type: 'reset-click' } ) );
 	// The timer is only ever set by armReset. One left over after a blur finds Reset already put back, and does nothing.
 	resetButton.addEventListener( 'blur', () => Dispatch( { type: 'reset-blur' } ) );

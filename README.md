@@ -102,7 +102,7 @@ Click the extension's toolbar icon, or open its **Options** from the extensions 
 - **Open the store page in a background tab:** on by default, so you stay on the page you're on. Off switches to the new tab.
 - **Also on the Steam store:** turn the shortcuts on Steam's own pages on or off.
 - **Change the cooldown:** off, Wishlist, Follow and both Ignores wait 0.5 seconds before they work again. Turn it on and a slider appears to pick your own, from 0.25 to 2 seconds. It's saved a moment after you stop moving it. Turning it off goes back to 0.5 seconds and keeps your pick for next time.
-- **Sync settings between your browsers:** on by default, using your browser's sync when that's turned on. Turn it off to keep this browser's shortcuts to itself; the setting is per browser. When you turn it back on and the synced settings differ from this browser's, it asks which ones to keep.
+- **Sync settings between your browsers:** on by default, using your browser's sync when that's turned on. Turn it off to keep this browser's shortcuts to itself; the setting is per browser. When you turn it back on and the synced settings differ from this browser's, it asks which ones to keep. If the synced settings ever can't be read, the settings page offers **Use the defaults in this browser**: sync turns off here and your synced settings are left as they are, for when you turn it back on.
 - **Reset to defaults** restores Q / W / E / R / T and the other settings, the cooldown included. Sync stays as it is. It asks for a second click first.
 - The **About** tab and the buttons at the bottom link to this repository and to Buy Me a Coffee. The About tab also has **Copy details for a bug report**, see Troubleshooting.
 

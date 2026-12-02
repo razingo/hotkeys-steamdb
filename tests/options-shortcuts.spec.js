@@ -172,14 +172,30 @@ test( 'when a change can\'t be saved, the page shows what\'s really stored again
 	await expect( KeyButton( page, 'Wishlist' ) ).toHaveText( 'Z' );
 } );
 
+test( 'when only the synced settings can\'t be read, "Use the defaults in this browser" unlocks the page with sync off', async( { page } ) =>
+{
+	await page.addInitScript( () => window.__failReads = 'sync' );
+	await OpenOptionsPage( page, { sync: { settings: SettingsWith( { shortcuts: { wishlist: Key( 'Z' ) } } ) } } );
+
+	await page.getByRole( 'button', { name: 'Use the defaults in this browser' } ).click();
+
+	await expect( page.locator( '#unreadable' ) ).toBeHidden();
+	await expect( page.locator( '#status' ) ).toHaveText( /^Sync turned off\./ );
+	await expect( page.locator( '#sync-settings' ) ).not.toBeChecked();
+	await expect( page.locator( '#sync-settings' ) ).toBeEnabled();
+	await expect( KeyButton( page, 'Wishlist' ) ).toHaveText( 'W' );
+	await expect( page.getByRole( 'tab', { name: 'Shortcuts' } ) ).toBeFocused();
+	expect( await page.evaluate( () => window.__storage.sync.settings.shortcuts.wishlist.label ) ).toBe( 'Z' );
+} );
+
 test( 'when the settings can\'t be read, the page says so on every tab and nothing can be changed until they can', async( { page } ) =>
 {
 	await page.addInitScript( () => window.__failReads = true );
 	await OpenOptionsPage( page, { sync: { settings: SettingsWith( { shortcuts: { wishlist: Key( 'Z' ) } } ) } } );
 
 	const message = page.locator( '#unreadable' );
-	await expect( message ).toHaveText( /^Couldn't read your settings/ );
-	await expect( message ).toHaveAttribute( 'role', 'alert' );
+	await expect( page.locator( '#unreadable-text' ) ).toHaveText( /^Couldn't read your settings/ );
+	await expect( page.locator( '#unreadable-text' ) ).toHaveAttribute( 'role', 'alert' );
 	await expect( KeyButton( page, 'Wishlist' ) ).toBeDisabled();
 	await expect( page.locator( '#reset' ) ).toBeDisabled();
 	await expect( page.locator( '#sync-settings' ) ).toBeDisabled();

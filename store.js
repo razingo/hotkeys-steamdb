@@ -190,6 +190,7 @@ var { KeyLog, SettingsStore } = ( () =>
 	 * - watch( callback ): calls back now and after every change with the newest settings and whether sync is on.
 	 *   When reading fails, it hands over the defaults plus why the read failed; a caller that acts on the settings (content.js) turns the keys off then, since the defaults aren't yours.
 	 * - setSync( on, keep ): turns sync on or off, see below
+	 * - useDefaultsHere(): when the synced settings can't be read, turns sync off here and starts from the defaults
 	 */
 	const SettingsStore = ( () =>
 	{
@@ -327,7 +328,23 @@ var { KeyLog, SettingsStore } = ( () =>
 			return same ? 'same' : 'adopted';
 		} );
 
-		return { read: Read, update, watch, setSync };
+		/**
+		 * For when the synced settings can't be read, and only after you click for it: turns sync off in this browser
+		 * and starts it on the defaults, stored here. The synced settings aren't touched, so turning sync back on later
+		 * finds them again. With sync already off, the settings that can't be read are this browser's own, so this
+		 * refuses instead of writing over them.
+		 */
+		const useDefaultsHere = () => inTurn( async() =>
+		{
+			if( !await IsSyncOn() )
+			{
+				throw new Error( 'Sync is already off, so these are this browser\'s own settings and they\'re left as they are' );
+			}
+
+			await ExtApi.storage.local.set( { syncSettings: false, settings: CloneDefaults() } );
+		} );
+
+		return { read: Read, update, watch, setSync, useDefaultsHere };
 	} )();
 
 	return { KeyLog, SettingsStore };
