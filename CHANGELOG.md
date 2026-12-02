@@ -2,6 +2,27 @@
 
 What changed in each version. The newest is at the top.
 
+## 1.11.16
+
+### Changed
+
+- The settings page keeps a row's key and button on the right edge at narrow widths (at 320 px they used to wrap under the name on the left), and the shortcut and options panels clip their rows to the rounded corners.
+- The red "couldn't read" notice has the same padding and edge as the welcome, both footer buttons have the same raised edge, and a key being recorded is always blue, even if it also has a warning.
+- Four switch tooltips are sentences instead of echoes of the label, and two messages are plainer: "Couldn't get the details" and "Couldn't turn sync on" or "off".
+
+### Fixed
+
+- A press held back for SteamDB's popup that is then dropped (settings can't be read, or you turned the shortcut off meanwhile) now leaves a "no target" line in the bug report. Before it vanished without a trace.
+- The two answer buttons of the sync question lock while the change runs, so a double click is one change, and keyboard focus goes back to the switch if it fails.
+- The id that names the page's answer to a Steam press has a random part, so a hostile store page can't guess it and send a fake "done" first.
+
+### For developers
+
+- `PressSession.Press` takes the page's parts (`edges`) and builds the carry-out itself with `PageBridge.Perform`, joining the cooldown's start and finish to it, so `content.js` can't forget it. `Wait` takes a `dropped` callback. Tests now press keys through the real `Perform` with pretend page parts, including that a Steam group is freed when the page answers.
+- Comments and the glossary say the keys are off, not on the defaults, when settings can't be read; the glossary lists `busy`; the long `content.js` / `steam-page-click.js` bullet in ARCHITECTURE.md is five short ones.
+- New tests: a 320 px key position, notices, buttons and recording over warned, the sync double click and locked answers, a focus ring for every kind of control, a message that says which way sync was being turned, and two press ids that differ. The 320 px check also runs with the unreadable notice, the sync question and a recording key showing. `NARROW`, `POPUP`, `STATUS_MS`, `SLIDER_SAVE_MS` and `RESET_CONFIRM_MS` come from one place in the tests (the waits are read from `settings-page.js`).
+- Looked at and left alone: moving the tests of `Wait`, `Started` and `Finished` behind `Press` and dropping their exports (the state machine tests are the useful ones and `Decide` is the session's real interface, so it would only move tests), the four lists of result names (a package test already catches drift), id lookup helpers, the flash colours in the press decision, and a sender address check in `background.js` (the link allowlist is the real guard).
+
 ## 1.11.15
 
 ### Changed
