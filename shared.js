@@ -1,3 +1,4 @@
+// @ts-check
 'use strict';
 
 // Needs: nothing from the other files
@@ -12,8 +13,11 @@
 
 /**
  * @typedef {{code: string, label: string, ctrl: boolean, alt: boolean, shift: boolean, meta: boolean}} Shortcut
- * @typedef {{shortcuts: Record<string, Shortcut|null>, storeInBackground: boolean, steamStorePages: boolean,
- *   customCooldown: boolean, steamCooldownMs: number}} Settings
+ * @typedef {{onlyWith?: string, cooldownGroup?: string, min?: number, max?: number, step?: number}} SettingExtras
+ *   what a setting in SETTINGS may have besides its id, kind, default and Valid
+ * @typedef {(typeof SETTINGS)[number]} Setting one entry of SETTINGS
+ * @typedef {{shortcuts: Record<string, Shortcut|null>} & {[S in Setting as S['id']]: S['default']}} Settings
+ *   the shortcuts, plus one value per entry of SETTINGS, so a new setting there is in this type too
  */
 
 // Adding an action here also needs a way for hover-target.js to find it on the page. The list order matters: when
@@ -48,7 +52,9 @@ var SETTINGS = ( () =>
 	 * A slider setting: a number from min to max in steps. What's stored is made into one the slider can show (in
 	 * range, on a step), and anything that isn't a number gives null, so the default stays.
 	 * onlyWith: the switch whose control shows it. cooldownGroup: the cooldown group whose length it sets while in use.
-	 * @param {string} id @param {{default: number, min: number, max: number, step: number, onlyWith?: string, cooldownGroup?: string}} range
+	 * @template {string} Id
+	 * @param {Id} id @param {{default: number, min: number, max: number, step: number, onlyWith?: string, cooldownGroup?: string}} range
+	 * @returns {{id: Id, kind: 'slider', default: number, Valid: ( stored: unknown ) => number|null} & SettingExtras}
 	 */
 	const Slider = ( id, range ) => ( {
 		id,
@@ -59,7 +65,12 @@ var SETTINGS = ( () =>
 			: null,
 	} );
 
-	/** An on/off setting @param {string} id @param {boolean} on its default */
+	/**
+	 * An on/off setting
+	 * @template {string} Id
+	 * @param {Id} id @param {boolean} on its default
+	 * @returns {{id: Id, kind: 'switch', default: boolean, Valid: ( stored: unknown ) => boolean|null} & SettingExtras}
+	 */
 	const Switch = ( id, on ) => ( { id, default: on, kind: 'switch', Valid: ( stored ) => typeof stored === 'boolean' ? stored : null } );
 
 	return [
@@ -93,7 +104,7 @@ var CooldownsOf = ( settings ) =>
 	{
 		if( setting.cooldownGroup && IsInUse( setting, settings ) )
 		{
-			lengths[ setting.cooldownGroup ] = settings[ setting.id ];
+			lengths[ setting.cooldownGroup ] = Number( settings[ setting.id ] );
 		}
 	}
 
@@ -113,10 +124,11 @@ var DEFAULT_SETTINGS = ( () =>
 		meta: false,
 	} );
 
-	return {
+	// Built from the lists, so the checker can't see the setting names in it: it's told they're all there
+	return /** @type {Settings} */ ( {
 		shortcuts: Object.fromEntries( SHORTCUT_ACTIONS.map( ( { id, defaultKey } ) => [ id, PlainKey( defaultKey ) ] ) ),
 		...Object.fromEntries( SETTINGS.map( ( setting ) => [ setting.id, setting.default ] ) ),
-	};
+	} );
 } )();
 
 var ExtApi = globalThis.browser ?? globalThis.chrome;
@@ -266,7 +278,7 @@ var NormalizeSettings = ( () =>
 
 		for( const { id, Valid } of SETTINGS )
 		{
-			settings[ id ] = Valid( stored[ id ] ) ?? settings[ id ];
+			/** @type {Record<string, unknown>} */ ( settings )[ id ] = Valid( stored[ id ] ) ?? settings[ id ];
 		}
 
 		for( const { id } of SHORTCUT_ACTIONS )

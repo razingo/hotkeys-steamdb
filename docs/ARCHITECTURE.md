@@ -95,6 +95,8 @@ powershell -ExecutionPolicy Bypass -File build.ps1
 npm run lint
 ```
 
+`shared.js`, `store.js` and `rulebook.js` start with `// @ts-check`, so an editor that understands it (VS Code does, through `jsconfig.json`) flags a wrong type as you write. `npm run typecheck` checks them the same way, and so does GitHub before the tests. The `Settings` type is worked out from `SETTINGS`, so a new setting is in it without writing it twice. Other files can start with the same line once they pass.
+
 The picture of the settings popup in the README is taken by a test, so after changing how the page looks, `npm run readme-image` takes it again (`docs/settings-popup.png`). A normal `npm test` leaves it alone.
 
 To make a release: raise the version (`patch` for fixes, `minor` for something new), fill in the new CHANGELOG section, and merge that through a pull request. Then push a tag for the merged commit on `main`:

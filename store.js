@@ -1,3 +1,4 @@
+// @ts-check
 'use strict';
 
 // Needs: NormalizeSettings, SameSettings, CloneDefaults, ErrorText, KEY_RESULT_KINDS, PlainText, ExtApi and LOG_PREFIX from shared.js
@@ -24,6 +25,7 @@ var { KeyLog, SettingsStore } = ( () =>
 	 */
 	const InTurn = () =>
 	{
+		/** @type {Promise<unknown>} */
 		let queue = Promise.resolve();
 
 		return ( task ) =>

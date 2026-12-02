@@ -9,10 +9,13 @@
 	"scripts": {
 		"test": "playwright test",
 		"lint": "web-ext lint --source-dir dist/extension",
+		"typecheck": "tsc -p jsconfig.json",
 		"readme-image": "playwright test tests/readme-image.spec.js --project=chromium"
 	},
 	"devDependencies": {
 		"@playwright/test": "1.65.1",
+		"@types/chrome": "0.3.7",
+		"typescript": "7.0.2",
 		"web-ext": "10.8.0"
 	}
 }

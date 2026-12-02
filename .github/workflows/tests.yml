@@ -34,6 +34,10 @@ jobs:
       - name: Install test tools
         run: npm ci --ignore-scripts
 
+      # shared.js, store.js and rulebook.js start with // @ts-check; this checks them, quick and before the long part
+      - name: Check the types
+        run: npm run typecheck
+
       - name: Install Chromium and Firefox
         run: npx playwright install --with-deps chromium firefox
 

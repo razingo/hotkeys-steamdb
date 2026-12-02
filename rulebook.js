@@ -1,3 +1,4 @@
+// @ts-check
 'use strict';
 
 // Needs: SHORTCUT_ACTIONS, SameShortcut and IsStorableShortcut from shared.js
@@ -234,7 +235,9 @@ var { DetectPlatform, PLATFORM, ModifierNames, FormatShortcut, BROWSER_SHORTCUTS
 	 */
 	const JudgeShortcut = ( shortcut, { action, others = [], platform = PLATFORM } ) =>
 	{
+		/** @param {string} reason @param {string} message @returns {{verdict: 'refused', reason: string, message: string}} */
 		const Refused = ( reason, message ) => ( { verdict: 'refused', reason, message } );
+		/** @param {string} reason @param {string} message @returns {{verdict: 'warned', reason: string, message: string}} */
 		const Warned = ( reason, message ) => ( { verdict: 'warned', reason, message } );
 
 		if( !shortcut )

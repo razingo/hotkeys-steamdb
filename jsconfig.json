@@ -1,0 +1,13 @@
+{
+	"compilerOptions": {
+		"target": "es2023",
+		"lib": [ "es2023", "dom", "dom.iterable" ],
+		"types": [ "chrome" ],
+		"allowJs": true,
+		"checkJs": false,
+		"strict": false,
+		"noEmit": true
+	},
+	"include": [ "*.js" ],
+	"exclude": [ "node_modules", "dist", "tests", "playwright.config.js" ]
+}
