@@ -55,7 +55,7 @@ if( [version] $new -le [version] $current )
 	throw "$new isn't higher than the current version, $current. The stores would refuse it."
 }
 
-# Everything is worked out and checked first, and only then written, so a bump that stops halfway changes nothing
+# Everything is worked out and checked first, and only then written. A failed check changes nothing; the writes themselves go one file after another.
 
 # manifest.json: only the version line changes, the rest keeps its formatting
 $manifestNew = $manifestText -replace "`"version`": `"$( [regex]::Escape( $current ) )`"", "`"version`": `"$new`""

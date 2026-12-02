@@ -5,7 +5,8 @@
 // Finds what's under the mouse and what each shortcut can do with it. Used by content.js.
 //
 // One finder per layout, all with the same shape: given what's under the mouse, return which game it's about (appid,
-// when known) and the actions that work there, or null if this layout doesn't apply. On SteamDB there's one, the game popup. On Steam there are four,
+// when known) and the actions that work there, or null if this layout doesn't apply. On SteamDB there's one, the game
+// popup. On Steam there are four,
 // tried in this order, because whatever is under the mouse comes before the game page's own buttons:
 //  1. a game in Steam's older store sections: list rows and recommendation boxes (they carry data-ds-appid)
 //  2. a box with its own Wishlist / Ignore buttons, such as an older front page recommendation
@@ -26,7 +27,8 @@
  *    Steam's Wishlist button is a javascript: link and browsers don't run those when an extension clicks them
  *  - toggle: Steam's own wishlist and ignore functions, for games in Steam's older store sections
  *  - capsule: the option in the ... menu of one of Steam's newer capsules (element is that ... button)
- * @typedef {{how: 'open', href: string, flash: HTMLElement} | {how: 'click'|'page-click'|'toggle'|'capsule', element: HTMLElement, flash: HTMLElement}} HoverAction
+ * @typedef {{how: 'open', href: string, flash: HTMLElement} | {how: 'click'|'page-click'|'toggle'|'capsule', element:
+ * HTMLElement, flash: HTMLElement}} HoverAction
  * @typedef {{actions: Record<string, HoverAction>, game?: HTMLElement}} HoverTarget
  *   game: the element that is the game, flashed amber when a key has no button on it here. Each layout says which
  *   it is (the popup's Store button, a list row, the game's link). A game page has none: the whole page is the game.
@@ -103,7 +105,8 @@ var FindHoverTarget = ( () =>
 	 * Walks up from start, at most maxDepth levels and never as far as <body> (no layout is the whole page).
 	 * Returns the first thing visit returns, or null if it returns STOP (it has walked out of the layout) or nothing.
 	 * @template T
-	 * @param {Element|null|undefined} start @param {number} maxDepth @param {( container: Element ) => T|typeof STOP|undefined} visit
+	 * @param {Element|null|undefined} start @param {number} maxDepth @param {( container: Element ) => T|typeof
+	 * STOP|undefined} visit
 	 * @returns {T|null}
 	 */
 	const WalkUp = ( start, maxDepth, visit ) =>
