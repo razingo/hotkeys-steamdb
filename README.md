@@ -125,6 +125,8 @@ Permissions:
 
 It also opens new tabs, but only for `https://store.steampowered.com/` pages.
 
+Found a security problem? Please report it privately, see [SECURITY.md](SECURITY.md).
+
 ## Contributing
 
 How it finds games on each page, how the code is organised, how to run the tests and how a release is made are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). If SteamDB or Steam change their pages, the shortcuts can stop working, so please [open an issue](https://github.com/razingo/hotkeys-steamdb/issues) if that happens.
