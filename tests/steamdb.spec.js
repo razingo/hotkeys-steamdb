@@ -41,6 +41,35 @@ test.describe( 'steamdb.info popup with the SteamDB extension', () =>
 		expect( ( await Clicks( page ) ).wishlist ).toBe( 1 );
 	} );
 
+	// A failed read hands back the factory defaults, which aren't yours: the Wishlist key you turned off must not come back
+	test( 'when the settings can\'t be read, the keys are left alone instead of using the defaults', async( { page } ) =>
+	{
+		const failed = page.waitForEvent( 'console', ( message ) => message.text().includes( 'Failed to load settings' ) );
+
+		await page.evaluate( ( settings ) =>
+		{
+			window.__failReads = true;
+			return window.browser.storage.sync.set( { settings } );
+		}, SettingsWith( { shortcuts: { wishlist: null } } ) );
+		await failed;
+
+		await page.keyboard.press( 'KeyW' );
+		await page.keyboard.press( 'KeyQ' );
+
+		expect( ( await Clicks( page ) ).wishlist ).toBe( 0 );
+		expect( await SentMessages( page ) ).toEqual( [] );
+
+		// Once a read works again, your settings are back: Wishlist is still off, and Store works
+		const reads = await SettingsReads( page );
+		await page.evaluate( () => { window.__failReads = false; return window.browser.storage.sync.set( { settings: { ...window.__storage.sync.settings, storeInBackground: false } } ); } );
+		await SettingsDelivered( page, reads );
+		await page.keyboard.press( 'KeyW' );
+		await page.keyboard.press( 'KeyQ' );
+
+		expect( ( await Clicks( page ) ).wishlist ).toBe( 0 );
+		expect( await SentMessages( page ) ).toEqual( [ { type: 'open-store', url: 'https://store.steampowered.com/app/730/', background: false } ] );
+	} );
+
 	test( 'W, E and R press Wishlist, Follow and Ignore', async( { page } ) =>
 	{
 		// They share a cooldown, so skip ahead between presses (the page's clock is a pretend one)

@@ -20,12 +20,14 @@
 
 	globalThis.__popupHotkeysContent = true;
 
-	/** @type {Settings|null} null for the few milliseconds before they've loaded; keys are left alone until then */
+	/** @type {Settings|null} null for the few milliseconds before they've loaded, and while they can't be read; keys are left alone then */
 	let settings = null;
 
-	SettingsStore.watch( ( latest ) =>
+	// When the settings can't be read, what comes back is the defaults, which aren't yours: a shortcut you turned off
+	// would work again. So until a read works, the keys are left alone, as before they load.
+	SettingsStore.watch( ( latest, syncOn, readError ) =>
 	{
-		settings = latest;
+		settings = readError ? null : latest;
 	} );
 
 	// The manifest only runs this on SteamDB and the Steam store
@@ -119,7 +121,7 @@
 		start: () => KeyLog.Start( { action: plan.action, site: SITE } ),
 		follow: FollowEdges,
 		page: PageEdges,
-		sendStore: ( url ) => ExtApi.runtime.sendMessage( StoreRequest( url, settings.storeInBackground ) ),
+		sendStore: ( url, background ) => ExtApi.runtime.sendMessage( StoreRequest( url, background ) ),
 		openDirect: ( url ) => window.open( url, '_blank', 'noopener' ),
 		click: ( element ) => element.click(),
 	} );

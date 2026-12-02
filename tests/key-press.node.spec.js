@@ -125,8 +125,17 @@ test( 'Store opens the link, starting its own cooldown, and doesn\'t flash until
 		result: null,
 		prevent: true,
 		cooldown: 'store',
-		run: { open: STORE_LINK, flash: button },
+		run: { open: STORE_LINK, background: true, flash: button },
 	} );
+} );
+
+// Where the tab opens is part of the plan, so the page glue only carries it out
+test( 'the plan for Store says whether the tab opens in the background, from the setting', () =>
+{
+	const Plan = ( storeInBackground ) => Session().session.Decide( { action: 'store' }, NormalizeSettings( { storeInBackground } ) ).plan;
+
+	expect( Plan( true ) ).toMatchObject( { run: { open: STORE_LINK, background: true } } );
+	expect( Plan( false ) ).toMatchObject( { run: { open: STORE_LINK, background: false } } );
 } );
 
 test( 'on SteamDB a button is clicked right here, and flashes blue right away', () =>
