@@ -72,7 +72,7 @@ var { KeyLog, SettingsStore } = ( () =>
 	 * shortcut keys pressed while typing in a text box becomes one "typing" record, so typing a search can't push the
 	 * press you want to report out of the list.
 	 * @typedef {{id: string, time: string, site: 'steam'|'steamdb', action: string, result: string}} KeyRecord
-	 *   result is one of KEY_RESULTS
+	 *   result is one of the names in KEY_RESULT_KINDS (shared.js)
 	 */
 	const KeyLog = ( () =>
 	{
@@ -118,13 +118,16 @@ var { KeyLog, SettingsStore } = ( () =>
 		// One change at a time, so a press and its late failure can't overwrite each other
 		const inTurn = InTurn();
 
+		/** @returns {Promise<KeyRecord[]>} oldest first */
+		const read = async() => ( await ExtApi.storage.local.get( KEY ) )[ KEY ] ?? [];
+
 		/**
 		 * Applies one change in turn, after the ones before it have landed, and writes only if the list changed. A record
 		 * that only continues a run, or settles one that's gone, gives back the same list, so nothing is written and no
 		 * other tab is woken.
 		 */
 		const Change = ( change ) => Changed( inTurn, {
-			read: async() => ( await ExtApi.storage.local.get( KEY ) )[ KEY ] ?? [],
+			read,
 			edit: change,
 			same: ( before, after ) => before === after,
 			write: ( after ) => ExtApi.storage.local.set( { [ KEY ]: after } ),
@@ -166,9 +169,6 @@ var { KeyLog, SettingsStore } = ( () =>
 				},
 			};
 		};
-
-		/** @returns {Promise<KeyRecord[]>} oldest first */
-		const read = async() => ( await ExtApi.storage.local.get( KEY ) )[ KEY ] ?? [];
 
 		const clear = () => inTurn( () => ExtApi.storage.local.remove( KEY ) );
 

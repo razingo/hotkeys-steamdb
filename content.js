@@ -71,13 +71,16 @@
 		} );
 	};
 
+	// Blue when it worked, amber when it didn't
+	const FlashResult = ( element, ok ) => Flash( element, ok ? FLASH.ok : FLASH.nothingDone );
+
 	/**
 	 * What PageBridge needs to follow one press while it waits for an answer: the flash goes on the game (for a
 	 * capsule that's the game, not its "..." button), and a late answer settles the press's record.
 	 * @param {{settle: ( result: string ) => void}} press @param {HTMLElement} flash
 	 */
 	const FollowEdges = ( press, flash ) => ( {
-		flash: ( ok ) => Flash( flash, ok ? FLASH.ok : FLASH.nothingDone ),
+		flash: ( ok ) => FlashResult( flash, ok ),
 		settle: press.settle,
 		setTimer: ( run, ms ) => setTimeout( run, ms ),
 		clearTimer: ( timer ) => clearTimeout( timer ),
@@ -120,7 +123,7 @@
 			e.stopPropagation();
 		} ),
 		started: () => session.Started( plan, now ),
-		flash: ( element, ok ) => Flash( element, ok ? FLASH.ok : FLASH.nothingDone ),
+		flash: FlashResult,
 		warn: () => console.warn( `${LOG_PREFIX} steam-page-click.js has nothing for ${plan.action} here` ),
 		start: () => KeyLog.Start( { action: plan.action, site: SITE } ),
 		follow: FollowEdges,
