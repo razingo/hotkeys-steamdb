@@ -183,7 +183,7 @@ var { KeyLog, SettingsStore } = ( () =>
 	 * - update( change ): reads what's stored now, lets change edit it, and writes it back only if something changed.
 	 *   Never writes after a failed read, so a read error can't replace your settings with the defaults.
 	 * - watch( callback ): calls back now and after every change with the newest settings and whether sync is on.
-	 *   When reading fails, it hands over the defaults, so keys still work, plus why the read failed.
+	 *   When reading fails, it hands over the defaults plus why the read failed; a caller that acts on the settings (content.js) turns the keys off then, since the defaults aren't yours.
 	 * - setSync( on, keep ): turns sync on or off, see below
 	 */
 	const SettingsStore = ( () =>
