@@ -187,7 +187,8 @@
 
 	document.addEventListener( 'keydown', ( e ) =>
 	{
-		if( !settings )
+		// A page can fire its own key events. Only a key you pressed counts.
+		if( !settings || !e.isTrusted )
 		{
 			return;
 		}

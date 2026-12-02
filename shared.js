@@ -123,16 +123,17 @@ var StoreRequest = ( url, background ) => ( { type: 'open-store', url, backgroun
 var IsStoreRequest = ( message ) => !!message && message.type === 'open-store';
 
 /**
- * Whether a link may be opened by the Store shortcut: only pages on the Steam store, over https.
- * DecidePress (key-press.js) checks it before Store asks for a tab, and background.js checks it again.
+ * Whether a link may be opened by the Store shortcut: only pages on the Steam store, over https, with no username,
+ * password or port in the address. DecidePress (key-press.js) checks it before Store asks for a tab, and background.js
+ * checks it again.
  * @param {string} url
  */
 var IsSteamStoreLink = ( url ) =>
 {
 	try
 	{
-		const { protocol, hostname } = new URL( url );
-		return protocol === 'https:' && hostname === 'store.steampowered.com';
+		const { protocol, hostname, username, password, port } = new URL( url );
+		return protocol === 'https:' && hostname === 'store.steampowered.com' && username === '' && password === '' && port === '';
 	}
 	catch
 	{
@@ -152,11 +153,18 @@ var CloneDefaults = () => structuredClone( DEFAULT_SETTINGS );
  */
 var NormalizeSettings = ( () =>
 {
+	// Real key names and labels are a few characters ("KeyQ", "Ctrl + Shift + Q"). A synced value much longer than that
+	// is broken or made up, so that shortcut keeps its default.
+	const MAX_KEY_TEXT = 32;
+
 	/** A stored shortcut is either null (turned off) or a full shortcut object. Anything else is ignored. */
 	const IsValidShortcut = ( s ) => s === null || ( !!s && typeof s === 'object' &&
-		typeof s.code === 'string' && s.code !== '' &&
-		typeof s.label === 'string' &&
+		typeof s.code === 'string' && s.code !== '' && s.code.length <= MAX_KEY_TEXT &&
+		typeof s.label === 'string' && s.label.length <= MAX_KEY_TEXT &&
 		[ s.ctrl, s.alt, s.shift, s.meta ].every( ( flag ) => typeof flag === 'boolean' ) );
+
+	/** Only the six fields a shortcut has, so nothing else that came along with a synced one is kept */
+	const Rebuilt = ( s ) => s === null ? null : { code: s.code, label: s.label, ctrl: s.ctrl, alt: s.alt, shift: s.shift, meta: s.meta };
 
 	return ( stored ) =>
 	{
@@ -177,7 +185,7 @@ var NormalizeSettings = ( () =>
 			// A broken entry keeps the default rather than showing up as "undefined" in the settings
 			if( stored.shortcuts && Object.hasOwn( stored.shortcuts, id ) && IsValidShortcut( stored.shortcuts[ id ] ) )
 			{
-				settings.shortcuts[ id ] = stored.shortcuts[ id ];
+				settings.shortcuts[ id ] = Rebuilt( stored.shortcuts[ id ] );
 			}
 		}
 
