@@ -8,7 +8,7 @@
 const { test, expect } = require( '@playwright/test' );
 const { LoadScripts } = require( './helpers' );
 
-const { DecidePress, PressSession, CooldownsOf, NormalizeSettings, IsInUse, SETTINGS: SETTING_LIST } =LoadScripts( [ 'shared.js', 'rulebook.js', 'page-bridge.js', 'key-press.js' ] );
+const { DecidePress, PressSession, CooldownsOf, NormalizeSettings, IsInUse, SHORTCUT_ACTIONS, SETTINGS: SETTING_LIST } =LoadScripts( [ 'shared.js', 'rulebook.js', 'page-bridge.js', 'key-press.js' ] );
 
 // Stand-ins for the elements the hover target points at
 const button = { name: 'button' };
@@ -186,6 +186,22 @@ test( 'Wishlist, Follow and both Ignores share a cooldown, Store has its own', (
 	expect( Decide( { action: 'wishlist' }, { target, lastUsed, now: 10100 } ) ).toMatchObject( { result: 'done', cooldown: 'steam-request' } );
 } );
 
+// The groups are named on each shortcut and their lengths are written out in CooldownsOf, so a group added to a
+// shortcut without a length would have no cooldown at all (a missing number makes "too soon" quietly false)
+test( 'every cooldown group a shortcut names has a length', () =>
+{
+	const lengths = CooldownsOf( NormalizeSettings( {} ) );
+	const groups = [ ...new Set( SHORTCUT_ACTIONS.map( ( { cooldown } ) => cooldown ) ) ];
+
+	expect( groups.length ).toBeGreaterThan( 1 );
+
+	for( const group of groups )
+	{
+		expect( lengths[ group ], group ).toBeGreaterThan( 0 );
+	}
+
+	expect( Object.keys( lengths ).sort(), 'no length for a group nothing uses' ).toEqual( [ ...groups ].sort() );
+} );
 test( 'the Steam cooldown is your own only while "Change the cooldown" is on; Store keeps its own', () =>
 {
 	const yours = NormalizeSettings( { customCooldown: true, steamCooldownMs: 1500 } );
