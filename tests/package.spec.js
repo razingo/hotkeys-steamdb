@@ -405,6 +405,21 @@ test( 'hover-target.js is told the site and never reads the address bar for it',
 	expect( Read( 'hover-target.js' ) ).not.toMatch( /location\.hostname/ );
 } );
 
+// hover-target.js loads before page-bridge.js, so it writes the names of the ways itself. They have to be in HOW.
+test( 'every way hover-target.js says an action is done is one page-bridge.js knows', () =>
+{
+	const source = Read( 'hover-target.js' );
+	const used = new Set( [ ...source.matchAll( /how: '([\w-]+)'/g ), ...source.matchAll( /PressButtons\( '([\w-]+)'/g ) ].map( ( match ) => match[ 1 ] ) );
+	const { PageBridge } = Shared( 'page-bridge.js' );
+
+	expect( used.size, 'it found some' ).toBeGreaterThan( 2 );
+
+	for( const how of used )
+	{
+		expect( PageBridge.HOWS, how ).toContain( how );
+	}
+} );
+
 // The helper scripts keep their top-level names to a few each (everything else is inside the script, because in
 // Firefox all content scripts share one global space). shared.js and rulebook.js are the exception, they're the
 // common vocabulary, so only their lists are written out here too.

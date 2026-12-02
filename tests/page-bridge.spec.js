@@ -179,11 +179,18 @@ test.describe( 'following one press', () =>
 	} );
 } );
 
-test( 'each way of doing something in Steam\'s page has its own event, and a combination the page doesn\'t have has none', () =>
+test( 'each way of doing something says what to do, and in Steam\'s page has its own event, and a combination the page doesn\'t have has none', () =>
 {
-	expect( PageBridge.EventFor( 'page-click', 'wishlist' ) ).toBe( 'hotkeys-steamdb:click' );
-	expect( PageBridge.EventFor( 'capsule', 'ignore' ) ).toBe( 'hotkeys-steamdb:capsule-ignore' );
-	expect( PageBridge.EventFor( 'capsule', 'ignoreElsewhere' ) ).toBeUndefined();
+	expect( PageBridge.WayOf( 'open', 'store' ) ).toEqual( { run: 'open' } );
+	expect( PageBridge.WayOf( 'click', 'follow' ) ).toEqual( { run: 'click' } );
+	expect( PageBridge.WayOf( 'page-click', 'wishlist' ) ).toEqual( { run: 'send', event: 'hotkeys-steamdb:click' } );
+	expect( PageBridge.WayOf( 'toggle', 'wishlist' ) ).toEqual( { run: 'send', event: 'hotkeys-steamdb:toggle-wishlist' } );
+	expect( PageBridge.WayOf( 'capsule', 'ignore' ) ).toEqual( { run: 'send', event: 'hotkeys-steamdb:capsule-ignore' } );
+	expect( PageBridge.WayOf( 'capsule', 'ignoreElsewhere' ) ).toEqual( { run: 'send', event: undefined } );
+
+	// A way nobody knows is a send with nothing to send, so key-press.js flashes amber instead of sending it
+	expect( PageBridge.WayOf( 'made-up', 'wishlist' ) ).toEqual( { run: 'send', event: undefined } );
+	expect( PageBridge.EVENTS ).toHaveLength( 5 );
 } );
 
 // Buttons and list rows answer while the event is still being sent, before content.js knows it was sent
