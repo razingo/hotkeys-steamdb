@@ -350,15 +350,8 @@ textarea:focus-visible {
 	background: var(--accent-dim);
 }
 
-/* Keeps the keycap font, so "Ctrl + …" doesn't jump when the key lands. Still blue with the mouse over it. */
-.key.recording,
-.key.recording:enabled:hover {
-	background: linear-gradient(to right, var(--recording-from) 0%, var(--recording-to) 100%);
-	border-color: var(--recording-to);
-	color: var(--text-strong);
-}
-
-/* A key that works but has a warning (Ctrl + F, say): an amber edge, so it doesn't look like a healthy one */
+/* A key that works but has a warning (Ctrl + F, say): an amber edge, so it doesn't look like a healthy one.
+   Before the recording look, so a key being recorded is always blue. */
 .key.warned {
 	border-color: var(--warning);
 	box-shadow: inset 0 1px 0 var(--shine), 0 2px 0 var(--warning);
@@ -367,6 +360,14 @@ textarea:focus-visible {
 /* Still amber while it's pressed down */
 .key.warned:enabled:active {
 	box-shadow: inset 0 1px 0 var(--shine), 0 1px 0 var(--warning);
+}
+
+/* Keeps the keycap font, so "Ctrl + …" doesn't jump when the key lands. Still blue with the mouse over it. */
+.key.recording,
+.key.recording:enabled:hover {
+	background: linear-gradient(to right, var(--recording-from) 0%, var(--recording-to) 100%);
+	border-color: var(--recording-to);
+	color: var(--text-strong);
 }
 
 /* A small × button: a row's "turn off" and the welcome's "close" */
@@ -769,19 +770,17 @@ body:not(.ready) .toggle input[role="switch"]::before {
 	clip-path: inset(-20px -100vmax 0);
 }
 
-.status:empty {
+/* Nothing to show, or spoken only: without the look it has when it's drawn */
+.status:empty,
+.status.spoken-only {
 	margin-top: 0;
 	padding: 0;
 	border: 0;
 	box-shadow: none;
 }
 
-/* Without the look it has when it's drawn */
 .status.spoken-only {
 	margin: 0;
-	padding: 0;
-	border: 0;
-	box-shadow: none;
 }
 
 /* An error stays until your next click or key press */
@@ -836,9 +835,10 @@ body:not(.ready) .toggle input[role="switch"]::before {
 
 /* The settings couldn't be read: above the tabs' content, on every tab, until a read works. A notice in red. */
 .unreadable {
-	padding: var(--space-2) var(--space-3);
+	padding: var(--space-3);
 	background: var(--danger-dim);
-	border-left: 3px solid var(--danger);
+	border: 1px solid var(--danger);
+	border-left-width: 3px;
 	border-radius: var(--radius);
 	color: var(--danger);
 	overflow-wrap: anywhere;
@@ -888,13 +888,13 @@ body:not(.ready) .toggle input[role="switch"]::before {
 	gap: var(--space-2);
 	padding: var(--space-2) var(--space-4);
 	border-radius: var(--radius);
+	box-shadow: 0 2px 4px var(--shadow-button);
 	font-size: var(--font-base);
 	text-decoration: none;
 }
 
 .btn-coffee {
 	background: linear-gradient(to right, var(--green-from) 5%, var(--green-to) 95%);
-	box-shadow: 0 2px 4px var(--shadow-button);
 	color: var(--green-text);
 	text-shadow: 1px 1px 0 var(--shadow-text);
 }

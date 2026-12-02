@@ -290,6 +290,39 @@ test.describe( 'the page keeps its shape', () =>
 		expect( found.gaps, 'every row\'s controls end at its right padding' ).toEqual( found.gaps.map( () => 0 ) );
 		expect( found.overflow, 'clipped to the rounded corners' ).toEqual( [ 'hidden', 'hidden' ] );
 	} );
+	test( 'the two notices share a shape, the footer buttons share a raised edge, and a key being recorded is blue even with a warning', async( { page } ) =>
+	{
+		await OpenOptionsPage( page );
+
+		const found = await page.evaluate( () =>
+		{
+			const welcome = document.getElementById( 'welcome' );
+			const notice = document.getElementById( 'unreadable' );
+			welcome.hidden = false;
+			notice.hidden = false;
+			notice.textContent = 'x';
+
+			const shape = ( el ) => { const s = getComputedStyle( el ); return [ s.paddingTop, s.paddingLeft, s.borderTopWidth, s.borderLeftWidth ]; };
+			const key = document.querySelector( '.key' );
+			const base = getComputedStyle( key ).borderTopColor;
+			key.classList.add( 'warned' );
+			const warned = getComputedStyle( key ).borderTopColor;
+			key.classList.add( 'recording' );
+
+			return {
+				welcome: shape( welcome ).slice( 0, 4 ),
+				unreadable: shape( notice ),
+				shadows: [ ...document.querySelectorAll( '.btn-footer' ) ].map( ( el ) => getComputedStyle( el ).boxShadow ),
+				colours: { base, warned, recording: getComputedStyle( key ).borderTopColor },
+			};
+		} );
+
+		expect( found.unreadable ).toEqual( found.welcome );
+		expect( found.shadows ).toHaveLength( 2 );
+		expect( found.shadows.every( ( shadow ) => shadow !== 'none' ) ).toBe( true );
+		expect( found.colours.warned, 'warned looks different from a plain key' ).not.toBe( found.colours.base );
+		expect( found.colours.recording, 'recording wins over warned' ).not.toBe( found.colours.warned );
+	} );
 	test( 'a long key combination wraps inside its key and nothing sticks out, even at 320 px', async( { page } ) =>
 	{
 		await page.setViewportSize( { width: 320, height: 700 } );
