@@ -185,6 +185,19 @@ test( 'the results that collapse into a run are real results, and say how', () =
 	}
 } );
 
+// SettingsPage says what it wants done as effects, and options.js looks for each by name. One that options.js doesn't
+// know throws, and this keeps the two lists the same, so a new effect can't be added on one side only.
+test( 'options.js handles every effect SettingsPage can ask for, and no other', () =>
+{
+	const typedef = Read( 'settings-page.js' ).replace( /\n\s*\*\s*/g, ' ' );
+	const asked = [ ...typedef.slice( typedef.indexOf( '@typedef {{change:' ), typedef.indexOf( '} SettingsPageEffect' ) ).matchAll( /(?:@typedef \{|\| )\{(\w+):/g ) ].map( ( match ) => match[ 1 ] );
+	const dispatch = Read( 'options.js' );
+	const handled = [ ...dispatch.slice( dispatch.indexOf( 'const Dispatch =' ) ).matchAll( /'(\w+)' in effect/g ) ].map( ( match ) => match[ 1 ] );
+
+	expect( asked.length, 'it found the list' ).toBeGreaterThan( 8 );
+	expect( handled.sort() ).toEqual( asked.sort() );
+} );
+
 // The scripts share names without imports, so each one's "Needs:" line is the map of what it takes from the others.
 // This keeps every map exact: every shared name a file uses is listed, and nothing it doesn't use.
 test( 'every script\'s "Needs:" line lists exactly the shared names it uses', () =>

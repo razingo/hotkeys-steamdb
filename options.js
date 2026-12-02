@@ -244,6 +244,11 @@
 				settings = stored;
 				Render();
 			}
+			else
+			{
+				// Asking for something this page can't do is a mistake in the code, not something to skip quietly
+				throw new Error( `The settings page doesn't know the effect ${Object.keys( effect ).join( ', ' )}` );
+			}
 		}
 
 		return handled;
