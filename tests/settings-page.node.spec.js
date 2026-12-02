@@ -5,7 +5,7 @@
 // each test says what happened and checks the state and the effects options.js would carry out.
 
 const { test, expect } = require( '@playwright/test' );
-const { NodePage } = require( './helpers' );
+const { NodePage, Read } = require( './helpers' );
 
 /** The scripts, fresh for each test, run in Node with a page-like evaluate (helpers.js) */
 let page;
@@ -61,6 +61,48 @@ test.describe( 'settings that couldn\'t be read', () =>
 		const { state } = await Feed( page, [ { type: 'click', id: 'wishlist' }, Unreadable, Key( 'KeyG' ) ] );
 
 		expect( state.recorder.waiting ).toBeFalsy();
+	} );
+
+	test( 'a slider that was moved but not saved yet is dropped, and letting go of it saves nothing', async() =>
+	{
+		const { state, effects } = await Feed( page, [ { type: 'slider-input', id: 'steamCooldownMs', value: 800 }, Unreadable, { type: 'slider-release', id: 'steamCooldownMs' }, { type: 'slider-timeout', id: 'steamCooldownMs' } ] );
+
+		expect( state.sliders ).toEqual( {} );
+		expect( effects.filter( ( effect ) => 'change' in effect ) ).toEqual( [] );
+		expect( effects ).toContainEqual( { clearSlider: 'steamCooldownMs' } );
+	} );
+
+	// The list of events that locking blocks is kept by hand, so a new kind of event could be forgotten. This feeds every
+	// kind the page has to a locked page and checks none of them asks for anything to be changed or timed.
+	test( 'every kind of event the page gets is either blocked while locked or changes nothing', async() =>
+	{
+		const source = Read( 'settings-page.js' );
+		const listed = source.slice( source.indexOf( '@typedef {RecorderEvent |' ), source.indexOf( '} SettingsPageEvent' ) );
+		const types = [ 'click', 'blur', 'keydown', 'keyup', ...[ ...listed.matchAll( /type: '([a-z-]+)'/g ) ].map( ( match ) => match[ 1 ] ) ];
+		const key = { key: 'g', code: 'KeyG', ctrlKey: false, altKey: false, shiftKey: false, metaKey: false };
+		const samples = {
+			click: { id: 'wishlist', byKeyboard: false }, blur: { id: 'wishlist' }, keydown: key, keyup: key, clear: { id: 'wishlist' },
+			stored: { syncOn: true, readError: 'Storage read failed' }, 'sync-switch': { on: true }, 'sync-answer': { keep: 'this' },
+			'sync-done': { on: true, result: 'uploaded' }, 'sync-failed': { on: true, message: 'No' }, 'reset-click': {}, 'reset-timeout': {},
+			'reset-blur': {}, saved: { written: true }, 'save-failed': { message: 'No' }, set: { id: 'steamCooldownMs', value: 800 },
+			'status-timeout': {}, pointer: {}, 'slider-input': { id: 'steamCooldownMs', value: 800 }, 'slider-release': { id: 'steamCooldownMs' },
+			'slider-timeout': { id: 'steamCooldownMs' }, 'details-copy': {}, 'details-copied': {}, 'details-copy-blocked': {},
+			'details-failed': { message: 'No' }, 'details-clear': {}, 'details-cleared': {}, 'details-clear-failed': { message: 'No' },
+		};
+
+		expect( types.filter( ( type ) => !( type in samples ) ), 'a new kind of event needs a sample here' ).toEqual( [] );
+
+		const asked = await page.evaluate( ( [ types, samples ] ) =>
+		{
+			const settings = NormalizeSettings( {} );
+			const { state: locked } = SettingsPage( SETTINGS_PAGE_START, { type: 'stored', syncOn: false, readError: 'Storage read failed' } );
+
+			return types.flatMap( ( type ) => SettingsPage( { ...locked, sliders: { steamCooldownMs: 800 } }, { type, ...samples[ type ] }, settings ).effects
+				.filter( ( effect ) => 'change' in effect || 'setSync' in effect || 'armSlider' in effect || 'armReset' in effect )
+				.map( ( effect ) => `${type}: ${Object.keys( effect )[ 0 ]}` ) );
+		}, [ types, samples ] );
+
+		expect( asked ).toEqual( [] );
 	} );
 
 	test( 'the next read that works lets everything go again', async() =>
