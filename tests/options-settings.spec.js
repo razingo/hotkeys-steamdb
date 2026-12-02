@@ -273,6 +273,23 @@ test.describe( 'the page keeps its shape', () =>
 
 		expect( scroll, 'no sideways scrolling' ).toBeLessThanOrEqual( client );
 	} );
+	// Where the key sits must not depend on the width: next to the name when there is room, and still on the right
+	// edge when it wraps under the name
+	test( 'a row\'s key and button keep the right edge of the row at 320 px, and the panels clip their rows to the corners', async( { page } ) =>
+	{
+		await page.setViewportSize( { width: 320, height: 700 } );
+		await OpenOptionsPage( page );
+
+		const found = await page.evaluate( () => ( {
+			gaps: [ ...document.querySelectorAll( '.shortcuts .row' ) ].map( ( row ) =>
+				Math.round( row.getBoundingClientRect().right - parseFloat( getComputedStyle( row ).paddingRight ) - row.querySelector( '.row-controls' ).getBoundingClientRect().right ) ),
+			overflow: [ '.shortcuts', '.toggles' ].map( ( selector ) => getComputedStyle( document.querySelector( selector ) ).overflow ),
+		} ) );
+
+		expect( found.gaps.length, 'rows found' ).toBeGreaterThan( 3 );
+		expect( found.gaps, 'every row\'s controls end at its right padding' ).toEqual( found.gaps.map( () => 0 ) );
+		expect( found.overflow, 'clipped to the rounded corners' ).toEqual( [ 'hidden', 'hidden' ] );
+	} );
 	test( 'a long key combination wraps inside its key and nothing sticks out, even at 320 px', async( { page } ) =>
 	{
 		await page.setViewportSize( { width: 320, height: 700 } );

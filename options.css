@@ -211,6 +211,12 @@ strong {
 	list-style: none;
 }
 
+/* So a row's hover colour follows the panel's rounded corners */
+.shortcuts,
+.toggles {
+	overflow: hidden;
+}
+
 .row {
 	display: flex;
 	flex-wrap: wrap;
@@ -241,6 +247,9 @@ strong {
 	display: flex;
 	align-items: center;
 	gap: var(--space-1);
+
+	/* On the right, also when it wraps under a long name in a narrow window */
+	margin-left: auto;
 }
 
 /* The two lines under a row. They sit the same distance below it (no margin of their own: p + p above would give the
