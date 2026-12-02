@@ -106,6 +106,13 @@ test.describe( 'the store opener', () =>
 		] );
 	} );
 
+	// Given up already, and now the answer is lost too: the record stays no-answer, and listening stops
+	test( 'an answer lost after giving up changes nothing but stops listening', () =>
+	{
+		expect( RunStore( { sent: true }, { deadline: true }, { lost: true } ).at( -1 ) ).toEqual( { phase: 'answered', stop: true } );
+		expect( Run( { sent: true }, { deadline: true }, { lost: true } ).at( -1 ) ).toEqual( { phase: 'answered', stop: true } );
+	} );
+
 	test( 'in a tab left open while the extension updated, the page opens it directly, and that counts as done', () =>
 	{
 		expect( RunStore( { threw: true } ) ).toEqual( [ { phase: 'answered', record: 'opened-directly', flash: true, stop: true } ] );
@@ -361,6 +368,15 @@ test.describe( 'sending with the page\'s edges handed in', () =>
 		Store( lost, () => Promise.reject( new Error( 'port closed' ) ) );
 		await Flush();
 		expect( lost.seen ).toEqual( [ 'amber', 'no-answer' ] );
+	} );
+
+	// An answer with nothing in it isn't a yes
+	test( 'OpenStore: background.js answering with nothing counts as it saying no', async() =>
+	{
+		const edges = Edges();
+		Store( edges, () => Promise.resolve( undefined ) );
+		await Flush();
+		expect( edges.seen ).toEqual( [ 'amber', 'extension-said-no' ] );
 	} );
 
 	test( 'OpenStore: when sending throws (the extension was updated under this tab) the page opens it directly', () =>

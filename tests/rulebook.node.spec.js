@@ -140,6 +140,16 @@ test( 'refuses Tab and Shift + Tab, which are needed to move around pages', asyn
 	}
 } );
 
+// Only Tab and Shift + Tab move focus. With Alt or the Windows key (Cmd) it's something else, judged on its own terms.
+test( 'Alt + Tab and Cmd or Windows key + Tab aren\'t refused as Tab', async() =>
+{
+	for( const [ name, platform ] of Object.entries( PLATFORMS ) )
+	{
+		expect( ( await Judge( page, { code: 'Tab', alt: true }, platform ) ).reason, name ).not.toBe( 'tab' );
+		expect( ( await Judge( page, { code: 'Tab', meta: true }, platform ) ).reason, name ).not.toBe( 'tab' );
+	}
+} );
+
 test( 'refuses a key without a key code, or one whose name couldn\'t be kept or seen', async() =>
 {
 	const windows = PLATFORMS[ 'Chrome on Windows' ];

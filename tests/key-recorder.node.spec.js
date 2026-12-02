@@ -242,3 +242,47 @@ test( 'a dead key is named after its key, not "Dead"', async() =>
 
 	expect( effects ).toMatchObject( [ { save: 'follow', shortcut: { code: 'Backquote', label: '`' } } ] );
 } );
+// Only plain Tab and Shift + Tab move focus. With Ctrl, Alt or the Windows key (Cmd) it's a key like any other.
+test( 'Tab with Ctrl, Alt or Meta is judged like any key, not taken as leaving the row', async() =>
+{
+	for( const modifier of [ 'ctrlKey', 'altKey', 'metaKey' ] )
+	{
+		const judged = await page.evaluate( ( modifier ) =>
+		{
+			const waiting = RecordKey( RECORDER_START, { type: 'click', id: 'follow', byKeyboard: false }, DEFAULT_SETTINGS ).state;
+			return RecordKey( waiting, { type: 'keydown', code: 'Tab', key: 'Tab', ctrlKey: false, altKey: false, shiftKey: false, metaKey: false, [ modifier ]: true }, DEFAULT_SETTINGS );
+		}, modifier );
+
+		expect( judged.judged, modifier ).not.toBeNull();
+		expect( judged.handled, modifier ).toBe( true );
+	}
+} );
+
+test( 'Shift + Escape is saved as a shortcut, not taken as cancelling', async() =>
+{
+	const { effects } = await Feed( page, [ Click( 'follow' ), Down( 'Escape', 'Escape', { shiftKey: true } ) ] );
+
+	expect( effects ).toEqual( [ { save: 'follow', shortcut: { code: 'Escape', label: 'Escape', ctrl: false, alt: false, shift: true, meta: false } } ] );
+} );
+
+test( 'holding CapsLock or Fn on its own only shows the preview, nothing is saved', async() =>
+{
+	for( const key of [ 'CapsLock', 'Fn' ] )
+	{
+		const { state, effects } = await Feed( page, [ Click( 'follow' ), Down( key, key ) ] );
+
+		expect( effects, key ).toEqual( [] );
+		expect( state, key ).toMatchObject( { waiting: 'follow', preview: { ctrl: false, alt: false, shift: false, meta: false } } );
+	}
+} );
+
+// Some layouts report the key under / as "Dead" or "Unidentified"
+test( 'a dead or unidentified key on the / key is named /', async() =>
+{
+	for( const key of [ 'Dead', 'Unidentified' ] )
+	{
+		const { effects } = await Feed( page, [ Click( 'follow' ), Down( 'Slash', key ) ] );
+
+		expect( effects, key ).toMatchObject( [ { save: 'follow', shortcut: { code: 'Slash', label: '/' } } ] );
+	}
+} );

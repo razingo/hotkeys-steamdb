@@ -186,6 +186,22 @@ test( 'watch hands over the settings and whether sync is on, now and after chang
 	await expect.poll( () => page.evaluate( () => window.seen.at( -1 ) ) ).toEqual( { wishlist: 'Z', syncOn: true } );
 } );
 
+// Turning sync off in another tab writes only syncSettings, but which settings count changes with it
+test( 'watch hands over the other storage\'s settings when only the sync switch changed', async() =>
+{
+	const page = await OpenStore( { local: { settings: MINE }, sync: { settings: SYNCED } } );
+
+	await page.evaluate( () =>
+	{
+		window.seen = [];
+		SettingsStore.watch( ( settings, syncOn ) => window.seen.push( { wishlist: settings.shortcuts.wishlist.label, syncOn } ) );
+	} );
+	await expect.poll( () => page.evaluate( () => window.seen ) ).toEqual( [ { wishlist: 'X', syncOn: true } ] );
+
+	await page.evaluate( () => browser.storage.local.set( { syncSettings: false } ) );
+	await expect.poll( () => page.evaluate( () => window.seen.at( -1 ) ) ).toEqual( { wishlist: 'Z', syncOn: false } );
+} );
+
 test( 'when the read fails, watch hands over the defaults and says why, so they aren\'t taken for yours', async() =>
 {
 	const page = await OpenStore( { sync: { settings: MINE } } );
@@ -218,6 +234,10 @@ test( 'watch ends on the newest settings when reads finish out of order', async(
 		SettingsStore.watch( ( settings ) => window.seen.push( settings.shortcuts.wishlist.label ) );
 	} );
 	await expect.poll( () => page.evaluate( () => window.seen ) ).toEqual( [ 'W' ] );
+
+	// The first read is counted a moment after it's handed over. Counting it below would let the check finish before A
+	// has had its chance to show up.
+	await expect.poll( () => page.evaluate( () => window.__settingsReads ) ).toBe( 1 );
 
 	// Two quick changes. Each refresh reads twice (is sync on? then the settings). The first refresh's settings read
 	// sees A but answers late; the second change comes while it waits, and its refresh sees B and answers first.
@@ -374,6 +394,20 @@ test.describe( 'what was stored, made into settings', () =>
 
 		// With a modifier, Escape and the others are ordinary keys the recorder does save
 		expect( await shortcuts( 'wishlist', { ...plain, shift: true, code: 'Escape', label: 'Escape' } ) ).toMatchObject( { code: 'Escape', shift: true } );
+	} );
+
+	// Only the stored object's own shortcuts count, not ones it gets from somewhere up its prototype chain
+	test( 'a shortcut the stored shortcuts only inherit keeps its default', async() =>
+	{
+		const page = await OpenStore( {} );
+
+		const wishlist = await page.evaluate( () =>
+		{
+			const inherited = Object.create( { wishlist: { code: 'KeyZ', label: 'Z', ctrl: false, alt: false, shift: false, meta: false } } );
+			return NormalizeSettings( { shortcuts: inherited } ).shortcuts.wishlist;
+		} );
+
+		expect( wishlist ).toMatchObject( { code: 'KeyW', label: 'W' } );
 	} );
 
 	// Otherwise turning sync on could ask "which settings?" over a slider neither side uses

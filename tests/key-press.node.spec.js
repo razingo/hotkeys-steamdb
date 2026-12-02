@@ -44,6 +44,16 @@ test( 'repeats and keys that aren\'t shortcuts aren\'t recorded or touched', () 
 	expect( Decide( { skip: 'typing' } ) ).toBeNull();
 } );
 
+// Only typing and composing are worth a record. A key the gate skipped for any other reason isn't, even with an action.
+test( 'a skipped key that isn\'t typing or composing gives no plan, even when it names a shortcut', () =>
+{
+	const target = SteamDbPopup();
+
+	expect( Decide( { skip: 'repeat', action: 'store' }, { target } ) ).toBeNull();
+	expect( Decide( { skip: 'no-shortcut', action: 'wishlist' }, { target } ) ).toBeNull();
+	expect( target.searched ).toBe( 0 );
+} );
+
 test( 'a shortcut typed into a text box, or while composing, is recorded and left to the page', () =>
 {
 	const target = SteamDbPopup();
@@ -238,13 +248,14 @@ test( 'a press that can\'t work before anything is sent flashes amber and leaves
 } );
 
 // PressSession: the cooldowns and the popup remembered between presses, and the wait for a redrawn popup, with a
-// pretend clock and a page that changes when the test says so
-const Session = ( { site = 'steamdb', target = SteamDbPopup() } = {} ) =>
+// pretend clock and a page that changes when the test says so. Make is PressSession, or one from a separate load of the
+// scripts when a test swaps something out in there.
+const Session = ( { site = 'steamdb', target = SteamDbPopup(), Make = PressSession } = {} ) =>
 {
 	const clock = { time: 10000, timers: [] };
 	const page = WaitingPage( clock );
 	const { watch, setTimer, clearTimer } = page.how;
-	const session = PressSession( { site, findTarget: () => target.find(), now: () => clock.time, watch, setTimer, clearTimer } );
+	const session = Make( { site, findTarget: () => target.find(), now: () => clock.time, watch, setTimer, clearTimer } );
 	return { clock, target, session, page };
 };
 
@@ -412,6 +423,27 @@ test( 'waiting: when the popup never comes back, the plan as it was is carried o
 	expect( page.stopped ).toBe( 1 );
 } );
 
+test( 'waiting: settings gone when the time is up means the press is dropped, not carried out', () =>
+{
+	const popup = SteamDbPopup();
+	const { clock, session, page } = Session( { target: popup } );
+	session.Decide( { action: 'store' }, SETTINGS );
+	popup.find = () => null;
+	clock.time += 200;
+
+	const { plan: waiting } = session.Decide( { action: 'store' }, SETTINGS );
+	let settings = SETTINGS;
+	let dropped = 0;
+	session.Wait( () => ( { action: 'store' } ), () => settings, waiting, { carry: page.how.carry, dropped: () => dropped++ } );
+
+	settings = null;
+	page.timer.run();
+
+	expect( page.carried ).toEqual( [] );
+	expect( dropped ).toBe( 1 );
+	expect( page.stopped ).toBe( 1 );
+} );
+
 test( 'waiting: a popup that\'s back but can\'t do the action is carried out as not here', () =>
 {
 	const { popup, page } = StartWaiting();
@@ -428,9 +460,9 @@ const Key = ( code ) => ( { code, ctrlKey: false, altKey: false, shiftKey: false
  * A page for Press, with pretend parts for PageBridge.Perform: what it was told to hold, record, send and flash, the
  * settings it's given as a function, and a way for Steam's page to answer (answers) or for the extension to (storeAnswer)
  */
-const Pressing = ( { settings = SETTINGS, target = SteamDbPopup(), site = 'steamdb', pageAnswers = true } = {} ) =>
+const Pressing = ( { settings = SETTINGS, target = SteamDbPopup(), site = 'steamdb', pageAnswers = true, Make } = {} ) =>
 {
-	const { clock, session, page } = Session( { target, site } );
+	const { clock, session, page } = Session( { target, site, Make } );
 	const seen = { held: 0, records: [], sent: [], flashes: [], dispatched: [], settings, listeners: {} };
 
 	const edges = {
@@ -630,4 +662,25 @@ test( 'a new settings object means the shortcuts are judged again', () =>
 	seen.settings = SETTINGS;
 	press( 'KeyQ' );
 	expect( seen.sent ).toHaveLength( 2 );
+} );
+
+// The settings store hands out a new object for each change, so the shortcuts are judged once per object, not per key
+test( 'the shortcuts are judged once per settings object, however many keys are pressed', () =>
+{
+	const scripts = LoadScripts( [ 'shared.js', 'rulebook.js', 'page-bridge.js', 'key-press.js' ] );
+	const judge = scripts.JudgeSettings;
+	let judged = 0;
+	scripts.JudgeSettings = ( shortcuts ) => ( judged++, judge( shortcuts ) );
+
+	const { clock, seen, press } = Pressing( { Make: scripts.PressSession } );
+
+	press( 'KeyQ' );
+	clock.time += 2100;
+	press( 'KeyQ' );
+	press( 'KeyZ' );
+	expect( judged ).toBe( 1 );
+
+	seen.settings = NormalizeSettings( {} );
+	press( 'KeyQ' );
+	expect( judged ).toBe( 2 );
 } );
