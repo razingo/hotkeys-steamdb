@@ -412,6 +412,9 @@
 		{
 			details.select();
 			Dispatch( { type: 'details-copy-blocked' } );
+
+			// The message says the details are below, so make sure they are in view and not under the message itself
+			details.scrollIntoView( { block: 'nearest' } );
 		}
 	};
 

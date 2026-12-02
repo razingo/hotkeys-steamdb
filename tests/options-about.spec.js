@@ -44,6 +44,17 @@ test( 'when the browser blocks the clipboard, the details stay in the box and th
 	await expect( page.locator( '#status' ) ).toHaveText( /^Copying was blocked here, but the details below are selected, so press (Ctrl|Cmd) \+ C$/ );
 } );
 
+test( 'in a window as short as the toolbar popup, blocked copying brings the details into view, above the message', async( { page } ) =>
+{
+	await page.setViewportSize( { width: 400, height: 320 } );
+	await CopyDetails( page, 'blocked' );
+	await expect( page.locator( '#status' ) ).toHaveText( /^Copying was blocked/ );
+
+	const [ details, status ] = await Promise.all( [ Details( page ).boundingBox(), page.locator( '#status' ).boundingBox() ] );
+	expect( details.y, 'the box starts in the window' ).toBeGreaterThanOrEqual( 0 );
+	expect( details.y + details.height, 'and ends above the message' ).toBeLessThanOrEqual( status.y + 1 );
+} );
+
 test( 'clearing the shortcut presses empties the list and hides the details', async( { page } ) =>
 {
 	await CopyDetails( page, 'works' );

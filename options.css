@@ -869,6 +869,9 @@ body:not(.ready) .toggle input[role="switch"]::before {
 	color: var(--text);
 	font: var(--font-sm)/1.4 var(--mono);
 	resize: vertical;
+
+	/* Scrolled into view when copying is blocked: room below for the status line's two lines, so it isn't hidden under them */
+	scroll-margin-bottom: 5em;
 }
 
 .details:hover {
