@@ -2,6 +2,12 @@
 
 What changed in each version. The newest is at the top.
 
+## 1.11.14
+
+### Fixed
+
+- 
+
 ## 1.11.13
 
 ### Changed
