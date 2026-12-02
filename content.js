@@ -72,11 +72,11 @@
 	};
 
 	/**
-	 * Follows one press while it waits for an answer, with PageBridge.Follow: the flash goes on the game (for a
+	 * What PageBridge needs to follow one press while it waits for an answer: the flash goes on the game (for a
 	 * capsule that's the game, not its "..." button), and a late answer settles the press's record.
-	 * @param {{settle: ( result: string ) => void}} press @param {HTMLElement} flash @param {Function} stepOf
+	 * @param {{settle: ( result: string ) => void}} press @param {HTMLElement} flash
 	 */
-	const Await = ( press, flash, stepOf ) => PageBridge.Follow( stepOf, {
+	const FollowEdges = ( press, flash ) => ( {
 		flash: ( ok ) => Flash( flash, ok ? FLASH.ok : FLASH.nothingDone ),
 		settle: press.settle,
 		setTimer: ( run, ms ) => setTimeout( run, ms ),
@@ -84,69 +84,27 @@
 	} );
 
 	/**
-	 * Sends an action to steam-page-click.js, which does it from the page's own context and answers.
-	 * PageBridge.Step decides what each answer, or the lack of one, means.
-	 *
-	 * The press's id and how long the page may take go along as attributes on the element (PageBridge.ATTRIBUTES),
-	 * which both sides can read in every browser (extra event data from an extension needs special handling in
-	 * Firefox). The page reads them straight away, so they're removed as soon as the event is sent. Its answer names
-	 * the press (PageBridge.AnswerEvent). Buttons and list rows answer before the event has finished sending.
-	 * @returns {string} the result for the record as far as it's known now: done, page-unavailable or waiting
+	 * Steam's page, the way PageBridge.SendEvent sees it: answers come in as events on the document, and the press's
+	 * id and wait go on the element for as long as the event is being sent, since the page reads them straight away.
+	 * @param {HTMLElement} element
 	 */
-	const SendToPage = ( name, press, element, flash ) =>
-	{
-		const waiting = Await( press, flash, PageBridge.Step );
-
-		for( const answer of PageBridge.ANSWERS )
+	const PageEdges = ( element ) => ( {
+		listen: ( type, handler ) =>
 		{
-			const type = PageBridge.AnswerEvent( answer, press.id );
-			const listener = () => waiting.Apply( { answer } );
-			document.addEventListener( type, listener );
-			waiting.OnStop( () => document.removeEventListener( type, listener ) );
-		}
-
-		const { press: pressAttribute, wait: waitAttribute } = PageBridge.ATTRIBUTES;
-		element.dataset[ pressAttribute ] = press.id;
-		element.dataset[ waitAttribute ] = String( PageBridge.PAGE_WAIT_MS );
-		element.dispatchEvent( new CustomEvent( name, { bubbles: true } ) );
-		delete element.dataset[ pressAttribute ];
-		delete element.dataset[ waitAttribute ];
-
-		return waiting.Apply( { sent: true } ).record;
-	};
-
-	/**
-	 * Opens a Steam store page in a new tab, through background.js, which can put it next to this tab and in the
-	 * background. PageBridge.StoreStep decides what each outcome means: blue once a tab opened, amber when
-	 * background.js says no or doesn't answer (then nothing more is opened, since the tab may already be there).
-	 * key-press.js has already checked it's a Steam store link (IsSteamStoreLink in shared.js), and background.js
-	 * checks again.
-	 *
-	 * The extension gone: after an update, tabs that were already open keep running the old copy of this script,
-	 * which can't reach the extension any more, and sending throws right away (Chrome; Firefox stops old scripts).
-	 * Then the page opens directly. A page can only open tabs in front, so "background tab" can't apply there.
-	 * @param {string} href @param {HTMLElement} flash @param {{id: string}} press
-	 * @returns {string} the result for the record, as far as it's known now
-	 */
-	const OpenStore = ( href, flash, press ) =>
-	{
-		const waiting = Await( press, flash, PageBridge.StoreStep );
-		let answer;
-
-		try
+			document.addEventListener( type, handler );
+			return () => document.removeEventListener( type, handler );
+		},
+		dispatch: ( name, attributes ) =>
 		{
-			answer = ExtApi.runtime.sendMessage( StoreRequest( href, settings.storeInBackground ) );
-		}
-		catch
-		{
-			window.open( href, '_blank', 'noopener' );
-			return waiting.Apply( { threw: true } ).record;
-		}
+			Object.assign( element.dataset, attributes );
+			element.dispatchEvent( new CustomEvent( name, { bubbles: true } ) );
 
-		const sent = waiting.Apply( { sent: true } );
-		Promise.resolve( answer ).then( ( response ) => waiting.Apply( { answer: response ?? {} } ), () => waiting.Apply( { lost: true } ) );
-		return sent.record;
-	};
+			for( const attribute of Object.keys( attributes ) )
+			{
+				delete element.dataset[ attribute ];
+			}
+		},
+	} );
 
 	/**
 	 * Runs what DecidePress planned, and gives the result to record, as far as it's known now. A SteamDB click is done
@@ -158,7 +116,11 @@
 
 		if( 'open' in run )
 		{
-			return OpenStore( run.open, run.flash, press );
+			return PageBridge.OpenStore( {
+				...FollowEdges( press, run.flash ),
+				send: () => ExtApi.runtime.sendMessage( StoreRequest( run.open, settings.storeInBackground ) ),
+				openDirect: () => window.open( run.open, '_blank', 'noopener' ),
+			} );
 		}
 
 		if( 'click' in run )
@@ -167,8 +129,10 @@
 			return plan.result;
 		}
 
-		return SendToPage( run.send, press, run.element, run.flash );
+		return PageBridge.SendEvent( run.send, press, { ...FollowEdges( press, run.flash ), ...PageEdges( run.element ) } );
 	};
+
+	const session = PressSession( { site: SITE, findTarget: () => FindHoverTarget( SITE ) } );
 
 	/** Keeps the key from the page, flashes and starts the cooldown as the plan says, then runs it and records how it went */
 	const Carry = ( plan, now, e ) =>
@@ -194,8 +158,6 @@
 		const press = KeyLog.Start( { action: plan.action, site: SITE } );
 		press.record( plan.run ? Run( plan, press ) : plan.result );
 	};
-
-	const session = PressSession( { site: SITE, findTarget: () => FindHoverTarget( SITE ) } );
 
 	/**
 	 * Tells the session when the page changes, for a press that's waiting on a popup being redrawn. The page is
@@ -244,7 +206,7 @@
 		{
 			e.preventDefault();
 			e.stopPropagation();
-			session.Wait( gate, () => settings, plan, { watch: WatchPage, setTimer: setTimeout, clearTimer: clearTimeout, carry: ( waited, when ) => Carry( waited, when ) } );
+			session.Wait( gate, () => settings, plan, { watch: WatchPage, setTimer: setTimeout, clearTimer: clearTimeout, carry: Carry } );
 			return;
 		}
 

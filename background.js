@@ -58,7 +58,7 @@ ExtApi.runtime.onInstalled.addListener( ( { reason } ) =>
 } );
 
 // Opens the store page in a new tab, by default without switching to it.
-// content.js sends a StoreRequest (shared.js) from OpenStore(). The link was already checked before it was sent,
+// content.js sends a StoreRequest (shared.js) from PageBridge.OpenStore() (page-bridge.js). The link was already checked before it was sent,
 // this checks again so nothing else can make the extension open other sites.
 ExtApi.runtime.onMessage.addListener( ( message, sender, sendResponse ) =>
 {

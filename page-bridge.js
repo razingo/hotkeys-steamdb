@@ -6,8 +6,10 @@
 // which runs in Steam's page (Step), and from background.js, which opens store tabs (StoreStep). Both go the same
 // way: record, flash once the answer is known, give up after ANSWER_MS, and let a late answer still correct the
 // record. Follow carries those rules out for one press, with the timers and the flashing handed in by content.js.
+// SendEvent and OpenStore are the two ways a press goes out, and carry out Step and StoreStep with Follow. The page's
+// own edges (listening for answers, dispatching the event, messaging background.js, opening a tab) are handed in too.
 // Loaded after hover-target.js and before key-press.js, which picks the event to send (EventFor), and content.js,
-// which does the sending. It doesn't touch the page, so the tests run it in Node.
+// which hands in the page's edges. It doesn't touch the page, so the tests run it in Node.
 //
 // steam-page-click.js can't load this file (it runs in the page's own context), so it spells the same names out
 // itself. tests/package.spec.js checks both sides match.
@@ -224,6 +226,70 @@ var PageBridge = ( () =>
 		return { Apply, OnStop: ( cleanUp ) => onStop.push( cleanUp ) };
 	};
 
+	/**
+	 * What Follow needs, and the page's own edges for sending an action to Steam's page (SendEvent) or opening a
+	 * store tab (OpenStore). content.js hands in the real ones, the tests pretend ones.
+	 * @typedef {{flash: ( ok: boolean ) => void, settle: ( result: string ) => void, setTimer: ( run: () => void, ms: number ) => number, clearTimer: ( timer: number ) => void}} FollowEdges
+	 * @typedef {FollowEdges & {listen: ( type: string, handler: () => void ) => () => void, dispatch: ( name: string, attributes: Record<string, string> ) => void}} SendEdges
+	 * @typedef {FollowEdges & {send: () => Promise<{success?: boolean}|undefined>|undefined, openDirect: () => void}} StoreEdges
+	 */
+
+	/**
+	 * Sends an action to steam-page-click.js, which does it from the page's own context and answers. Step decides what
+	 * each answer, or the lack of one, means.
+	 *
+	 * The press's id and how long the page may take go along as attributes on the element (ATTRIBUTES), which both
+	 * sides can read in every browser (extra event data from an extension needs special handling in Firefox). dispatch
+	 * puts them on for the length of the event: the page reads them straight away. Its answer names the press
+	 * (AnswerEvent), and listen( type, handler ) gives back a way to stop listening. Buttons and list rows answer
+	 * before dispatch has finished.
+	 * @param {string} name the event, from EventFor @param {{id: string}} press @param {SendEdges} edges
+	 * @returns {string} the result for the record as far as it's known now: done, page-unavailable or waiting
+	 */
+	const SendEvent = ( name, press, edges ) =>
+	{
+		const waiting = Follow( Step, edges );
+
+		for( const answer of Object.keys( PAGE_ANSWERS ) )
+		{
+			waiting.OnStop( edges.listen( AnswerEvent( answer, press.id ), () => waiting.Apply( { answer } ) ) );
+		}
+
+		edges.dispatch( name, { [ ATTRIBUTES.press ]: press.id, [ ATTRIBUTES.wait ]: String( PAGE_WAIT_MS ) } );
+		return waiting.Apply( { sent: true } ).record;
+	};
+
+	/**
+	 * Opens a Steam store page in a new tab, through background.js, which can put it next to this tab and in the
+	 * background. StoreStep decides what each outcome means: blue once a tab opened, amber when background.js says no
+	 * or doesn't answer (then nothing more is opened, since the tab may already be there).
+	 *
+	 * The extension gone: after an update, tabs that were already open keep running the old copy of content.js, which
+	 * can't reach the extension any more, and send throws right away (Chrome; Firefox stops old scripts). Then
+	 * openDirect opens it. A page can only open tabs in front, so "background tab" can't apply there.
+	 * @param {StoreEdges} edges
+	 * @returns {string} the result for the record, as far as it's known now
+	 */
+	const OpenStore = ( edges ) =>
+	{
+		const waiting = Follow( StoreStep, edges );
+		let answer;
+
+		try
+		{
+			answer = edges.send();
+		}
+		catch
+		{
+			edges.openDirect();
+			return waiting.Apply( { threw: true } ).record;
+		}
+
+		const sent = waiting.Apply( { sent: true } );
+		Promise.resolve( answer ).then( ( response ) => waiting.Apply( { answer: response ?? {} } ), () => waiting.Apply( { lost: true } ) );
+		return sent.record;
+	};
+
 	return {
 		ANSWER_MS,
 		PAGE_WAIT_MS,
@@ -235,6 +301,8 @@ var PageBridge = ( () =>
 		Step,
 		StoreStep,
 		Follow,
+		SendEvent,
+		OpenStore,
 		RESULTS: Object.values( RESULTS ),
 	};
 } )();
