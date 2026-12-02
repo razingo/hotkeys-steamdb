@@ -281,17 +281,17 @@ var { SETTINGS_PAGE_START, SettingsPage, RowView, SecondsText, ApplyChange, Page
 				return Result( {}, [ { status: `Couldn't gather the details: ${event.message}`, error: true } ] );
 
 			case 'details-clear-failed':
-				return Result( {}, [ { status: `Couldn't clear the key presses: ${event.message}`, error: true } ] );
+				return Result( {}, [ { status: `Couldn't clear the shortcut presses: ${event.message}`, error: true } ] );
 
 			case 'details-copied':
-				return Result( {}, [ { status: 'Copied. Paste it into your bug report.' } ] );
+				return Result( {}, [ { status: 'Copied, now paste it into your bug report' } ] );
 
 			// The details are shown and selected below the buttons, so they can still be copied by hand
 			case 'details-copy-blocked':
-				return Result( {}, [ { status: `Copying was blocked here. The details below are selected, so press ${PLATFORM.mac ? 'Cmd' : 'Ctrl'} + C.`, error: true } ] );
+				return Result( {}, [ { status: `Copying was blocked here, but the details below are selected, so press ${PLATFORM.mac ? 'Cmd' : 'Ctrl'} + C`, error: true } ] );
 
 			case 'details-cleared':
-				return Result( {}, [ { status: 'Cleared the key presses' } ] );
+				return Result( {}, [ { status: 'Cleared the shortcut presses' } ] );
 
 			default:
 				return Result();

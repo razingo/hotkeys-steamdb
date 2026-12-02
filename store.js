@@ -2,7 +2,7 @@
 
 // Needs: NormalizeSettings, SameSettings, CloneDefaults, ErrorText, ExtApi and LOG_PREFIX from shared.js
 //
-// Everything kept in extension storage: the settings (SettingsStore) and the last few key presses for bug reports
+// Everything kept in extension storage: the settings (SettingsStore) and the last few shortcut presses for bug reports
 // (KeyLog). Used by content.js, options.js and diagnostics.js. Loaded after shared.js. Both go through Changed, so a
 // change is one read, one edit and one write, in turn, and only written if it changed something.
 //

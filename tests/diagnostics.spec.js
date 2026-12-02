@@ -52,7 +52,7 @@ test( 'the details say the version, browser, OS, every shortcut with its verdict
 		'  steamStorePages: off',
 		'  customCooldown: off',
 		'  steamCooldownMs: 500 (not used, customCooldown is off)',
-		'Last key presses (times in UTC):',
+		'Last shortcut presses (times in UTC):',
 		'  2026-12-01 10:20:30 steam wishlist: page-unavailable (Steam\'s page could not do it: the button or menu option was not there)',
 	].join( '\n' ) );
 } );
@@ -98,7 +98,7 @@ test( 'when storage can\'t be read, the details say so instead of showing the de
 	} );
 
 	expect( text ).toContain( 'Settings: couldn\'t be read: Storage read failed' );
-	expect( text ).toContain( 'Last key presses (times in UTC):\n  couldn\'t be read: Storage read failed' );
+	expect( text ).toContain( 'Last shortcut presses (times in UTC):\n  couldn\'t be read: Storage read failed' );
 	expect( text ).not.toContain( 'Sync:' );
 	expect( text ).not.toContain( 'Wishlist: W' );
 } );

@@ -89,7 +89,7 @@ var BugReportDetails = ( { version, browser, platform, syncOn, settings, recent,
 		lines.push( `Settings: couldn't be read: ${errors.settings ?? 'unknown error'}` );
 	}
 
-	lines.push( 'Last key presses (times in UTC):' );
+	lines.push( 'Last shortcut presses (times in UTC):' );
 
 	if( recent )
 	{

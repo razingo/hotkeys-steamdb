@@ -572,7 +572,7 @@ test( 'About tab shows the links', async( { page } ) =>
 	await expect( page.getByRole( 'link', { name: /GitHub/ } ).last() ).toHaveAttribute( 'href', 'https://github.com/razingo/hotkeys-steamdb' );
 } );
 
-test( 'the About tab copies details for a bug report, and can clear the key presses', async( { page } ) =>
+test( 'the About tab copies details for a bug report, and can clear the shortcut presses', async( { page } ) =>
 {
 	const recent = [ { time: '2026-12-01T10:20:30.000Z', site: 'steamdb', action: 'wishlist', result: 'no-target' } ];
 	await OpenOptionsPage( page, { sync: { settings: SettingsWith( { shortcuts: { follow: null } } ) }, local: { recentKeys: recent } } );
@@ -585,24 +585,24 @@ test( 'the About tab copies details for a bug report, and can clear the key pres
 	await expect( details ).toBeVisible();
 	await expect( details ).toHaveValue( /^Popup Hotkeys for SteamDB test\nBrowser: .+ on .+\nSync: on\nShortcuts:\n {2}Store: Q\n/ );
 	await expect( details ).toHaveValue( /\n {2}Follow: off\n/ );
-	await expect( details ).toHaveValue( /Last key presses \(times in UTC\):\n {2}2026-12-01 10:20:30 steamdb wishlist: no-target \(nothing under the mouse\)$/ );
+	await expect( details ).toHaveValue( /Last shortcut presses \(times in UTC\):\n {2}2026-12-01 10:20:30 steamdb wishlist: no-target \(nothing under the mouse\)$/ );
 	await expect( page.locator( '#status' ) ).toHaveText( /Copied|Copying was blocked here/ );
 
-	await page.getByRole( 'button', { name: 'Clear the key presses' } ).click();
+	await page.getByRole( 'button', { name: 'Clear the shortcut presses' } ).click();
 	await expect( details ).toBeHidden();
 	await expect.poll( () => page.evaluate( () => window.__storage.local.recentKeys ) ).toBeUndefined();
 } );
 
-test( 'when clearing the key presses fails, the page says so, and the details stay', async( { page } ) =>
+test( 'when clearing the shortcut presses fails, the page says so, and the details stay', async( { page } ) =>
 {
 	await OpenOptionsPage( page, { local: { recentKeys: [ { time: '2026-12-01T10:20:30.000Z', site: 'steam', action: 'wishlist', result: 'no-target' } ] } } );
 	await page.getByRole( 'tab', { name: 'About' } ).click();
 	await page.getByRole( 'button', { name: 'Copy details for a bug report' } ).click();
 
 	await page.evaluate( () => window.__failWrites = true );
-	await page.getByRole( 'button', { name: 'Clear the key presses' } ).click();
+	await page.getByRole( 'button', { name: 'Clear the shortcut presses' } ).click();
 
-	await expect( page.locator( '#status' ) ).toHaveText( 'Couldn\'t clear the key presses: Storage write failed' );
+	await expect( page.locator( '#status' ) ).toHaveText( 'Couldn\'t clear the shortcut presses: Storage write failed' );
 	await expect( page.getByRole( 'textbox', { name: 'Details for a bug report' } ) ).toBeVisible();
 } );
 
@@ -613,10 +613,10 @@ test( 'messages show on every tab, messages fade and errors stay until the next 
 	const status = page.locator( '#status' );
 
 	await page.getByRole( 'tab', { name: 'About' } ).click();
-	await page.getByRole( 'button', { name: 'Clear the key presses' } ).click();
+	await page.getByRole( 'button', { name: 'Clear the shortcut presses' } ).click();
 
 	await expect( status ).toBeVisible();
-	await expect( status ).toHaveText( 'Cleared the key presses' );
+	await expect( status ).toHaveText( 'Cleared the shortcut presses' );
 
 	// A message fades after 3 seconds
 	await page.clock.runFor( 3100 );
