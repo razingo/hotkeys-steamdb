@@ -287,7 +287,7 @@ test.describe( 'with the key recorder', () =>
 	{
 		const { effects, view } = await FeedAll( page, [ { type: 'click', id: 'wishlist', byKeyboard: false }, Key( 'KeyQ' ) ] );
 
-		expect( effects.filter( ( effect ) => 'status' in effect ) ).toEqual( [ { status: 'Press the new shortcut for Wishlist, or Esc to cancel' }, { status: 'Q is already used by Store. Pick another key.', spokenOnly: true } ] );
+		expect( effects.filter( ( effect ) => 'status' in effect ) ).toEqual( [ { status: 'Press the new shortcut for Wishlist, or Esc or Tab to cancel' }, { status: 'Q is already used by Store. Pick another key.', spokenOnly: true } ] );
 		expect( view.wishlist.error ).toBe( 'Q is already used by Store. Pick another key.' );
 	} );
 
@@ -295,7 +295,7 @@ test.describe( 'with the key recorder', () =>
 	{
 		const { effects } = await FeedAll( page, [ { type: 'click', id: 'ignore', byKeyboard: false }, Key( 'Escape', 'Escape' ) ] );
 
-		expect( effects ).toEqual( [ { status: 'Press the new shortcut for Ignore, or Esc to cancel' }, { armStatus: 3000 }, { status: '' } ] );
+		expect( effects ).toEqual( [ { status: 'Press the new shortcut for Ignore, or Esc or Tab to cancel' }, { armStatus: 3000 }, { status: '' } ] );
 	} );
 
 	test( 'a switch or the cooldown slider is saved through the page too', async() =>
@@ -314,7 +314,7 @@ test.describe( 'with the key recorder', () =>
 		] );
 
 		const said = effects.filter( ( effect ) => !( 'armStatus' in effect ) );
-		expect( said.slice( 0, 3 ) ).toMatchObject( [ { status: 'Press the new shortcut for Follow, or Esc to cancel' }, { status: '' }, { change: { shortcut: { id: 'follow', value: { code: 'KeyF', ctrl: true } } } } ] );
+		expect( said.slice( 0, 3 ) ).toMatchObject( [ { status: 'Press the new shortcut for Follow, or Esc or Tab to cancel' }, { status: '' }, { change: { shortcut: { id: 'follow', value: { code: 'KeyF', ctrl: true } } } } ] );
 
 		// The row shows the warning, so it's only added for screen readers, after "Saved"
 		expect( said[ 3 ] ).toEqual( { status: 'Saved', spokenExtra: 'Ctrl + F is also the browser\'s shortcut to find in the page. On SteamDB popups and the Steam store, it does Follow instead.' } );
@@ -351,7 +351,7 @@ test.describe( 'with the key recorder', () =>
 		] );
 
 		expect( view.store ).toEqual( { text: 'Q', label: 'Store shortcut: Q. Click to change', recording: false, off: false, canClear: true, error: '', warning: '' } );
-		expect( view.follow ).toMatchObject( { text: 'Ctrl + …', label: 'Follow: press the new shortcut, or Esc to cancel', recording: true, canClear: false } );
+		expect( view.follow ).toMatchObject( { text: 'Ctrl + …', label: 'Press the new shortcut for Follow, or Esc or Tab to cancel', recording: true, canClear: false } );
 	} );
 } );
 

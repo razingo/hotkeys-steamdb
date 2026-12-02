@@ -251,7 +251,7 @@ var { DetectPlatform, PLATFORM, ModifierNames, FormatShortcut, BrowserShortcutFo
 		// Shift + Tab moves back the other way, so it's just as needed as Tab itself
 		if( shortcut.code === 'Tab' && !shortcut.ctrl && !shortcut.alt && !shortcut.meta )
 		{
-			return Refused( 'tab', `${shortcut.shift ? 'Shift + Tab is' : 'Tab is'} needed to move around pages. Pick another key.` );
+			return Refused( 'tab', shortcut.shift ? 'Shift + Tab is needed to move around pages. Pick another key.' : 'Tab is needed to move around pages. Pick another key.' );
 		}
 
 		// Some keys (on-screen keyboards, a few media keys) have no key code. Saved like that, the shortcut

@@ -59,7 +59,7 @@ var { SETTINGS_PAGE_START, SettingsPage, RowView, SecondsText, ApplyChange, Page
 	 *   {armSlider: {id: string, ms: number}} | {clearSlider: string} |
 	 *   {putBack: true} | {copyDetails: true} | {clearDetails: true}} SettingsPageEffect
 	 *   change: change the stored settings like this (ApplyChange). focus is an element id. status is also what screen
-	 *   readers hear: the status line is a polite live region, below the tabs so it shows on every tab. A message
+	 *   readers hear: the status line is a polite live region, outside the tab panels so it shows on every tab. A message
 	 *   fades after a few seconds (armStatus: call back with status-timeout after that many ms, replacing any
 	 *   timer it had; fadeMs on a status says how long it stays instead, which is how Reset's message lasts as long as
 	 *   Reset waits); an error stays until the next click or key (the page says so with pointer).
@@ -94,6 +94,9 @@ var { SETTINGS_PAGE_START, SettingsPage, RowView, SecondsText, ApplyChange, Page
 	const SLIDER_SAVE_MS = 400;
 
 	const RECORDER_EVENTS = new Set( [ 'click', 'blur', 'keydown', 'keyup' ] );
+
+	// What a row waiting for a key says, out loud in the status line and as the key's name. One wording for both.
+	const RecordingText = ( name ) => `Press the new shortcut for ${name}, or Esc or Tab to cancel`;
 
 	/**
 	 * Every event on the settings page goes through here. Returns the new state, the effects for options.js to carry
@@ -165,7 +168,7 @@ var { SETTINGS_PAGE_START, SettingsPage, RowView, SecondsText, ApplyChange, Page
 			if( starting )
 			{
 				const { name } = SHORTCUT_ACTIONS.find( ( { id } ) => id === recorder.waiting );
-				effects.push( { status: `Press the new shortcut for ${name}, or Esc to cancel` } );
+				effects.push( { status: RecordingText( name ) } );
 				recorder.refused = {};
 			}
 
@@ -251,7 +254,7 @@ var { SETTINGS_PAGE_START, SettingsPage, RowView, SecondsText, ApplyChange, Page
 
 			case 'sync-failed':
 				// The question hides when it fails, so keyboard focus goes back to the switch like after an answer
-				return Result( { syncBusy: false, asking: false, switchOn: !event.on }, [ ...( state.asking ? [ { focus: 'sync-settings' } ] : [] ), { status: `Couldn't turn sync ${event.on ? 'on' : 'off'}: ${event.message}`, error: true } ] );
+				return Result( { syncBusy: false, asking: false, switchOn: !event.on }, [ ...( state.asking ? [ { focus: 'sync-settings' } ] : [] ), { status: event.on ? `Couldn't turn sync on: ${event.message}` : `Couldn't turn sync off: ${event.message}`, error: true } ] );
 
 			// Reset asks for a second click, so one stray click can't wipe out your own shortcuts.
 			// Resetting also stops any recording and clears the rows' refusals.
@@ -345,7 +348,7 @@ var { SETTINGS_PAGE_START, SettingsPage, RowView, SecondsText, ApplyChange, Page
 			return [ id, {
 				// Only modifiers held so far, like "Ctrl + …", or the prompt
 				text: recording ? ( recorder.preview ? `${ModifierNames( recorder.preview, platform ).join( ' + ' )} + …` : 'Press a key…' ) : ( shown || 'Off' ),
-				label: recording ? `${name}: press the new shortcut, or Esc to cancel` : `${name} shortcut: ${shown || 'off'}. Click to change`,
+				label: recording ? RecordingText( name ) : shown ? `${name} shortcut: ${shown}. Click to change` : `${name} shortcut is off. Click to change`,
 				recording,
 				off: !recording && !shortcut,
 				canClear: !!shortcut && !recording,
