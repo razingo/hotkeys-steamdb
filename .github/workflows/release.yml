@@ -18,7 +18,7 @@ jobs:
     timeout-minutes: 5
 
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # The whole history, to check the tag is on main
           fetch-depth: 0
@@ -61,7 +61,7 @@ jobs:
 
     steps:
       # Nothing after this needs the checkout's token (gh uses its own, below), so it isn't kept in the repo's config
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
