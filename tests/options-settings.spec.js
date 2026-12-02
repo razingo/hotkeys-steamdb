@@ -142,6 +142,15 @@ test.describe( 'turning sync back on when the synced settings differ (the store 
 		expect( ( await StoredLocal( page ) ).syncSettings ).toBe( true );
 	} );
 
+	test( 'a double click on an answer is one change', async( { page } ) =>
+	{
+		await OpenOptionsPage( page, storage );
+		await page.locator( '#sync-settings' ).check();
+		await page.getByRole( 'button', { name: 'Use synced' } ).dblclick();
+
+		await expect( KeyButton( page, 'Wishlist' ) ).toHaveText( 'X' );
+		await expect( page.locator( '#status' ) ).toHaveText( 'Sync turned on, using the synced settings' );
+	} );
 } );
 
 test( 'reset asks for a second click, then restores the defaults', async( { page } ) =>

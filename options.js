@@ -95,6 +95,10 @@
 		syncSettings.disabled = shown.sync.disabled;
 		syncSettings.checked = shown.sync.checked;
 		syncChoice.hidden = shown.sync.questionHidden;
+		for( const answer of syncChoice.querySelectorAll( 'button' ) )
+		{
+			answer.disabled = shown.sync.answersDisabled;
+		}
 		resetButton.disabled = shown.reset.disabled;
 		resetButton.textContent = shown.reset.text;
 		resetButton.classList.toggle( 'confirm', shown.reset.armed );
