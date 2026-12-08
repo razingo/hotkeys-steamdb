@@ -140,7 +140,7 @@ test( 'installing opens the settings page with a welcome, and an update opens no
 	expect( await CreatedTabs( page ) ).toEqual( [] );
 
 	await page.evaluate( () => window.__installedListeners.forEach( ( listener ) => listener( { reason: 'install' } ) ) );
-	expect( await CreatedTabs( page ) ).toEqual( [ { url: 'https://extension.test/options.html?welcome' } ] );
+	await expect.poll( () => CreatedTabs( page ) ).toEqual( [ { url: 'https://extension.test/options.html?welcome' } ] );
 } );
 
 // Chrome only adds content scripts to pages loaded after installing, so the first Q in the tab you came from did nothing

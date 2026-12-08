@@ -182,6 +182,25 @@ test.describe( 'the held key', () =>
 		expect( state.waiting ).toBeNull();
 	} );
 
+	// Tab to a key and hold Enter: the first press clicks the key and recording starts, then Enter repeats into it
+	test( 'a key that was already held when recording started isn\'t recorded, and its repeats click nothing', async() =>
+	{
+		const Repeat = ( code, key ) => ( { ...Down( code, key ), repeat: true } );
+		const { state, effects, handled } = await Feed( page, [
+			Down( 'Enter', 'Enter' ), KeyboardClick( 'follow' ),
+			Repeat( 'Enter', 'Enter' ), Repeat( 'Enter', 'Enter' ),
+			Up( 'Enter', 'Enter' ),
+		] );
+
+		expect( effects ).toEqual( [] );
+		expect( state.waiting ).toBe( 'follow' );
+		// Swallowed, so a repeat doesn't click the focused key again and stop recording
+		expect( handled.slice( 2, 4 ) ).toEqual( [ true, true ] );
+
+		// A fresh press after that is recorded as usual
+		expect( ( await Feed( page, [ KeyboardClick( 'follow' ), Repeat( 'Enter', 'Enter' ), Down( 'KeyG' ) ] ) ).effects ).toEqual( [ { save: 'follow', shortcut: expect.objectContaining( { code: 'KeyG' } ) } ] );
+	} );
+
 	test( 'pressing it again afterwards starts recording again, as you\'d expect', async() =>
 	{
 		const { state } = await Feed( page, [

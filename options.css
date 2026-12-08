@@ -574,6 +574,10 @@ body:not(.ready) .toggle input[role="switch"]::before {
 	text-wrap: pretty;
 }
 
+.toggle-note[hidden] {
+	display: none;
+}
+
 /* A switch with a slider under it (the cooldown one), wrapped in .toggle-group. The slider shows while the switch is
    on. No line between them: they're one option, so they also light up and dim together. */
 .slider-setting {

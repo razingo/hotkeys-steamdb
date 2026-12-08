@@ -19,11 +19,29 @@ const SYNCED = SettingsWith( { shortcuts: { wishlist: Key( 'X' ) } } );
 
 test.describe( 'the sync switch', () =>
 {
-	test( 'when the synced settings can\'t be read, using the defaults turns sync off here and leaves the synced ones alone', async() =>
+	test( 'when the synced settings can\'t be read, turning sync off here starts from the defaults and leaves the synced ones alone', async() =>
+	{
+		const page = await OpenStore( { sync: { settings: SYNCED } } );
+
+		expect( await page.evaluate( () => SettingsStore.useDefaultsHere() ) ).toBe( 'defaults' );
+		expect( await Stored( page ) ).toEqual( { local: { syncSettings: false, settings: SettingsWith( {} ) }, sync: { settings: SYNCED } } );
+	} );
+
+	// Kept from when sync was off before: those are this browser's own, and closer to what you want than the defaults
+	test( 'turning sync off here starts from this browser\'s own earlier settings when it has them', async() =>
 	{
 		const page = await OpenStore( { local: { settings: MINE }, sync: { settings: SYNCED } } );
 
-		await page.evaluate( () => SettingsStore.useDefaultsHere() );
+		expect( await page.evaluate( () => SettingsStore.useDefaultsHere() ) ).toBe( 'own' );
+		expect( await Stored( page ) ).toEqual( { local: { syncSettings: false, settings: MINE }, sync: { settings: SYNCED } } );
+	} );
+
+	test( 'turning sync off here starts from the defaults when this browser\'s own earlier settings can\'t be read either', async() =>
+	{
+		const page = await OpenStore( { local: { settings: MINE }, sync: { settings: SYNCED } } );
+
+		await page.evaluate( () => window.__failKeys = [ 'settings' ] );
+		expect( await page.evaluate( () => SettingsStore.useDefaultsHere() ) ).toBe( 'defaults' );
 		expect( await Stored( page ) ).toEqual( { local: { syncSettings: false, settings: SettingsWith( {} ) }, sync: { settings: SYNCED } } );
 	} );
 
@@ -81,12 +99,196 @@ test.describe( 'the sync switch', () =>
 		expect( await page.evaluate( async() => ( await SettingsStore.read() ).settings ) ).toEqual( SYNCED );
 	} );
 
+	// The upload reached the other browsers already, so the caller has to say so instead of "couldn't turn sync on"
+	test( 'on, when the upload worked but the switch here couldn\'t be stored: the error says the settings were uploaded', async() =>
+	{
+		const page = await OpenStore( { local: { syncSettings: false, settings: MINE } } );
+
+		const error = await page.evaluate( () =>
+		{
+			window.__failWrites = 'local';
+			return SettingsStore.setSync( true ).then( () => null, ( e ) => ( { message: e.message, uploaded: e.uploaded } ) );
+		} );
+
+		expect( error ).toEqual( { message: 'Storage write failed', uploaded: true } );
+		expect( await Stored( page ) ).toEqual( { local: { syncSettings: false, settings: MINE }, sync: { settings: MINE } } );
+	} );
+
+	test( 'on, when the upload itself failed: the error doesn\'t say uploaded', async() =>
+	{
+		const page = await OpenStore( { local: { syncSettings: false, settings: MINE } } );
+
+		const error = await page.evaluate( () =>
+		{
+			window.__failWrites = 'sync';
+			return SettingsStore.setSync( true ).then( () => null, ( e ) => ( { message: e.message, uploaded: !!e.uploaded } ) );
+		} );
+
+		expect( error ).toEqual( { message: 'Storage write failed', uploaded: false } );
+	} );
+
 	test( 'a different switch counts when comparing, because the comparison is built from SETTINGS', async() =>
 	{
 		const other = SettingsWith( { shortcuts: { wishlist: Key( 'Z' ) }, steamStorePages: false } );
 		const page = await OpenStore( { local: { syncSettings: false, settings: MINE }, sync: { settings: other } } );
 
 		expect( await page.evaluate( () => SettingsStore.setSync( true ) ) ).toBe( 'conflict' );
+	} );
+} );
+
+// A new install reads an empty sync area until the browser's sync brings the settings from your other computers.
+// background.js notes the time it was installed (syncWaitSince), and until synced settings are seen, changes stay in
+// this browser, so the defaults can't be uploaded over your own.
+test.describe( 'a new install waiting for its synced settings', () =>
+{
+	const HOUR = 60 * 60 * 1000;
+	const Waiting = ( local = {}, sync = {}, since = Date.now() ) => OpenStore( { local: { syncWaitSince: since, ...local }, sync } );
+	const Read = ( page ) => page.evaluate( () => SettingsStore.read() );
+	const SetFollow = ( page, letter ) => page.evaluate( ( key ) => SettingsStore.update( ( s ) => { s.shortcuts.follow = key; } ), Key( letter ) );
+
+	test( 'installing notes when, before the welcome opens; an update doesn\'t', async() =>
+	{
+		const page = NodePage( [ 'shared.js', 'background.js' ], { before: [ [ InstallFakeExtensionApi, {} ] ] } );
+
+		await page.evaluate( () => window.__installedListeners.forEach( ( listener ) => listener( { reason: 'update', previousVersion: '1.0.0' } ) ) );
+		expect( ( await Stored( page ) ).local ).toEqual( {} );
+
+		const before = Date.now();
+		await page.evaluate( () => Promise.all( window.__installedListeners.map( ( listener ) => listener( { reason: 'install' } ) ) ) );
+		await expect.poll( () => page.evaluate( () => window.__createdTabs.length ) ).toBe( 1 );
+
+		const { syncWaitSince } = ( await Stored( page ) ).local;
+		expect( syncWaitSince ).toBeGreaterThanOrEqual( before );
+		expect( syncWaitSince ).toBeLessThanOrEqual( Date.now() );
+	} );
+
+	test( 'with nothing synced yet, a change stays in this browser and sync is left alone', async() =>
+	{
+		const page = await Waiting();
+
+		expect( await Read( page ) ).toEqual( { settings: SettingsWith(), syncOn: true, syncWait: 'waiting' } );
+		await SetFollow( page, 'G' );
+
+		const stored = await Stored( page );
+		expect( stored.sync ).toEqual( {} );
+		expect( stored.local.settings ).toEqual( SettingsWith( { shortcuts: { follow: Key( 'G' ) } } ) );
+		expect( await Read( page ) ).toEqual( { settings: SettingsWith( { shortcuts: { follow: Key( 'G' ) } } ), syncOn: true, syncWait: 'waiting' } );
+	} );
+
+	test( 'synced settings that arrive while nothing was changed here are simply used, and the next change goes to sync', async() =>
+	{
+		const page = await Waiting();
+
+		await page.evaluate( ( synced ) => browser.storage.sync.set( { settings: synced } ), SYNCED );
+		expect( await Read( page ) ).toEqual( { settings: SYNCED, syncOn: true, syncWait: '' } );
+
+		await SetFollow( page, 'G' );
+		const stored = await Stored( page );
+		expect( stored.sync.settings ).toEqual( SettingsWith( { shortcuts: { wishlist: Key( 'X' ), follow: Key( 'G' ) } } ) );
+		expect( stored.local.syncSettings ).toBe( true );
+		expect( stored.local.settings ).toBeUndefined();
+	} );
+
+	test( 'synced settings found right at install, before anything was changed, are used', async() =>
+	{
+		const page = await Waiting( {}, { settings: SYNCED } );
+
+		expect( await Read( page ) ).toEqual( { settings: SYNCED, syncOn: true, syncWait: '' } );
+	} );
+
+	test( 'synced settings that arrive the same as this browser\'s are used, with no question', async() =>
+	{
+		const page = await Waiting( { settings: MINE } );
+
+		await page.evaluate( ( synced ) => browser.storage.sync.set( { settings: synced } ), MINE );
+		expect( await Read( page ) ).toEqual( { settings: MINE, syncOn: true, syncWait: '' } );
+	} );
+
+	test( 'synced settings that arrive different from what was changed here: this browser keeps its own until you choose', async() =>
+	{
+		const page = await Waiting( { settings: MINE } );
+
+		await page.evaluate( ( synced ) => browser.storage.sync.set( { settings: synced } ), SYNCED );
+		expect( await Read( page ) ).toEqual( { settings: MINE, syncOn: true, syncWait: 'conflict' } );
+
+		// A change meanwhile still stays here, and neither side is overwritten
+		await SetFollow( page, 'G' );
+		const stored = await Stored( page );
+		expect( stored.sync.settings ).toEqual( SYNCED );
+		expect( stored.local.settings ).toEqual( SettingsWith( { shortcuts: { wishlist: Key( 'Z' ), follow: Key( 'G' ) } } ) );
+	} );
+
+	test( 'answering the question with the synced settings ends the wait on them', async() =>
+	{
+		const page = await Waiting( { settings: MINE }, { settings: SYNCED } );
+
+		expect( await page.evaluate( () => SettingsStore.setSync( true, 'synced' ) ) ).toBe( 'adopted' );
+		expect( await Read( page ) ).toEqual( { settings: SYNCED, syncOn: true, syncWait: '' } );
+	} );
+
+	test( 'answering the question with this browser\'s settings uploads them and ends the wait', async() =>
+	{
+		const page = await Waiting( { settings: MINE }, { settings: SYNCED } );
+
+		expect( await page.evaluate( () => SettingsStore.setSync( true, 'this' ) ) ).toBe( 'uploaded' );
+		expect( ( await Stored( page ) ).sync.settings ).toEqual( MINE );
+		expect( await Read( page ) ).toEqual( { settings: MINE, syncOn: true, syncWait: '' } );
+	} );
+
+	test( 'after 24 hours with nothing synced, the next change uploads this browser\'s settings and ends the wait', async() =>
+	{
+		const page = await Waiting( { settings: MINE }, {}, Date.now() - 25 * HOUR );
+
+		// Nothing is uploaded by just reading
+		expect( await Read( page ) ).toEqual( { settings: MINE, syncOn: true, syncWait: 'waiting' } );
+		expect( ( await Stored( page ) ).sync ).toEqual( {} );
+
+		await SetFollow( page, 'G' );
+		const stored = await Stored( page );
+		expect( stored.sync.settings ).toEqual( SettingsWith( { shortcuts: { wishlist: Key( 'Z' ), follow: Key( 'G' ) } } ) );
+		expect( stored.local.syncSettings ).toBe( true );
+		expect( await Read( page ) ).toEqual( { settings: stored.sync.settings, syncOn: true, syncWait: '' } );
+	} );
+
+	test( 'a little under 24 hours, a change still stays here', async() =>
+	{
+		const page = await Waiting( { settings: MINE }, {}, Date.now() - 23 * HOUR );
+
+		await SetFollow( page, 'G' );
+		expect( ( await Stored( page ) ).sync ).toEqual( {} );
+	} );
+
+	test( 'turning sync off while waiting keeps this browser\'s settings and ends the wait', async() =>
+	{
+		const page = await Waiting( { settings: MINE }, { settings: SYNCED } );
+
+		expect( await page.evaluate( () => SettingsStore.setSync( false ) ) ).toBe( 'kept' );
+		expect( await Read( page ) ).toEqual( { settings: MINE, syncOn: false, syncWait: '' } );
+	} );
+
+	test( 'watch says the install is waiting, and hands over the synced settings once they arrive', async() =>
+	{
+		const page = await Waiting();
+
+		await page.evaluate( () =>
+		{
+			window.seen = [];
+			SettingsStore.watch( ( settings, syncOn, readError, syncWait ) => window.seen.push( { wishlist: settings.shortcuts.wishlist.label, syncOn, syncWait } ) );
+		} );
+		await expect.poll( () => page.evaluate( () => window.seen ) ).toEqual( [ { wishlist: 'W', syncOn: true, syncWait: 'waiting' } ] );
+
+		await page.evaluate( ( synced ) => browser.storage.sync.set( { settings: synced } ), SYNCED );
+		await expect.poll( () => page.evaluate( () => window.seen.at( -1 ) ) ).toEqual( { wishlist: 'X', syncOn: true, syncWait: '' } );
+	} );
+
+	// Someone who had the extension before this version, with the switch never touched: nothing changes for them
+	test( 'without the install note, settings go to sync as before', async() =>
+	{
+		const page = await OpenStore( {} );
+
+		await SetFollow( page, 'G' );
+		expect( ( await Stored( page ) ).sync.settings ).toEqual( SettingsWith( { shortcuts: { follow: Key( 'G' ) } } ) );
+		expect( await Read( page ) ).toMatchObject( { syncOn: true, syncWait: '' } );
 	} );
 } );
 
@@ -222,6 +424,33 @@ test( 'when the read fails, watch hands over the defaults and says why, so they 
 		browser.storage.sync.set( { settings: changed } );
 	}, SettingsWith( { shortcuts: { wishlist: Key( 'Y' ) } } ) );
 	await expect.poll( () => page.evaluate( () => window.seen.at( -1 ) ) ).toEqual( { wishlist: 'Y', readError: '' } );
+} );
+
+// "Turn sync off in this browser" can only fail when sync is already off, so the page needs to know whether it is
+test( 'when only the settings can\'t be read, watch still says whether sync is on', async() =>
+{
+	const page = await OpenStore( { local: { syncSettings: false, settings: MINE } } );
+
+	await page.evaluate( () =>
+	{
+		window.__failKeys = [ 'settings' ];
+		window.seen = [];
+		SettingsStore.watch( ( settings, syncOn, readError ) => window.seen.push( { syncOn, readError } ) );
+	} );
+	await expect.poll( () => page.evaluate( () => window.seen ) ).toEqual( [ { syncOn: false, readError: 'Storage read failed' } ] );
+} );
+
+test( 'when even the sync switch can\'t be read, watch says it doesn\'t know whether sync is on', async() =>
+{
+	const page = await OpenStore( { local: { syncSettings: false, settings: MINE } } );
+
+	await page.evaluate( () =>
+	{
+		window.__failReads = 'local';
+		window.seen = [];
+		SettingsStore.watch( ( settings, syncOn, readError ) => window.seen.push( { syncOn, readError } ) );
+	} );
+	await expect.poll( () => page.evaluate( () => window.seen ) ).toEqual( [ { syncOn: null, readError: 'Storage read failed' } ] );
 } );
 
 test( 'watch ends on the newest settings when reads finish out of order', async() =>

@@ -15,6 +15,7 @@
 	const template = /** @type {HTMLTemplateElement} */ ( document.getElementById( 'shortcut-row' ) );
 	const syncSettings = /** @type {HTMLInputElement} */ ( document.getElementById( 'sync-settings' ) );
 	const syncChoice = document.getElementById( 'sync-choice' );
+	const syncWaiting = document.getElementById( 'sync-waiting-note' );
 	const resetButton = document.getElementById( 'reset' );
 	const status = document.getElementById( 'status' );
 	const unreadable = document.getElementById( 'unreadable' );
@@ -79,6 +80,18 @@
 		}
 	};
 
+	/**
+	 * Puts text on the page only when it's different. The unreadable message is an alert and Reset's text is its name:
+	 * written again with every key press or change, a screen reader may read them out again each time.
+	 */
+	const SetText = ( element, text ) =>
+	{
+		if( element.textContent !== text )
+		{
+			element.textContent = text;
+		}
+	};
+
 	/** The slider's place, and the number written next to it. A screen reader hears the slider's value text instead. */
 	const ShowSlider = ( { input, output }, { value, text, fill } ) =>
 	{
@@ -93,17 +106,19 @@
 		// When the settings couldn't be read, the rows show the defaults, which aren't yours: say so, and lock it all
 		const shown = PageView( page );
 		unreadable.hidden = !shown.locked;
-		unreadableText.textContent = shown.unreadable;
+		SetText( unreadableText, shown.unreadable );
 		useDefaults.disabled = shown.useDefaults.disabled;
+		useDefaults.hidden = shown.useDefaults.hidden;
 		syncSettings.disabled = shown.sync.disabled;
 		syncSettings.checked = shown.sync.checked;
+		syncWaiting.hidden = !shown.sync.waiting;
 		syncChoice.hidden = shown.sync.questionHidden;
 		for( const answer of syncChoice.querySelectorAll( 'button' ) )
 		{
 			answer.disabled = shown.sync.answersDisabled;
 		}
 		resetButton.disabled = shown.reset.disabled;
-		resetButton.textContent = shown.reset.text;
+		SetText( resetButton, shown.reset.text );
 		resetButton.classList.toggle( 'confirm', shown.reset.armed );
 
 		if( !settings )
@@ -176,13 +191,12 @@
 		}
 	};
 
-	/** Switches this browser to the defaults when the synced settings can't be read, and tells SettingsPage how it went */
+	/** Turns sync off in this browser when the synced settings can't be read, and tells SettingsPage how it went */
 	const RunUseDefaults = async() =>
 	{
 		try
 		{
-			await SettingsStore.useDefaultsHere();
-			Dispatch( { type: 'defaults-done' } );
+			Dispatch( { type: 'defaults-done', start: await SettingsStore.useDefaultsHere() } );
 		}
 		catch( error )
 		{
@@ -199,7 +213,8 @@
 		}
 		catch( error )
 		{
-			Dispatch( { type: 'sync-failed', on, message: ErrorText( error ) } );
+			// uploaded: turning it on failed only after this browser's settings were uploaded (store.js)
+			Dispatch( { type: 'sync-failed', on, message: ErrorText( error ), uploaded: !!error?.uploaded } );
 		}
 	};
 
@@ -239,6 +254,10 @@
 			else if( 'focus' in effect )
 			{
 				document.getElementById( effect.focus ).focus();
+			}
+			else if( 'focusSelectedTab' in effect )
+			{
+				document.querySelector( '[role="tab"][aria-selected="true"]' ).focus();
 			}
 			else if( 'status' in effect )
 			{
@@ -347,18 +366,19 @@
 	document.getElementById( 'sync-keep-synced' ).addEventListener( 'click', () => Dispatch( { type: 'sync-answer', keep: 'synced' } ) );
 
 	useDefaults.addEventListener( 'click', () => Dispatch( { type: 'use-defaults' } ) );
-	resetButton.addEventListener( 'click', () => Dispatch( { type: 'reset-click' } ) );
+	// detail is 0 for clicks made by the keyboard, as on the rows' keys
+	resetButton.addEventListener( 'click', ( e ) => Dispatch( { type: 'reset-click', byKeyboard: e.detail === 0 } ) );
 	// The timer is only ever set by armReset. One left over after a blur finds Reset already put back, and does nothing.
 	resetButton.addEventListener( 'blur', () => Dispatch( { type: 'reset-blur' } ) );
 
 	// Shows the stored settings, and keeps them current when they change in another window (the popup and the
 	// settings tab both open) or on another computer through sync. That includes while a key is being recorded:
 	// the other rows update, and the row being recorded keeps waiting for its key.
-	SettingsStore.watch( ( latest, on, readError ) =>
+	SettingsStore.watch( ( latest, on, readError, syncWait ) =>
 	{
 		settings = latest;
 		stored = latest;
-		Dispatch( { type: 'stored', syncOn: on, readError } );
+		Dispatch( { type: 'stored', syncOn: on, readError, syncWait } );
 
 		// The switches slide only from now on (see .ready in options.css), not as they're first set to what's stored.
 		// A frame has to pass first, or the change that's just been drawn would still slide. Only the first time.

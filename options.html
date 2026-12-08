@@ -27,7 +27,7 @@
 		</section>
 		<div id="unreadable" class="unreadable" hidden>
 			<p id="unreadable-text" role="alert"></p>
-			<button type="button" id="use-defaults" class="btn-steam" title="Turns sync off in this browser and starts from the default settings. Your synced settings stay as they are.">Use the defaults in this browser</button>
+			<button type="button" id="use-defaults" class="btn-steam" title="Turns sync off here and uses this browser's own earlier settings, or the defaults if it has none. Your synced settings stay as they are.">Turn sync off in this browser</button>
 		</div>
 		<div role="tabpanel" id="panel-shortcuts" aria-labelledby="tab-shortcuts">
 			<section aria-labelledby="shortcuts-heading">
@@ -71,10 +71,11 @@
 						</div>
 					</div>
 					<label class="toggle" title="Turn browser sync on or off for these settings">
-						<input type="checkbox" role="switch" id="sync-settings" aria-describedby="sync-settings-note">
+						<input type="checkbox" role="switch" id="sync-settings" aria-describedby="sync-settings-note sync-waiting-note">
 						<span>
 							<span class="toggle-title">Sync settings between your browsers</span>
 							<span id="sync-settings-note" class="toggle-note muted small">Uses your browser's sync, when it's turned on. Off keeps these settings in this browser only.</span>
+							<span id="sync-waiting-note" class="toggle-note muted small" hidden>Waiting for your synced settings to arrive. Until they do, changes you make stay in this browser.</span>
 						</span>
 					</label>
 				</div>
