@@ -13,8 +13,8 @@
 		"readme-image": "playwright test tests/readme-image.spec.js --project=chromium"
 	},
 	"devDependencies": {
-		"@playwright/test": "1.65.1",
-		"@types/chrome": "0.3.7",
+		"@playwright/test": "1.65.2",
+		"@types/chrome": "0.3.9",
 		"typescript": "7.0.2",
 		"web-ext": "10.8.0"
 	}
