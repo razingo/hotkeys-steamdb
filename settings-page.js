@@ -28,18 +28,22 @@ var { SETTINGS_PAGE_START, SettingsPage, RowView, SecondsText, ApplyChange, Page
 	 * @property {boolean} syncBusy a sync change is running; flicking the switch meanwhile is ignored
 	 * @property {boolean} asking the "which settings to keep?" question is showing
 	 * @property {boolean} resetArmed Reset was clicked once; a second click within a few seconds resets
+	 * @property {boolean} resetKeyHeld Reset was armed by a key that hasn't been let go yet, so its keyboard clicks
+	 *   (Enter repeats, one per repeat) aren't the second click
 	 * @property {RecorderState} recorder what the key recorder is doing
 	 * @property {string} note a warning about the key just recorded, said along with "Saved" once it's saved
 	 * @property {boolean} statusError the status line is showing an error, which stays until the next click or key
 	 * @property {Record<string, number>} sliders per slider setting that was moved: the value moved to, not saved yet
 	 * @property {string} unreadable why the settings couldn't be read, or '' when they could. Until a read works,
 	 *   what's on screen are the defaults, not yours, so nothing can be changed.
+	 * @property {boolean} syncOff sync is known to be off, so turning it off here is no way out of an unreadable read
+	 * @property {SyncWait} syncWait where a new install's wait for its synced settings stands (store.js)
 	 *
-	 * @typedef {RecorderEvent | {type: 'clear', id: string} | {type: 'stored', syncOn: boolean, readError?: string} |
+	 * @typedef {RecorderEvent | {type: 'clear', id: string} | {type: 'stored', syncOn: boolean|null, readError?: string, syncWait?: SyncWait} |
 	 *   {type: 'sync-switch', on: boolean} | {type: 'sync-answer', keep: 'this'|'synced'} |
-	 *   {type: 'sync-done', on: boolean, keep?: string, result: string} | {type: 'sync-failed', on: boolean, message: string} |
-	 *   {type: 'reset-click'} | {type: 'reset-timeout'} | {type: 'reset-blur'} |
-	 *   {type: 'use-defaults'} | {type: 'defaults-done'} | {type: 'defaults-failed', message: string} |
+	 *   {type: 'sync-done', on: boolean, keep?: string, result: string} | {type: 'sync-failed', on: boolean, message: string, uploaded?: boolean} |
+	 *   {type: 'reset-click', byKeyboard?: boolean} | {type: 'reset-timeout'} | {type: 'reset-blur'} |
+	 *   {type: 'use-defaults'} | {type: 'defaults-done', start?: 'own'|'defaults'} | {type: 'defaults-failed', message: string} |
 	 *   {type: 'saved', written: boolean} | {type: 'save-failed', message: string} |
 	 *   {type: 'set', id: string, value: boolean|number} | {type: 'status-timeout'} | {type: 'pointer'} |
 	 *   {type: 'slider-input', id: string, value: number} | {type: 'slider-release', id: string} |
@@ -47,24 +51,28 @@ var { SETTINGS_PAGE_START, SettingsPage, RowView, SecondsText, ApplyChange, Page
 	 *   {type: 'details-copy'} | {type: 'details-copied'} | {type: 'details-copy-blocked'} |
 	 *   {type: 'details-failed', message: string} | {type: 'details-clear'} | {type: 'details-cleared'} |
 	 *   {type: 'details-clear-failed', message: string}} SettingsPageEvent
-	 *   clear: the row's × button. stored: the settings store's watch reported in. sync-done and sync-failed:
-	 *   SettingsStore.setSync finished. use-defaults: the unreadable notice's button; defaults-done and defaults-failed:
-	 *   SettingsStore.useDefaultsHere finished. saved and save-failed: SettingsStore.update finished. set: a switch or a slider of
-	 *   SETTINGS (shared.js) changed to a new value. The slider events: moved (arrow keys count), let go or moved
+	 *   clear: the row's × button. stored: the settings store's watch reported in (syncOn is null when even that
+	 *   couldn't be read). sync-done and sync-failed: SettingsStore.setSync finished (uploaded: it failed after the
+	 *   upload). reset-click: byKeyboard for Enter or Space on the focused button. use-defaults: the unreadable notice's
+	 *   button; defaults-done (start: which settings it started from) and defaults-failed: SettingsStore.useDefaultsHere
+	 *   finished. saved and save-failed: SettingsStore.update finished. set: a switch of SETTINGS (shared.js) changed to
+	 *   a new value (sliders have their own events). The slider events: moved (arrow keys count), let go or moved
 	 *   away from, and the save timer ran out. status-timeout: a message was on for its few seconds. pointer: a click or
 	 *   key press is about to be handled (so a standing error can go). details-copy and details-clear: the About
 	 *   tab's bug report buttons; details-copied and the rest say how that went (the clipboard and storage are
 	 *   options.js's job).
 	 *
-	 * @typedef {{change: SettingsChange} | {setSync: {on: boolean, keep?: string}} | {focus: string} |
-	 *   {status: string, error?: boolean, spokenOnly?: boolean, spokenExtra?: string, fadeMs?: number} | {armReset: number} | {armStatus: number} |
+	 * @typedef {{change: SettingsChange} | {setSync: {on: boolean, keep?: string}} | {focus: string} | {focusSelectedTab: true} |
+	 *   {status: string, error?: boolean, spokenOnly?: boolean, spokenExtra?: string, fadeMs?: number, stays?: boolean} | {armReset: number} | {armStatus: number} |
 	 *   {armSlider: {id: string, ms: number}} | {clearSlider: string} |
 	 *   {putBack: true} | {copyDetails: true} | {clearDetails: true} | {useDefaults: true}} SettingsPageEffect
-	 *   change: change the stored settings like this (ApplyChange). focus is an element id. status is also what screen
+	 *   change: change the stored settings like this (ApplyChange). focus is an element id; focusSelectedTab is the tab
+	 *   that's showing. status is also what screen
 	 *   readers hear: the status line is a polite live region, outside the tab panels so it shows on every tab. A message
 	 *   fades after a few seconds (armStatus: call back with status-timeout after that many ms, replacing any
 	 *   timer it had; fadeMs on a status says how long it stays instead, which is how Reset's message lasts as long as
-	 *   Reset waits); an error stays until the next click or key (the page says so with pointer).
+	 *   Reset waits; stays on a status means it doesn't fade, like the recording prompt that lasts as long as recording);
+	 *   an error stays until the next click or key (the page says so with pointer).
 	 *   armReset: call back with reset-timeout after that many ms. armSlider: call back
 	 *   with slider-timeout for that slider after that many ms, replacing any timer it had. clearSlider: stop that
 	 *   timer. putBack: show the stored settings again, because the change on screen wasn't saved. A status of '' takes the current message
@@ -77,14 +85,15 @@ var { SETTINGS_PAGE_START, SettingsPage, RowView, SecondsText, ApplyChange, Page
 	 */
 
 	/** @type {SettingsPageState} */
-	const SETTINGS_PAGE_START = { switchOn: false, syncBusy: false, asking: false, resetArmed: false, recorder: RECORDER_START, note: '', statusError: false, sliders: {}, unreadable: '' };
+	const SETTINGS_PAGE_START = { switchOn: false, syncBusy: false, asking: false, resetArmed: false, resetKeyHeld: false, recorder: RECORDER_START, note: '', statusError: false, sliders: {}, unreadable: '', syncOff: false, syncWait: '' };
 
 	// What changes the settings. None of it works while the settings couldn't be read: saving would replace yours with
 	// the defaults on screen, and the store refuses to write after a failed read anyway.
 	const CHANGING_EVENTS = new Set( [ 'click', 'keydown', 'clear', 'set', 'sync-switch', 'sync-answer', 'reset-click', 'slider-input', 'slider-release', 'slider-timeout' ] );
 
-	// Shown for as long as the settings can't be read
-	const UNREADABLE_MESSAGE = 'Couldn\'t read your settings, so nothing here can be changed right now. Your settings weren\'t lost. Reopen this page to try again, or if it keeps happening, use the defaults in this browser for now.';
+	// Shown for as long as the settings can't be read. The way out, turning sync off here, only when sync isn't known to be off already.
+	const UNREADABLE_MESSAGE = 'Couldn\'t read your settings, so nothing here can be changed right now. Your settings weren\'t lost. Reopen this page to try again.';
+	const UNREADABLE_WAY_OUT = ' or if it keeps happening, turn sync off in this browser for now.';
 
 	// How long Reset waits for its second click
 	const RESET_CONFIRM_MS = 4000;
@@ -119,7 +128,7 @@ var { SETTINGS_PAGE_START, SettingsPage, RowView, SecondsText, ApplyChange, Page
 			return result;
 		}
 
-		const fades = said.status !== '' && !said.error;
+		const fades = said.status !== '' && !said.error && !said.stays;
 		return { ...result, state: { ...result.state, statusError: !!said.error }, effects: fades ? [ ...result.effects, { armStatus: said.fadeMs ?? STATUS_MS } ] : result.effects };
 	};
 
@@ -150,6 +159,12 @@ var { SETTINGS_PAGE_START, SettingsPage, RowView, SecondsText, ApplyChange, Page
 
 		if( RECORDER_EVENTS.has( event.type ) )
 		{
+			// Any key let go means the next keyboard click on Reset is a fresh press, not the one that armed it
+			if( event.type === 'keyup' && state.resetKeyHeld )
+			{
+				state = { ...state, resetKeyHeld: false };
+			}
+
 			// Nothing to record into before the settings have loaded
 			if( !settings )
 			{
@@ -173,7 +188,7 @@ var { SETTINGS_PAGE_START, SettingsPage, RowView, SecondsText, ApplyChange, Page
 			if( starting )
 			{
 				const { name } = SHORTCUT_ACTIONS.find( ( { id } ) => id === recorder.waiting );
-				effects.push( { status: RecordingText( name ) } );
+				effects.push( { status: RecordingText( name ), stays: true } );
 				recorder.refused = {};
 			}
 
@@ -199,17 +214,25 @@ var { SETTINGS_PAGE_START, SettingsPage, RowView, SecondsText, ApplyChange, Page
 			case 'stored':
 				if( event.readError )
 				{
-					// Also stops recording, Reset's second click, the sync question and a slider that was moved but not saved yet,
-					// none of which could finish now
+					// Also stops recording (and its prompt), Reset's second click, the sync question and a slider that was moved
+					// but not saved yet, none of which could finish now
 					return Result(
-						{ unreadable: event.readError, recorder: RECORDER_START, resetArmed: false, asking: false, sliders: {} },
-						Object.keys( state.sliders ).map( ( id ) => ( { clearSlider: id } ) ) );
+						{ unreadable: event.readError, syncOff: event.syncOn === false, recorder: RECORDER_START, resetArmed: false, asking: false, sliders: {} },
+						[ ...Object.keys( state.sliders ).map( ( id ) => ( { clearSlider: id } ) ), ...( state.recorder.waiting ? [ { status: '' } ] : [] ) ] );
+				}
+
+				// A new install's synced settings arrived different from the ones changed here: ask which to keep, with the
+				// question sync already has, unless a sync change is running (its end decides). Focus isn't moved, since
+				// this can come in while you're doing something else on the page.
+				if( event.syncWait === 'conflict' && !state.syncBusy )
+				{
+					return Result( { unreadable: '', syncOff: false, syncWait: 'conflict', asking: true, switchOn: true } );
 				}
 
 				// While asking which settings to keep, or while a sync change is running (turning sync on writes to synced storage
 				// first, so the page re-reads while the flag still says off), the switch shows "on" before sync really is, so
 				// leave it be: the end of the change decides
-				return Result( { unreadable: '', ...( state.asking || state.syncBusy ? {} : { switchOn: event.syncOn } ) } );
+				return Result( { unreadable: '', syncOff: false, syncWait: event.syncWait ?? '', ...( state.asking || state.syncBusy ? {} : { switchOn: !!event.syncOn } ) } );
 
 			case 'sync-switch':
 				// One sync change at a time: a flick while one is running is undone on screen, so a late
@@ -220,13 +243,15 @@ var { SETTINGS_PAGE_START, SettingsPage, RowView, SecondsText, ApplyChange, Page
 					return Result();
 				}
 
-				// Switched off again while we were asking: nothing was changed yet, so just stop asking
-				if( !event.on && state.asking )
+				// Switched off again while we were asking: nothing was changed yet, so just stop asking. Unless the store
+				// itself is asking (a new install's synced settings arrived different): then off is the answer, and this
+				// browser keeps its own.
+				if( !event.on && state.asking && state.syncWait !== 'conflict' )
 				{
 					return Result( { switchOn: false, asking: false } );
 				}
 
-				return Result( { switchOn: event.on, syncBusy: true }, [ { setSync: { on: event.on } } ] );
+				return Result( { switchOn: event.on, syncBusy: true, asking: false }, [ { setSync: { on: event.on } } ] );
 
 			case 'sync-answer':
 				// A second click on an answer (a double click) while the first is being carried out does nothing
@@ -258,31 +283,48 @@ var { SETTINGS_PAGE_START, SettingsPage, RowView, SecondsText, ApplyChange, Page
 			}
 
 			case 'sync-failed':
-				// The question hides when it fails, so keyboard focus goes back to the switch like after an answer
-				return Result( { syncBusy: false, asking: false, switchOn: !event.on }, [ ...( state.asking ? [ { focus: 'sync-settings' } ] : [] ), { status: event.on ? `Couldn't turn sync on: ${event.message}` : `Couldn't turn sync off: ${event.message}`, error: true } ] );
+			{
+				// Turning it on uploads first, so it can fail with this browser's settings already on the others: say so
+				const message = !event.on ? `Couldn't turn sync off: ${event.message}`
+					: event.uploaded ? `Your settings were uploaded to sync, but sync couldn't be turned on in this browser: ${event.message}. Try the switch again.`
+						: `Couldn't turn sync on: ${event.message}`;
 
-			// Reset asks for a second click, so one stray click can't wipe out your own shortcuts.
+				// The question hides when it fails, so keyboard focus goes back to the switch like after an answer
+				return Result( { syncBusy: false, asking: false, switchOn: !event.on }, [ ...( state.asking ? [ { focus: 'sync-settings' } ] : [] ), { status: message, error: true } ] );
+			}
+
+			// Reset asks for a second click, so one stray click can't wipe out your own shortcuts. Held Enter clicks once
+			// per repeat, so a keyboard click only counts as the second once a key has been let go since the first.
 			// Resetting also stops any recording and clears the rows' refusals.
 			case 'reset-click':
+				if( state.resetArmed && event.byKeyboard && state.resetKeyHeld )
+				{
+					return Result();
+				}
+
 				return state.resetArmed
-					? Result( { resetArmed: false, recorder: RECORDER_START }, [ { change: { reset: true } } ] )
-					: Result( { resetArmed: true }, [ { armReset: RESET_CONFIRM_MS }, { status: `Click again within ${RESET_CONFIRM_MS / 1000} seconds to put back the default shortcuts and settings`, fadeMs: RESET_CONFIRM_MS } ] );
+					? Result( { resetArmed: false, resetKeyHeld: false, recorder: RECORDER_START }, [ { change: { reset: true } } ] )
+					: Result( { resetArmed: true, resetKeyHeld: !!event.byKeyboard }, [ { armReset: RESET_CONFIRM_MS }, { status: `Click again within ${RESET_CONFIRM_MS / 1000} seconds to put back the default shortcuts and settings`, fadeMs: RESET_CONFIRM_MS } ] );
 
 			case 'reset-timeout':
 			case 'reset-blur':
-				return Result( { resetArmed: false } );
+				return Result( { resetArmed: false, resetKeyHeld: false } );
 
-			// The only thing that works while the settings can't be read, and only on a click: sync off here, the defaults
-			// stored in this browser. One at a time, like the sync switch.
+			// The only thing that works while the settings can't be read, and only on a click: sync off here, starting from
+			// this browser's own earlier settings or the defaults. One at a time, like the sync switch. Not when sync is
+			// known to be off: the button is hidden then, since it could only fail.
 			case 'use-defaults':
-				return state.unreadable && !state.syncBusy ? Result( { syncBusy: true }, [ { useDefaults: true } ] ) : Result();
+				return state.unreadable && !state.syncOff && !state.syncBusy ? Result( { syncBusy: true }, [ { useDefaults: true } ] ) : Result();
 
-			// The button hides once the settings read again, so keyboard focus goes to the tabs instead of getting lost
+			// The button hides once the settings read again, so keyboard focus goes to the tab you're on instead of getting lost
 			case 'defaults-done':
-				return Result( { syncBusy: false, switchOn: false }, [ { focus: 'tab-shortcuts' }, { status: 'Sync turned off. This browser uses the default settings now, and your synced ones are still there for when you turn sync back on.' } ] );
+				return Result( { syncBusy: false, switchOn: false }, [ { focusSelectedTab: true }, { status: event.start === 'own'
+					? 'Sync turned off. This browser uses its own earlier settings now, and your synced ones are still there for when you turn sync back on.'
+					: 'Sync turned off. This browser uses the default settings now, and your synced ones are still there for when you turn sync back on.' } ] );
 
+			// The button was disabled while it ran, which drops keyboard focus, so it goes back there
 			case 'defaults-failed':
-				return Result( { syncBusy: false }, [ { status: `Couldn't switch to the defaults: ${event.message}`, error: true } ] );
+				return Result( { syncBusy: false }, [ { focus: 'use-defaults' }, { status: `Couldn't turn sync off in this browser: ${event.message}`, error: true } ] );
 
 			// Nothing to say when nothing changed, like turning off a shortcut that's already off. A warning about the key is
 			// on its row already, so it's only added for screen readers, after "Saved".
@@ -355,6 +397,9 @@ var { SETTINGS_PAGE_START, SettingsPage, RowView, SecondsText, ApplyChange, Page
 		const verdicts = JudgeSettings( settings.shortcuts, platform );
 		const { recorder } = state;
 
+		// Clicking does nothing while the settings couldn't be read, so the label doesn't offer it then
+		const offer = state.unreadable ? '' : '. Click to change';
+
 		return Object.fromEntries( SHORTCUT_ACTIONS.map( ( { id, name } ) =>
 		{
 			const shortcut = settings.shortcuts[ id ];
@@ -365,7 +410,7 @@ var { SETTINGS_PAGE_START, SettingsPage, RowView, SecondsText, ApplyChange, Page
 			return [ id, {
 				// Only modifiers held so far, like "Ctrl + …", or the prompt
 				text: recording ? ( recorder.preview ? `${ModifierNames( recorder.preview, platform ).join( ' + ' )} + …` : 'Press a key…' ) : ( shown || 'Off' ),
-				label: recording ? RecordingText( name ) : shown ? `${name} shortcut: ${shown}. Click to change` : `${name} shortcut is off. Click to change`,
+				label: recording ? RecordingText( name ) : shown ? `${name} shortcut: ${shown}${offer}` : `${name} shortcut is off${offer}`,
 				recording,
 				off: !recording && !shortcut,
 				canClear: !!shortcut && !recording,
@@ -412,8 +457,8 @@ var { SETTINGS_PAGE_START, SettingsPage, RowView, SecondsText, ApplyChange, Page
 
 	/**
 	 * What the page around the shortcuts shows, from its state alone (the settings may not have loaded yet): the
-	 * unreadable message, the sync switch and its question, and Reset. Everything is locked while the settings couldn't
-	 * be read, as the rows are.
+	 * unreadable message and its button, the sync switch, its question and the note while a new install waits for its
+	 * synced settings, and Reset. Everything is locked while the settings couldn't be read, as the rows are.
 	 * @param {SettingsPageState} state
 	 */
 	const PageView = ( state ) =>
@@ -422,9 +467,9 @@ var { SETTINGS_PAGE_START, SettingsPage, RowView, SecondsText, ApplyChange, Page
 
 		return {
 			locked,
-			unreadable: locked ? UNREADABLE_MESSAGE : '',
-			useDefaults: { disabled: state.syncBusy },
-			sync: { checked: state.switchOn, disabled: locked, questionHidden: !state.asking, answersDisabled: state.syncBusy },
+			unreadable: !locked ? '' : state.syncOff ? UNREADABLE_MESSAGE : UNREADABLE_MESSAGE.replace( /\.$/, `,${UNREADABLE_WAY_OUT}` ),
+			useDefaults: { disabled: state.syncBusy, hidden: state.syncOff },
+			sync: { checked: state.switchOn, disabled: locked, questionHidden: !state.asking, answersDisabled: state.syncBusy, waiting: !locked && state.syncWait === 'waiting' },
 			reset: { text: state.resetArmed ? 'Click again to reset' : RESET_LABEL, armed: state.resetArmed, disabled: locked },
 		};
 	};

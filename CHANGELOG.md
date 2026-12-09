@@ -2,6 +2,20 @@
 
 What changed in each version. The newest is at the top.
 
+## 1.11.18
+
+### Changed
+
+- Right after installing, the extension waits for your synced settings before it writes anything to sync. Changes you make meanwhile stay in this browser, and the settings page says so under the sync switch. If your synced settings arrive different from them, it asks which ones to keep. After a day with nothing arriving, the next change is synced as usual.
+- When your synced settings can't be read, the button is now "Turn sync off in this browser". It goes back to this browser's own earlier settings when it still has them, or the defaults, and it isn't offered when sync is already off, since it couldn't help.
+
+### Fixed
+
+- Installing on a new computer and changing a setting before sync had caught up could upload the defaults over your shortcuts on every other computer.
+- Holding Enter on a shortcut's key no longer records Enter as the new shortcut, and holding it on Reset no longer counts as the second click.
+- When turning sync on uploads your settings but can't finish, the message says they were uploaded, not only that sync couldn't be turned on.
+- Screen readers no longer hear the "couldn't read your settings" alert again with every key press, locked keys don't say "Click to change", focus goes to the tab you were on after turning sync off, and the "Press the new shortcut" prompt stays until you press a key.
+
 ## 1.11.17
 
 ### Changed

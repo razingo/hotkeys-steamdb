@@ -52,11 +52,19 @@ const AddToOpenTabs = async() =>
 // On a fresh install: the scripts go into tabs that were already open, and the settings page opens with a short
 // welcome. Only on install, never on updates: after an update the old copy keeps running in open tabs, and adding the
 // new one next to it would make one key press count twice.
-ExtApi.runtime.onInstalled.addListener( ( { reason } ) =>
+// The install time is noted first, so the welcome page already knows to wait for synced settings: until they're seen,
+// changes stay in this browser instead of uploading the defaults over the ones from your other computers (store.js).
+ExtApi.runtime.onInstalled.addListener( async( { reason } ) =>
 {
 	if( reason === 'install' )
 	{
 		AddToOpenTabs();
+
+		await ExtApi.storage.local.set( { syncWaitSince: Date.now() } ).catch( ( error ) =>
+		{
+			console.debug( LOG_PREFIX, 'Couldn\'t note the install time, so the first change goes straight to sync', error );
+		} );
+
 		ExtApi.tabs.create( { url: ExtApi.runtime.getURL( `options.html?${WELCOME_QUERY}` ) } );
 	}
 } );

@@ -176,6 +176,112 @@ test( 'reset asks for a second click, then restores the defaults', async( { page
 	await expect.poll( async() => ( await StoredSync( page ) ).shortcuts.store.code ).toBe( 'KeyQ' );
 } );
 
+// Held Enter on a focused button clicks it once per repeat. Playwright marks a second keyboard.down of a key that's
+// already down as a repeat, the way a real keyboard sends them.
+test.describe( 'holding Enter', () =>
+{
+	test( 'on Reset, the repeats aren\'t the second click; letting go and pressing again is', async( { page } ) =>
+	{
+		await OpenOptionsPage( page, { sync: { settings: SettingsWith( { shortcuts: { store: Key( 'Z' ) } } ) } } );
+
+		const reset = page.locator( '#reset' );
+		await reset.focus();
+		await page.keyboard.down( 'Enter' );
+		await page.keyboard.down( 'Enter' );
+		await page.keyboard.down( 'Enter' );
+		await page.keyboard.up( 'Enter' );
+
+		await expect( reset ).toHaveText( 'Click again to reset' );
+		await expect( KeyButton( page, 'Store' ) ).toHaveText( 'Z' );
+		expect( ( await StoredSync( page ) ).shortcuts.store.code ).toBe( 'KeyZ' );
+
+		await page.keyboard.press( 'Enter' );
+		await expect( KeyButton( page, 'Store' ) ).toHaveText( 'Q' );
+		await expect.poll( async() => ( await StoredSync( page ) ).shortcuts.store.code ).toBe( 'KeyQ' );
+	} );
+
+	test( 'on a key, it starts recording but the repeats aren\'t recorded', async( { page } ) =>
+	{
+		await OpenOptionsPage( page );
+
+		await KeyButton( page, 'Follow' ).focus();
+		await page.keyboard.down( 'Enter' );
+		await page.clock.runFor( 600 );
+		await page.keyboard.down( 'Enter' );
+		await page.keyboard.down( 'Enter' );
+		await page.keyboard.up( 'Enter' );
+
+		// Still waiting for the key you meant, with its prompt still on the status line
+		await expect( KeyButton( page, 'Follow' ) ).toHaveClass( /recording/ );
+		await page.clock.runFor( 5000 );
+		await expect( page.locator( '#status' ) ).toHaveText( 'Press the new shortcut for Follow, or Esc or Tab to cancel' );
+
+		await page.keyboard.press( 'KeyG' );
+		await expect( KeyButton( page, 'Follow' ) ).toHaveText( 'G' );
+		expect( ( await StoredSync( page ) ).shortcuts.follow.code ).toBe( 'KeyG' );
+	} );
+} );
+
+// Written again on every key press, the alert may be read out again each time
+test( 'the unreadable alert and Reset\'s text are only written when they change', async( { page } ) =>
+{
+	await page.addInitScript( () => window.__failReads = true );
+	await OpenOptionsPage( page );
+	await expect( page.locator( '#unreadable-text' ) ).toHaveText( /^Couldn't read your settings/ );
+
+	await page.evaluate( () =>
+	{
+		window.rewrites = 0;
+		const observer = new MutationObserver( ( records ) => window.rewrites += records.length );
+		observer.observe( document.getElementById( 'unreadable-text' ), { childList: true, characterData: true, subtree: true } );
+		observer.observe( document.getElementById( 'reset' ), { childList: true, characterData: true, subtree: true } );
+	} );
+
+	await page.keyboard.press( 'KeyA' );
+	await page.keyboard.press( 'Tab' );
+	await page.mouse.click( 5, 5 );
+	expect( await page.evaluate( () => window.rewrites ) ).toBe( 0 );
+} );
+
+test.describe( 'a new install waiting for its synced settings', () =>
+{
+	test( 'the switch is on with a note, a change stays in this browser, and the note goes once the synced settings arrive', async( { page } ) =>
+	{
+		await OpenOptionsPage( page, { local: { syncWaitSince: Date.now() } } );
+
+		const note = page.locator( '#sync-waiting-note' );
+		await expect( page.locator( '#sync-settings' ) ).toBeChecked();
+		await expect( note ).toBeVisible();
+		await expect( note ).toHaveText( 'Waiting for your synced settings to arrive. Until they do, changes you make stay in this browser.' );
+		await expect( page.locator( '#sync-settings' ) ).toHaveAccessibleDescription( /Waiting for your synced settings to arrive/ );
+
+		await page.locator( '#steam-store-pages' ).uncheck();
+		await expect.poll( async() => ( await StoredLocal( page ) ).settings?.steamStorePages ).toBe( false );
+		expect( await StoredSync( page ) ).toBeUndefined();
+
+		// Arriving the same as this browser's: no question, the note goes
+		await page.evaluate( ( synced ) => browser.storage.sync.set( { settings: synced } ), SettingsWith( { steamStorePages: false } ) );
+		await expect( note ).toBeHidden();
+		await expect( page.locator( '#sync-choice' ) ).toBeHidden();
+	} );
+
+	test( 'synced settings that arrive different bring up the question, and "Use synced" takes them', async( { page } ) =>
+	{
+		await OpenOptionsPage( page, { local: { syncWaitSince: Date.now(), settings: SettingsWith( { shortcuts: { wishlist: Key( 'Z' ) } } ) } } );
+		await expect( KeyButton( page, 'Wishlist' ) ).toHaveText( 'Z' );
+
+		await page.evaluate( ( synced ) => browser.storage.sync.set( { settings: synced } ), SettingsWith( { shortcuts: { wishlist: Key( 'X' ) } } ) );
+		await expect( page.locator( '#sync-choice' ) ).toBeVisible();
+		await expect( KeyButton( page, 'Wishlist' ) ).toHaveText( 'Z' );
+
+		await page.getByRole( 'button', { name: 'Use synced' } ).click();
+		await expect( KeyButton( page, 'Wishlist' ) ).toHaveText( 'X' );
+		await expect( page.locator( '#sync-choice' ) ).toBeHidden();
+		await expect( page.locator( '#sync-waiting-note' ) ).toBeHidden();
+		await expect( page.locator( '#sync-settings' ) ).toBeChecked();
+	} );
+} );
+
 // What the eye sees, which only a real page can show: the computed styles of the rough edges fixed in 1.11.11
 test.describe( 'how the rows and switches look', () =>
 {

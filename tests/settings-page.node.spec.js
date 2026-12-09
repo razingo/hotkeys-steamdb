@@ -114,16 +114,48 @@ test.describe( 'settings that couldn\'t be read', () =>
 		expect( state.syncBusy ).toBe( true );
 	} );
 
-	test( 'using the defaults says sync is off and where your synced settings are, or why it couldn\'t', async() =>
+	test( 'turning sync off here says which settings this browser uses now and where your synced ones are, or why it couldn\'t', async() =>
 	{
-		const done = await Feed( page, [ Unreadable, { type: 'use-defaults' }, { type: 'defaults-done' } ] );
-		expect( done.state ).toMatchObject( { syncBusy: false, switchOn: false } );
-		expect( done.effects ).toContainEqual( { focus: 'tab-shortcuts' } );
-		expect( done.effects ).toContainEqual( expect.objectContaining( { status: expect.stringMatching( /^Sync turned off\. .*synced ones are still there/ ) } ) );
+		const defaults = await Feed( page, [ Unreadable, { type: 'use-defaults' }, { type: 'defaults-done', start: 'defaults' } ] );
+		expect( defaults.state ).toMatchObject( { syncBusy: false, switchOn: false } );
+		expect( defaults.effects ).toContainEqual( { status: 'Sync turned off. This browser uses the default settings now, and your synced ones are still there for when you turn sync back on.' } );
+
+		const own = await Feed( page, [ Unreadable, { type: 'use-defaults' }, { type: 'defaults-done', start: 'own' } ] );
+		expect( own.effects ).toContainEqual( { status: 'Sync turned off. This browser uses its own earlier settings now, and your synced ones are still there for when you turn sync back on.' } );
 
 		const failed = await Feed( page, [ Unreadable, { type: 'use-defaults' }, { type: 'defaults-failed', message: 'No' } ] );
 		expect( failed.state.syncBusy ).toBe( false );
-		expect( failed.effects ).toContainEqual( { status: 'Couldn\'t switch to the defaults: No', error: true } );
+		expect( failed.effects ).toContainEqual( { status: 'Couldn\'t turn sync off in this browser: No', error: true } );
+	} );
+
+	// The button hides once the settings read again, so focus would fall to the top of the page; and while it ran it
+	// was disabled, which also drops focus. The tab you were on is where you were.
+	test( 'after turning sync off here, focus goes to the selected tab, or back to the button when it failed', async() =>
+	{
+		const done = await Feed( page, [ Unreadable, { type: 'use-defaults' }, { type: 'defaults-done', start: 'own' } ] );
+		expect( done.effects ).toContainEqual( { focusSelectedTab: true } );
+
+		const failed = await Feed( page, [ Unreadable, { type: 'use-defaults' }, { type: 'defaults-failed', message: 'No' } ] );
+		expect( failed.effects ).toContainEqual( { focus: 'use-defaults' } );
+	} );
+
+	// Turning sync off can only fail when it's off already
+	test( 'with sync known to be off, there\'s no button to turn it off and the message just says to reopen', async() =>
+	{
+		const [ off, on, unknown ] = await page.evaluate( () => [ false, true, null ].map( ( syncOn ) =>
+			PageView( SettingsPage( SETTINGS_PAGE_START, { type: 'stored', syncOn, readError: 'No' } ).state ) ) );
+
+		expect( off.useDefaults.hidden ).toBe( true );
+		expect( off.unreadable ).toBe( 'Couldn\'t read your settings, so nothing here can be changed right now. Your settings weren\'t lost. Reopen this page to try again.' );
+
+		for( const view of [ on, unknown ] )
+		{
+			expect( view.useDefaults.hidden ).toBe( false );
+			expect( view.unreadable ).toBe( 'Couldn\'t read your settings, so nothing here can be changed right now. Your settings weren\'t lost. Reopen this page to try again, or if it keeps happening, turn sync off in this browser for now.' );
+		}
+
+		// And the button can't be used while it's hidden
+		expect( ( await Feed( page, [ { type: 'stored', syncOn: false, readError: 'No' }, { type: 'use-defaults' } ] ) ).effects ).toEqual( [] );
 	} );
 
 	test( 'with the settings readable, the defaults button does nothing', async() =>
@@ -234,6 +266,15 @@ test.describe( 'the sync switch', () =>
 		expect( failed.effects ).toContainEqual( { focus: 'sync-settings' } );
 		expect( failed.effects.at( -1 ) ).toMatchObject( { error: true } );
 	} );
+	// The upload reached the other browsers already, so "couldn't turn sync on" alone would hide that
+	test( 'when the upload worked but sync couldn\'t be turned on here, the message says so', async() =>
+	{
+		const { state, effects } = await Feed( page, [ On, { type: 'sync-failed', on: true, uploaded: true, message: 'Storage write failed' } ] );
+
+		expect( state.switchOn ).toBe( false );
+		expect( effects.at( -1 ) ).toEqual( { status: 'Your settings were uploaded to sync, but sync couldn\'t be turned on in this browser: Storage write failed. Try the switch again.', error: true } );
+	} );
+
 	test( 'the message says which way sync was being turned', async() =>
 	{
 		const { effects } = await Feed( page, [ { type: 'sync-failed', on: false, message: 'Storage read failed' } ] );
@@ -242,8 +283,65 @@ test.describe( 'the sync switch', () =>
 	} );
 } );
 
+test.describe( 'a new install waiting for its synced settings', () =>
+{
+	const Waiting = { type: 'stored', syncOn: true, readError: '', syncWait: 'waiting' };
+	const Conflict = { type: 'stored', syncOn: true, readError: '', syncWait: 'conflict' };
+
+	test( 'while waiting, the switch is on with a note under it, which goes once the synced settings are there', async() =>
+	{
+		const waiting = await page.evaluate( ( event ) => PageView( SettingsPage( SETTINGS_PAGE_START, event ).state ), Waiting );
+		expect( waiting.sync ).toMatchObject( { checked: true, waiting: true } );
+
+		const { state } = await Feed( page, [ Waiting, { type: 'stored', syncOn: true, readError: '', syncWait: '' } ] );
+		expect( await page.evaluate( ( state ) => PageView( state ).sync.waiting, state ) ).toBe( false );
+	} );
+
+	test( 'synced settings that arrived different are asked about with the usual question, with the switch on', async() =>
+	{
+		const { state, effects } = await Feed( page, [ Conflict ] );
+
+		expect( state ).toMatchObject( { asking: true, switchOn: true } );
+		// Focus isn't moved: this can come while you're doing something else on the page
+		expect( effects ).toEqual( [] );
+	} );
+
+	test( 'answering it turns sync on that way, like any other time it asks', async() =>
+	{
+		const { effects } = await Feed( page, [ Conflict, { type: 'sync-answer', keep: 'synced' } ] );
+
+		expect( effects ).toEqual( [ { setSync: { on: true, keep: 'synced' } } ] );
+	} );
+
+	// Nothing was changed by the page itself here: the store is waiting on the answer, so switching off has to tell it
+	test( 'switching off instead of answering turns sync off, keeping this browser\'s settings', async() =>
+	{
+		const { state, effects } = await Feed( page, [ Conflict, Off ] );
+
+		expect( state ).toMatchObject( { asking: false, switchOn: false, syncBusy: true } );
+		expect( effects ).toEqual( [ { setSync: { on: false } } ] );
+	} );
+} );
+
 test.describe( 'Reset', () =>
 {
+	// Enter held on Reset: every repeat is a click, but nothing is let go in between
+	test( 'a key still held from the first click can\'t be the second; a fresh press or a mouse click can', async() =>
+	{
+		const Keyboard = { type: 'reset-click', byKeyboard: true };
+		const Mouse = { type: 'reset-click', byKeyboard: false };
+		const Up = { type: 'keyup', code: 'Enter', key: 'Enter', ctrlKey: false, altKey: false, shiftKey: false, metaKey: false };
+		const Resets = ( { effects } ) => effects.filter( ( effect ) => 'change' in effect ).length;
+
+		const held = await Feed( page, [ Keyboard, Keyboard, Keyboard ] );
+		expect( Resets( held ) ).toBe( 0 );
+		expect( held.state.resetArmed ).toBe( true );
+
+		expect( Resets( await Feed( page, [ Keyboard, Keyboard, Up, Keyboard ] ) ) ).toBe( 1 );
+		expect( Resets( await Feed( page, [ Keyboard, Mouse ] ) ) ).toBe( 1 );
+		expect( Resets( await Feed( page, [ Mouse, Mouse ] ) ) ).toBe( 1 );
+	} );
+
 	test( 'the first click only asks, the second resets', async() =>
 	{
 		const once = await Feed( page, [ { type: 'reset-click' } ] );
@@ -313,15 +411,23 @@ test.describe( 'with the key recorder', () =>
 	{
 		const { effects, view } = await FeedAll( page, [ { type: 'click', id: 'wishlist', byKeyboard: false }, Key( 'KeyQ' ) ] );
 
-		expect( effects.filter( ( effect ) => 'status' in effect ) ).toEqual( [ { status: 'Press the new shortcut for Wishlist, or Esc or Tab to cancel' }, { status: 'Q is already used by Store. Pick another key.', spokenOnly: true } ] );
+		expect( effects.filter( ( effect ) => 'status' in effect ) ).toEqual( [ { status: 'Press the new shortcut for Wishlist, or Esc or Tab to cancel', stays: true }, { status: 'Q is already used by Store. Pick another key.', spokenOnly: true } ] );
 		expect( view.wishlist.error ).toBe( 'Q is already used by Store. Pick another key.' );
 	} );
 
-	test( 'starting to record says what to do, and the message goes when recording stops', async() =>
+	// It doesn't fade while the row is still waiting
+	test( 'starting to record says what to do, and the message stays until recording stops', async() =>
 	{
 		const { effects } = await FeedAll( page, [ { type: 'click', id: 'ignore', byKeyboard: false }, Key( 'Escape', 'Escape' ) ] );
 
-		expect( effects ).toEqual( [ { status: 'Press the new shortcut for Ignore, or Esc or Tab to cancel' }, { armStatus: 3000 }, { status: '' } ] );
+		expect( effects ).toEqual( [ { status: 'Press the new shortcut for Ignore, or Esc or Tab to cancel', stays: true }, { status: '' } ] );
+	} );
+
+	test( 'a failed read that stops recording takes its message away', async() =>
+	{
+		const { effects } = await FeedAll( page, [ { type: 'click', id: 'ignore', byKeyboard: false }, { type: 'stored', syncOn: true, readError: 'No' } ] );
+
+		expect( effects.at( -1 ) ).toEqual( { status: '' } );
 	} );
 
 	test( 'a switch or the cooldown slider is saved through the page too', async() =>
@@ -378,6 +484,19 @@ test.describe( 'with the key recorder', () =>
 
 		expect( view.store ).toEqual( { text: 'Q', label: 'Store shortcut: Q. Click to change', recording: false, off: false, canClear: true, error: '', warning: '' } );
 		expect( view.follow ).toMatchObject( { text: 'Ctrl + …', label: 'Press the new shortcut for Follow, or Esc or Tab to cancel', recording: true, canClear: false } );
+	} );
+
+	// Clicking does nothing while the settings couldn't be read, so the label doesn't offer it
+	test( 'while locked, a row says what it is but not "Click to change"', async() =>
+	{
+		const { view } = await FeedAll( page, [ { type: 'clear', id: 'ignore' }, { type: 'stored', syncOn: true, readError: 'No' } ] );
+
+		expect( view.store.label ).toBe( 'Store shortcut: Q' );
+		expect( await page.evaluate( () =>
+		{
+			const locked = SettingsPage( SETTINGS_PAGE_START, { type: 'stored', syncOn: true, readError: 'No' } ).state;
+			return RowView( locked, { ...DEFAULT_SETTINGS, shortcuts: { ...DEFAULT_SETTINGS.shortcuts, ignore: null } } ).ignore.label;
+		} ) ).toBe( 'Ignore shortcut is off' );
 	} );
 } );
 
@@ -482,7 +601,7 @@ test.describe( 'the page around the shortcuts', () =>
 			PageView( SettingsPage( SETTINGS_PAGE_START, { type: 'stored', syncOn: true, readError: 'No' } ).state ),
 		] );
 
-		expect( fresh ).toEqual( { locked: false, unreadable: '', useDefaults: { disabled: false }, sync: { checked: false, disabled: false, questionHidden: true, answersDisabled: false }, reset: { text: 'Reset to defaults', armed: false, disabled: false } } );
+		expect( fresh ).toEqual( { locked: false, unreadable: '', useDefaults: { disabled: false, hidden: false }, sync: { checked: false, disabled: false, questionHidden: true, answersDisabled: false, waiting: false }, reset: { text: 'Reset to defaults', armed: false, disabled: false } } );
 		expect( armed.reset ).toEqual( { text: 'Click again to reset', armed: true, disabled: false } );
 		expect( unreadable ).toMatchObject( { locked: true, unreadable: expect.stringMatching( /^Couldn't read your settings/ ), sync: { disabled: true }, reset: { disabled: true } } );
 	} );

@@ -175,12 +175,12 @@ test( 'when a change can\'t be saved, the page shows what\'s really stored again
 	await expect( KeyButton( page, 'Wishlist' ) ).toHaveText( 'Z' );
 } );
 
-test( 'when only the synced settings can\'t be read, "Use the defaults in this browser" unlocks the page with sync off', async( { page } ) =>
+test( 'when only the synced settings can\'t be read, "Turn sync off in this browser" unlocks the page with sync off', async( { page } ) =>
 {
 	await page.addInitScript( () => window.__failReads = 'sync' );
 	await OpenOptionsPage( page, { sync: { settings: SettingsWith( { shortcuts: { wishlist: Key( 'Z' ) } } ) } } );
 
-	await page.getByRole( 'button', { name: 'Use the defaults in this browser' } ).click();
+	await page.getByRole( 'button', { name: 'Turn sync off in this browser' } ).click();
 
 	await expect( page.locator( '#unreadable' ) ).toBeHidden();
 	await expect( page.locator( '#status' ) ).toHaveText( /^Sync turned off\./ );
@@ -189,6 +189,32 @@ test( 'when only the synced settings can\'t be read, "Use the defaults in this b
 	await expect( KeyButton( page, 'Wishlist' ) ).toHaveText( 'W' );
 	await expect( page.getByRole( 'tab', { name: 'Shortcuts' } ) ).toBeFocused();
 	expect( await page.evaluate( () => window.__storage.sync.settings.shortcuts.wishlist.label ) ).toBe( 'Z' );
+} );
+
+test( 'turning sync off here uses this browser\'s own earlier settings when it has them, and focus goes to the tab you\'re on', async( { page } ) =>
+{
+	await page.addInitScript( () => window.__failReads = 'sync' );
+	await OpenOptionsPage( page, { local: { settings: SettingsWith( { shortcuts: { wishlist: Key( 'Y' ) } } ) }, sync: { settings: SettingsWith( { shortcuts: { wishlist: Key( 'Z' ) } } ) } } );
+
+	await page.getByRole( 'tab', { name: 'About' } ).click();
+	await page.getByRole( 'button', { name: 'Turn sync off in this browser' } ).click();
+
+	await expect( page.locator( '#status' ) ).toHaveText( /^Sync turned off\. This browser uses its own earlier settings now/ );
+	await expect( page.getByRole( 'tab', { name: 'About' } ) ).toBeFocused();
+	await page.getByRole( 'tab', { name: 'Shortcuts' } ).click();
+	await expect( KeyButton( page, 'Wishlist' ) ).toHaveText( 'Y' );
+} );
+
+// The button would only fail: these settings are this browser's own already
+test( 'when the settings can\'t be read with sync off, there\'s no button to turn it off, and locked keys don\'t offer a click', async( { page } ) =>
+{
+	await page.addInitScript( () => window.__failKeys = [ 'settings' ] );
+	await OpenOptionsPage( page, { local: { syncSettings: false, settings: SettingsWith() } } );
+
+	await expect( page.locator( '#unreadable-text' ) ).toHaveText( 'Couldn\'t read your settings, so nothing here can be changed right now. Your settings weren\'t lost. Reopen this page to try again.' );
+	await expect( page.locator( '#use-defaults' ) ).toBeHidden();
+	await expect( KeyButton( page, 'Store' ) ).toHaveAccessibleName( 'Store shortcut: Q' );
+	await expect( KeyButton( page, 'Store' ) ).toHaveAttribute( 'title', 'Store shortcut: Q' );
 } );
 
 test( 'when the settings can\'t be read, the page says so on every tab and nothing can be changed until they can', async( { page } ) =>

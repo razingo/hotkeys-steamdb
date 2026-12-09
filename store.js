@@ -187,13 +187,28 @@ var { KeyLog, SettingsStore } = ( () =>
 	 * The settings store: the only thing that reads or writes settings. content.js, options.js and diagnostics.js talk to it,
 	 * nothing else keeps its own copy as the truth.
 	 *
-	 * - read(): the settings and whether sync is on, straight from storage; throws if they can't be read (for diagnostics)
+	 * - read(): the settings, whether sync is on and where a new install's wait stands (see below), straight from
+	 *   storage; throws if they can't be read (for diagnostics)
 	 * - update( change ): reads what's stored now, lets change edit it, and writes it back only if something changed.
 	 *   Never writes after a failed read, so a read error can't replace your settings with the defaults.
-	 * - watch( callback ): calls back now and after every change with the newest settings and whether sync is on.
+	 * - watch( callback ): calls back now and after every change with the newest settings, whether sync is on and the wait.
 	 *   When reading fails, it hands over the defaults plus why the read failed; a caller that acts on the settings (content.js) turns the keys off then, since the defaults aren't yours.
 	 * - setSync( on, keep ): turns sync on or off, see below
-	 * - useDefaultsHere(): when the synced settings can't be read, turns sync off here and starts from the defaults
+	 * - useDefaultsHere(): when the synced settings can't be read, turns sync off here and starts from this browser's own
+	 *   earlier settings, or the defaults
+	 *
+	 * A new install waits for its synced settings. Browser sync can take minutes to bring them from your other computers,
+	 * and until then the sync area is empty. A change made meanwhile used to fill in the defaults around it and upload all
+	 * of that over your own settings everywhere. So background.js notes when it was installed (syncWaitSince, in
+	 * storage.local), and while the sync switch has never been set (syncSettings missing) the install is waiting:
+	 * - 'waiting': nothing synced yet. Changes stay in this browser (storage.local) and sync is left alone. After
+	 *   WAIT_MS with nothing arriving there's probably nothing to wait for, so the next change uploads these settings.
+	 * - 'conflict': synced settings arrived and differ from the ones changed here. This browser keeps its own until the
+	 *   settings page's "which ones do you want to keep?" is answered (setSync( true, keep )).
+	 * - '': not waiting. Synced settings that arrive the same, or with nothing changed here, are simply used, and the
+	 *   next change goes to sync and sets the switch, which ends the wait for good.
+	 * Turning sync on or off sets the switch too, so it also ends the wait.
+	 * @typedef {''|'waiting'|'conflict'} SyncWait
 	 */
 	const SettingsStore = ( () =>
 	{
@@ -201,17 +216,59 @@ var { KeyLog, SettingsStore } = ( () =>
 		// can't both start from the same settings and undo one another
 		const inTurn = InTurn();
 
+		// How long a new install waits for synced settings before its own are uploaded with the next change
+		const WAIT_MS = 24 * 60 * 60 * 1000;
+
 		// Whether settings sync between browsers. This choice itself is stored locally, so each browser decides for itself.
 		const IsSyncOn = async() => ( await ExtApi.storage.local.get( 'syncSettings' ) ).syncSettings !== false;
 
-		// Straight from storage. Throws if that fails; each caller decides what a failure means.
-		/** @returns {Promise<{settings: Settings, syncOn: boolean}>} */
+		const IsStored = ( settings ) => !!settings && typeof settings === 'object';
+
+		/**
+		 * Straight from storage: the settings, whether sync is on, the wait (see above), and for update where a change
+		 * goes: to sync or to this browser only, and whether writing it ends the wait. Throws if a read fails; each
+		 * caller decides what a failure means.
+		 * @returns {Promise<{settings: Settings, syncOn: boolean, syncWait: SyncWait, target: 'sync'|'local', endsWait: boolean}>}
+		 */
+		const ReadAll = async() =>
+		{
+			const { syncSettings, syncWaitSince } = await ExtApi.storage.local.get( [ 'syncSettings', 'syncWaitSince' ] );
+
+			if( syncSettings === false )
+			{
+				const { settings } = await ExtApi.storage.local.get( 'settings' );
+				return { settings: NormalizeSettings( settings ), syncOn: false, syncWait: '', target: 'local', endsWait: false };
+			}
+
+			const { settings: synced } = await ExtApi.storage.sync.get( 'settings' );
+
+			if( syncSettings !== undefined || typeof syncWaitSince !== 'number' )
+			{
+				return { settings: NormalizeSettings( synced ), syncOn: true, syncWait: '', target: 'sync', endsWait: false };
+			}
+
+			// A new install that hasn't settled on synced settings yet
+			const { settings: own } = await ExtApi.storage.local.get( 'settings' );
+			const Own = ( syncWait, target ) => ( { settings: NormalizeSettings( own ), syncOn: true, syncWait, target, endsWait: target === 'sync' } );
+
+			if( !IsStored( synced ) )
+			{
+				return Own( 'waiting', Date.now() - syncWaitSince >= WAIT_MS ? 'sync' : 'local' );
+			}
+
+			if( IsStored( own ) && !SameSettings( synced, own ) )
+			{
+				return Own( 'conflict', 'local' );
+			}
+
+			return { settings: NormalizeSettings( synced ), syncOn: true, syncWait: '', target: 'sync', endsWait: true };
+		};
+
+		/** @returns {Promise<{settings: Settings, syncOn: boolean, syncWait: SyncWait}>} */
 		const Read = async() =>
 		{
-			const syncOn = await IsSyncOn();
-			const { settings } = await ExtApi.storage[ syncOn ? 'sync' : 'local' ].get( 'settings' );
-
-			return { settings: NormalizeSettings( settings ), syncOn };
+			const { settings, syncOn, syncWait } = await ReadAll();
+			return { settings, syncOn, syncWait };
 		};
 
 		/**
@@ -221,24 +278,33 @@ var { KeyLog, SettingsStore } = ( () =>
 		 * @returns {Promise<boolean>} whether anything was written
 		 */
 		const update = ( change ) => Changed( inTurn, {
-			read: Read,
-			edit: ( { settings, syncOn } ) =>
+			read: ReadAll,
+			edit: ( before ) =>
 			{
-				const copy = structuredClone( settings );
-				return { settings: NormalizeSettings( change( copy ) ?? copy ), syncOn };
+				const copy = structuredClone( before.settings );
+				return { ...before, settings: NormalizeSettings( change( copy ) ?? copy ) };
 			},
 			same: ( before, after ) => JSON.stringify( before.settings ) === JSON.stringify( after.settings ),
 			// One item called settings. Sync allows 8 KB per item; five shortcuts with their names capped by NormalizeSettings
 			// and four other settings come to under 1 KB at most, so there's no need to split it.
-			write: ( { settings, syncOn } ) => ExtApi.storage[ syncOn ? 'sync' : 'local' ].set( { settings } ),
+			write: async( { settings, target, endsWait } ) =>
+			{
+				await ExtApi.storage[ target ].set( { settings } );
+
+				// Uploaded first, then the switch is set: the other way round, open tabs would read the empty sync area
+				if( endsWait )
+				{
+					await ExtApi.storage.local.set( { syncSettings: true } );
+				}
+			},
 		} );
 
 		/**
 		 * Two changes close together (turning sync on writes to both storage areas) start two reads, which can finish
 		 * in either order. Each read is numbered, and an answer older than one already passed on is dropped.
 		 * readError is '' when the read worked. Otherwise settings are the defaults and aren't yours, which the settings
-		 * page has to say instead of showing them.
-		 * @param {( settings: Settings, syncOn: boolean, readError: string ) => void} callback
+		 * page has to say instead of showing them, and syncOn is null if even that couldn't be read.
+		 * @param {( settings: Settings, syncOn: boolean|null, readError: string, syncWait: SyncWait ) => void} callback
 		 */
 		const watch = ( callback ) =>
 		{
@@ -257,7 +323,11 @@ var { KeyLog, SettingsStore } = ( () =>
 				catch( error )
 				{
 					console.error( LOG_PREFIX, 'Failed to load settings', error );
-					result = { settings: CloneDefaults(), syncOn: true, readError: ErrorText( error ) };
+
+					// Whether sync is on may still be readable on its own, and the settings page needs it: turning sync off
+					// here is no way out when it's off already. null when that can't be read either.
+					const syncOn = await IsSyncOn().catch( () => null );
+					result = { settings: CloneDefaults(), syncOn, syncWait: '', readError: ErrorText( error ) };
 				}
 
 				if( mine < delivered )
@@ -266,13 +336,13 @@ var { KeyLog, SettingsStore } = ( () =>
 				}
 
 				delivered = mine;
-				callback( result.settings, result.syncOn, result.readError ?? '' );
+				callback( result.settings, result.syncOn, result.readError ?? '', result.syncWait );
 			};
 
 			// Settings live in sync or local storage depending on the sync switch, so react to both
 			ExtApi.storage.onChanged.addListener( ( changes ) =>
 			{
-				if( changes.settings || changes.syncSettings )
+				if( changes.settings || changes.syncSettings || changes.syncWaitSince )
 				{
 					Refresh();
 				}
@@ -291,6 +361,9 @@ var { KeyLog, SettingsStore } = ( () =>
 		 * - Synced settings are the same as this browser's: sync just turns on ('same').
 		 * - They differ: sync stays off and this returns 'conflict', so the settings page can ask which to keep.
 		 *   Call again with keep = 'this' (upload this browser's, 'uploaded') or 'synced' (switch to those, 'adopted').
+		 *
+		 * Turning sync on that fails after uploading rejects with an error marked uploaded: true.
+		 * Either way round, the switch is set, which ends a new install's wait.
 		 *
 		 * @param {boolean} enabled @param {'this'|'synced'} [keep]
 		 * @returns {Promise<'kept'|'uploaded'|'same'|'adopted'|'conflict'>}
@@ -323,7 +396,16 @@ var { KeyLog, SettingsStore } = ( () =>
 				await ExtApi.storage.sync.set( { settings } );
 			}
 
-			await ExtApi.storage.local.set( { syncSettings: true } );
+			try
+			{
+				await ExtApi.storage.local.set( { syncSettings: true } );
+			}
+			catch( error )
+			{
+				// Half done: the other browsers may have this one's settings already, so the error says so (uploaded)
+				// instead of pretending nothing happened. Not undone: that would be one more write that can fail.
+				throw Object.assign( new Error( ErrorText( error ) ), { uploaded: upload } );
+			}
 
 			if( upload )
 			{
@@ -334,10 +416,12 @@ var { KeyLog, SettingsStore } = ( () =>
 		} );
 
 		/**
-		 * For when the synced settings can't be read, and only after you click for it: turns sync off in this browser
-		 * and starts it on the defaults, stored here. The synced settings aren't touched, so turning sync back on later
-		 * finds them again. With sync already off, the settings that can't be read are this browser's own, so this
-		 * refuses instead of writing over them.
+		 * For when the synced settings can't be read, and only after you click for it: turns sync off in this browser.
+		 * It starts from this browser's own earlier settings, kept from when sync was off before, if they're there and
+		 * can be read ('own'), or else from the defaults ('defaults'), stored here. The synced settings aren't touched,
+		 * so turning sync back on later finds them again. With sync already off, the settings that can't be read are
+		 * this browser's own, so this refuses instead of writing over them.
+		 * @returns {Promise<'own'|'defaults'>}
 		 */
 		const useDefaultsHere = () => inTurn( async() =>
 		{
@@ -346,7 +430,11 @@ var { KeyLog, SettingsStore } = ( () =>
 				throw new Error( 'Sync is already off, so these are this browser\'s own settings and they\'re left as they are' );
 			}
 
-			await ExtApi.storage.local.set( { syncSettings: false, settings: CloneDefaults() } );
+			const own = ( await ExtApi.storage.local.get( 'settings' ).catch( () => null ) )?.settings;
+			const start = IsStored( own ) ? 'own' : 'defaults';
+
+			await ExtApi.storage.local.set( { syncSettings: false, settings: start === 'own' ? NormalizeSettings( own ) : CloneDefaults() } );
+			return start;
 		} );
 
 		return { read: Read, update, watch, setSync, useDefaultsHere };

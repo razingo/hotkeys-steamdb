@@ -18,8 +18,8 @@
  * @property {{code: string, released: boolean}|null} held the key whose press just ended recording (see below)
  *
  * @typedef {{type: 'click', id: string, byKeyboard: boolean} | {type: 'blur', id: string} |
- *   {type: 'keydown'|'keyup', key: string, code: string, ctrlKey: boolean, altKey: boolean, shiftKey: boolean, metaKey: boolean}} RecorderEvent
- *   A real KeyboardEvent works as a keydown or keyup event
+ *   {type: 'keydown'|'keyup', key: string, code: string, ctrlKey: boolean, altKey: boolean, shiftKey: boolean, metaKey: boolean, repeat?: boolean}} RecorderEvent
+ *   A real KeyboardEvent works as a keydown or keyup event. repeat: the key is held and this is the keyboard repeating it.
  *
  * @typedef {{save: string, shortcut: Shortcut} | {turnOff: string} | null} RecorderEffect
  * @typedef {{verdict: 'ok'|'warned'|'refused', reason: string, message: string}} RecorderVerdict what the rulebook said about a key just pressed
@@ -176,6 +176,13 @@ var { RecordKey, RECORDER_START } = ( () =>
 		if( !id )
 		{
 			return Result( {}, null, false );
+		}
+
+		// A repeat of a key that was already down when recording started: holding Enter on a key clicks it, and recording
+		// starts, then Enter repeats. Nobody means to record that. Swallowed, so it doesn't click the key again either.
+		if( event.repeat )
+		{
+			return Result( {} );
 		}
 
 		// Chrome sends a keydown with no key name for a pick from its autofill list. Not a key press: leave it be.
