@@ -2,6 +2,25 @@
 
 What changed in each version. The newest is at the top.
 
+## 1.11.21
+
+### Changed
+
+- The flash after a shortcut is easier to see. It's a 3px ring drawn inside the button or game, with a thin dark edge so it shows on SteamDB's light theme too, and set as important so a page's own styles can't turn it off or clip it. Blue is still "it worked". Amber is now dashed, so in Windows high contrast mode, where colours are replaced, it still differs from the solid one.
+- The bug report details tell two ignored presses apart: "too soon after the one before" (the cooldown) and a new "Steam hadn't answered the one before yet". A press dropped while it waited for SteamDB's popup is now recorded as that, not as "nothing under the mouse". The sentences for no-listener, opened-directly and not-a-store-link now say what is true since 1.11.19.
+- The welcome on the settings page names your own Store key, or says the Store shortcut is turned off.
+- The README, the bug report form and the troubleshooting section are up to date: open tabs update by themselves (only from 1.11.18 or older needs a refresh), the amber results the details can show, the bracketed page kind and language, and what "takes it over" means for a browser shortcut.
+
+### Fixed
+
+- On the settings page, the blue buttons inside the welcome and the "can't read your settings" notice had a contrast of 4.2:1 and 4.4:1. They sit on a solid base now, 4.8:1 everywhere.
+- The message bar keeps its height when it's empty, so a message appearing or fading no longer moves the page under the mouse. Reset keeps one width before and after its first click. The × next to a shortcut is dimmed, not gone, while the settings are locked.
+- Comments and notes in the code that pointed at the wrong test or the wrong script.
+
+### For developers
+
+- `DecidePress.FLASH` holds the ring's width and edge too. The contrast test checks the flash colours against the edge and that the blue buttons have a solid base, and the flash, the message bar, Reset, the × and the welcome have tests on the settings page and the mock pages.
+
 ## 1.11.20
 
 ### Changed

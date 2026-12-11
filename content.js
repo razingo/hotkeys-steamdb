@@ -43,35 +43,36 @@
 	// The colours and how long a flash stays on are DecidePress.FLASH (key-press.js), next to what flashes
 	const FLASH = DecidePress.FLASH;
 
-	// Remembers each button's own outline and its offset while it's flashing. Without this, a second flash within FLASH.ms
-	// would save the first flash's outline as "the original" and leave it on for good.
-	/** @type {WeakMap<HTMLElement, {outline: string, offset: string, timer: number}>} */
+	// Remembers each button's own outline, offset and shadow (with their priorities) while it's flashing. Without this, a
+	// second flash within FLASH.ms would save the first flash's look as "the original" and leave it on for good.
+	const LOOK = [ 'outline', 'outline-offset', 'box-shadow' ];
+
+	/** @type {WeakMap<HTMLElement, {look: string[][], timer: number}>} */
 	const flashing = new WeakMap();
 
-	const Flash = ( el, color ) =>
+	const Flash = ( el, color, nothingDone ) =>
 	{
 		const current = flashing.get( el );
-		const outline = current ? current.outline : el.style.outline;
-		const offset = current ? current.offset : el.style.outlineOffset;
+		const look = current ? current.look : LOOK.map( ( name ) => [ el.style.getPropertyValue( name ), el.style.getPropertyPriority( name ) ] );
 		clearTimeout( current?.timer );
 
-		// A small gap between the ring and the edge, so it doesn't blend into a button's own border
-		el.style.outline = `2px solid ${color}`;
-		el.style.outlineOffset = '2px';
+		// Inside the element, so a parent that clips can't cut it, and "important" so the page's own stylesheet can't turn
+		// it off. The thin dark line outside makes it show on a light page. A dashed ring means nothing was done.
+		el.style.setProperty( 'outline', `${FLASH.width}px ${nothingDone ? 'dashed' : 'solid'} ${color}`, 'important' );
+		el.style.setProperty( 'outline-offset', `-${FLASH.width}px`, 'important' );
+		el.style.setProperty( 'box-shadow', `0 0 0 1px ${FLASH.edge}`, 'important' );
 		flashing.set( el, {
-			outline,
-			offset,
+			look,
 			timer: setTimeout( () =>
 			{
-				el.style.outline = outline;
-				el.style.outlineOffset = offset;
+				LOOK.forEach( ( name, i ) => el.style.setProperty( name, look[ i ][ 0 ], look[ i ][ 1 ] ) );
 				flashing.delete( el );
 			}, FLASH.ms ),
 		} );
 	};
 
 	// Blue when it worked, amber when it didn't
-	const FlashResult = ( element, ok ) => Flash( element, ok ? FLASH.ok : FLASH.nothingDone );
+	const FlashResult = ( element, ok ) => Flash( element, ok ? FLASH.ok : FLASH.nothingDone, !ok );
 
 	/**
 	 * What PageBridge needs to follow one press while it waits for an answer: the flash goes on the game (for a

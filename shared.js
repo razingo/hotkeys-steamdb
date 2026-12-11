@@ -23,7 +23,7 @@
 // Adding an action here also needs a way for hover-target.js to find it on the page. The list order matters: when
 // two actions share a key, the first wins.
 // defaultKey: the letter it starts out on. The README and the bug report form list the defaults too, and
-// tests/package-scripts.node.spec.js checks they agree.
+// tests/package-docs.node.spec.js checks they agree.
 // cooldown: actions in the same group share one cooldown. Everything that sends a request to Steam is "steam-request".
 var SHORTCUT_ACTIONS = [
 	{ id: 'store', defaultKey: 'Q', name: 'Store', description: 'Open the Steam store page', cooldown: 'store' },
@@ -199,6 +199,8 @@ var KEY_RESULT_KINDS = {
 	'no-game-buttons': { by: [ 'press' ] },
 	'not-here': { by: [ 'press' ], run: 'site-and-key' },
 	'cooldown': { by: [ 'press' ] },
+	'steam-busy': { by: [ 'press' ] },
+	'dropped': { by: [ 'press' ] },
 	'not-a-store-link': { by: [ 'press' ] },
 	'no-listener': { by: [ 'press' ] },
 	'waiting': { by: [ 'bridge' ] },

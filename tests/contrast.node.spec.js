@@ -4,7 +4,7 @@
 // Text on every background of the settings page is readable, worked out from the colours in options.css
 
 const { test, expect } = require( '@playwright/test' );
-const { Read } = require( './helpers' );
+const { Read, SCRIPT_GLOBALS } = require( './helpers' );
 
 const css = Read( 'options.css' );
 
@@ -137,4 +137,23 @@ test( 'every font size in options.css is a --font token from :root', () =>
 
 	expect( shorthands.length ).toBeGreaterThan( 0 );
 	expect( shorthands.filter( ( font ) => font !== 'font: inherit;' && !/^font: var\(--font-[a-z]+\)\//.test( font ) ) ).toEqual( [] );
+} );
+
+// The press flash is a ring on someone else's page, so a light page matters as much as a dark one: the dark edge around
+// it is what shows it there, and the ring has to stand out from that edge (3:1, the guideline for shapes)
+test( 'the press flash colours stand out from the dark edge around them', () =>
+{
+	const { ok, nothingDone } = SCRIPT_GLOBALS.DecidePress.FLASH;
+	const Rgb = ( /** @type {string} */ hex ) => [ 1, 3, 5 ].map( ( i ) => parseInt( hex.slice( i, i + 2 ), 16 ) );
+
+	for( const [ name, colour ] of Object.entries( { ok, nothingDone } ) )
+	{
+		expect( Contrast( Rgb( colour ), [ 0, 0, 0 ] ), name ).toBeGreaterThanOrEqual( 3 );
+	}
+} );
+
+// A resting blue button's tint sits on a solid copy of the page colour (tests/options-settings.spec.js checks it is drawn)
+test( 'the blue buttons are painted over a solid page colour', () =>
+{
+	expect( css ).toMatch( /\.btn-steam,\s*\.btn-github \{[^}]*background: linear-gradient\(var\(--accent-dim\), var\(--accent-dim\)\), var\(--bg\);/ );
 } );

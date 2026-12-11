@@ -620,3 +620,60 @@ test( 'every switch row has a tooltip, and the cooldown notes name both Ignore k
 
 	await expect( page.locator( '#custom-cooldown-note' ) ).toContainText( 'Ignore: played elsewhere' );
 } );
+// Edges that moved or faded under the mouse: the message bar, Reset, the × when locked, and the buttons on a notice
+test.describe( 'the page holds still and stays readable', () =>
+{
+	test( 'the message bar keeps its height whether it shows a message or not', async( { page } ) =>
+	{
+		await OpenOptionsPage( page );
+		const height = () => page.locator( '#status' ).evaluate( ( el ) => Math.round( el.getBoundingClientRect().height + parseFloat( getComputedStyle( el ).marginTop ) ) );
+
+		const empty = await height();
+		await page.locator( '#store-in-background' ).click();
+		await expect( page.locator( '#status' ) ).toHaveText( /Saved/ );
+
+		expect( await height() ).toBe( empty );
+	} );
+
+	test( 'Reset is as wide asked once as before', async( { page } ) =>
+	{
+		await OpenOptionsPage( page );
+		const width = () => page.locator( '#reset' ).evaluate( ( el ) => Math.round( el.getBoundingClientRect().width ) );
+
+		const before = await width();
+		await page.locator( '#reset' ).click();
+		await expect( page.locator( '#reset' ) ).toHaveText( 'Click again to reset' );
+
+		expect( await width() ).toBe( before );
+	} );
+
+	test( 'the × is dimmed, not gone, while the settings are locked, and gone only for a shortcut that is already off', async( { page } ) =>
+	{
+		await page.addInitScript( () => window.__failReads = true );
+		await OpenOptionsPage( page );
+
+		const clear = page.locator( '#shortcuts .row' ).first().locator( '.clear' );
+		await expect( clear ).toBeDisabled();
+		await expect( clear ).toHaveCSS( 'visibility', 'visible' );
+		await expect( clear ).toHaveCSS( 'opacity', '0.5' );
+	} );
+
+	test( 'the × is hidden for a shortcut that is already off', async( { page } ) =>
+	{
+		await OpenOptionsPage( page, { sync: { settings: SettingsWith( { shortcuts: { wishlist: null } } ) } } );
+
+		await expect( Row( page, 'Wishlist' ).locator( '.clear' ) ).toHaveCSS( 'visibility', 'hidden' );
+		await expect( Row( page, 'Follow' ).locator( '.clear' ) ).toHaveCSS( 'visibility', 'visible' );
+	} );
+
+	// The tint of a resting blue button is painted over a solid copy of the page colour, so it reads the same on the
+	// page, in the welcome notice and in the unreadable notice (4.2:1 and 4.4:1 over their own tints)
+	test( 'a blue button has a solid base of the page colour', async( { page } ) =>
+	{
+		await page.addInitScript( () => window.__failReads = true );
+		await OpenOptionsPage( page );
+
+		await expect( page.locator( '#use-defaults' ) ).toHaveCSS( 'background-color', 'rgb(27, 40, 56)' );
+		await expect( page.locator( '#reset' ) ).toHaveCSS( 'background-color', 'rgb(27, 40, 56)' );
+	} );
+} );

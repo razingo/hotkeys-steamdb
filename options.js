@@ -3,7 +3,7 @@
 // Needs: SHORTCUT_ACTIONS, SETTINGS, STEAM_COOLDOWN, STORE_COOLDOWN_MS, ErrorText, ExtApi and WELCOME_QUERY from
 // shared.js; SettingsStore and KeyLog from store.js; SettingsPage, ApplyChange, RowView, PageView, SettingsView, SecondsText and
 // SETTINGS_PAGE_START from settings-page.js;
-// BugReportText from diagnostics.js
+// FormatShortcut and PLATFORM from rulebook.js; BugReportText from diagnostics.js
 //
 // The settings page and toolbar popup. settings-page.js decides everything on the page, and diagnostics.js gathers
 // the About tab's bug report details. This file only turns page events into SettingsPage events, carries out the
@@ -17,6 +17,9 @@
 	const syncChoice = document.getElementById( 'sync-choice' );
 	const syncWaiting = document.getElementById( 'sync-waiting-note' );
 	const resetButton = document.getElementById( 'reset' );
+	const welcomeStoreOn = document.getElementById( 'welcome-store-on' );
+	const welcomeStoreOff = document.getElementById( 'welcome-store-off' );
+	const welcomeStoreKey = document.getElementById( 'welcome-store-key' );
 	const status = document.getElementById( 'status' );
 	const unreadable = document.getElementById( 'unreadable' );
 	const unreadableText = document.getElementById( 'unreadable-text' );
@@ -126,6 +129,12 @@
 			return;
 		}
 
+		// The welcome names your own Store key, not always Q
+		const store = settings.shortcuts.store;
+		welcomeStoreOn.hidden = !store;
+		welcomeStoreOff.hidden = !!store;
+		welcomeStoreKey.textContent = store ? FormatShortcut( store, PLATFORM ) : '';
+
 		const view = RowView( page, settings );
 		const locked = shown.locked;
 
@@ -142,6 +151,7 @@
 			key.classList.toggle( 'warned', !!row.warning );
 			key.disabled = locked;
 			clear.disabled = locked || !row.canClear;
+			clear.classList.toggle( 'nothing', !row.canClear );
 			error.textContent = row.error;
 			error.hidden = !row.error;
 			warning.textContent = row.warning;

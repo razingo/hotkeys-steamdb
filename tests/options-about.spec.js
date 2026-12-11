@@ -4,7 +4,7 @@
 // The settings page's About tab, tabs, messages and welcome in a real page
 
 const { test, expect } = require( '@playwright/test' );
-const { OpenOptionsPage, SettingsWith, POPUP, STATUS_MS } = require( './helpers' );
+const { OpenOptionsPage, SettingsWith, Key, POPUP, STATUS_MS } = require( './helpers' );
 
 // What the details say, and how they're worded, is tested in diagnostics.node.spec.js. These check the page gathers them
 // from storage and that each way the clipboard can go is told to you.
@@ -184,7 +184,7 @@ test( 'opened after installing, the page welcomes you and says to reload a tab o
 		'Hover over a game on steamdb.info or the Steam store and press Q to open its store page.',
 		'If a key does nothing in a tab the browser had put to sleep, reload that tab.',
 		'Wishlist, Follow and Ignore need the SteamDB extension on steamdb.info, with your Steam account linked to SteamDB. On the Steam store they need you to be signed in.',
-	] );
+	], { useInnerText: true } );
 	await expect( welcome.getByRole( 'link', { name: 'SteamDB extension' } ) ).toHaveAttribute( 'href', 'https://github.com/SteamDatabase/BrowserExtension' );
 
 	await page.getByRole( 'button', { name: 'Close' } ).click();
@@ -193,6 +193,18 @@ test( 'opened after installing, the page welcomes you and says to reload a tab o
 
 	// ?welcome is gone from the address, so reloading doesn't bring it back
 	await expect( page ).toHaveURL( 'https://extension.test/options.html' );
+} );
+
+test( 'the welcome names your own Store key, and says so when the Store shortcut is off', async( { page } ) =>
+{
+	await OpenOptionsPage( page, { sync: { settings: SettingsWith( { shortcuts: { store: Key( 'Z' ) } } ) } }, '?welcome' );
+	const first = page.locator( '#welcome p' ).first();
+
+	await expect( first ).toHaveText( 'Hover over a game on steamdb.info or the Steam store and press Z to open its store page.', { useInnerText: true } );
+
+	// Changed while the welcome is showing: the sentence follows
+	await page.getByRole( 'button', { name: 'Turn off the Store shortcut' } ).click();
+	await expect( first ).toHaveText( 'The Store shortcut is turned off. Click it below and press a key to turn it on.', { useInnerText: true } );
 } );
 
 test( 'opened any other way, there is no welcome', async( { page } ) =>

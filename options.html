@@ -20,7 +20,7 @@
 	<main>
 		<section id="welcome" class="panel notice welcome" aria-labelledby="welcome-heading" hidden>
 			<h2 id="welcome-heading">Thanks for installing</h2>
-			<p>Hover over a game on steamdb.info or the Steam store and press <kbd>Q</kbd> to open its store page.</p>
+			<p id="welcome-store"><span id="welcome-store-on">Hover over a game on steamdb.info or the Steam store and press <kbd id="welcome-store-key">Q</kbd> to open its store page.</span><span id="welcome-store-off" hidden>The Store shortcut is turned off. Click it below and press a key to turn it on.</span></p>
 			<p class="muted small">If a key does nothing in a tab the browser had put to sleep, reload that tab.</p>
 			<p class="muted small">Wishlist, Follow and Ignore need the <a href="https://github.com/SteamDatabase/BrowserExtension" target="_blank" rel="noopener noreferrer">SteamDB extension</a> on steamdb.info, with your Steam account linked to SteamDB. On the Steam store they need you to be signed in.</p>
 			<button type="button" id="welcome-close" class="icon-button welcome-close" aria-label="Close" title="Close">&times;</button>
@@ -90,7 +90,7 @@
 			</section>
 
 			<div class="actions">
-				<button type="button" id="reset" class="btn-steam" title="Puts back the default shortcuts and settings, the cooldown too. Sync stays as it is.">Reset to defaults</button>
+				<button type="button" id="reset" class="btn-steam" data-wide="Click again to reset" title="Puts back the default shortcuts and settings, the cooldown too. Sync stays as it is.">Reset to defaults</button>
 			</div>
 		</div>
 

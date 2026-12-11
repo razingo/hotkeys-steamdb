@@ -183,12 +183,6 @@ var { DetectPlatform, PLATFORM, ModifierNames, FormatShortcut, BROWSER_SHORTCUTS
 		{ keys: 'Quote', does: 'quick find in links', when: ( p ) => p.firefox },
 	];
 
-	/**
-	 * The browser shortcut this would clash with, if any
-	 * @param {Shortcut|null} s
-	 * @param {Platform} [platform]
-	 * @returns {{keys: string, does: string, reserved?: boolean}|null}
-	 */
 	// Each entry's keys taken apart once, when the script loads: the key code and the modifiers it needs
 	const TAKEN_APART = BROWSER_SHORTCUTS.map( ( entry ) =>
 	{
@@ -197,6 +191,12 @@ var { DetectPlatform, PLATFORM, ModifierNames, FormatShortcut, BROWSER_SHORTCUTS
 		return { entry, code, mod: parts.includes( 'Mod' ), ctrl: parts.includes( 'Ctrl' ), alt: parts.includes( 'Alt' ), shift: parts.includes( 'Shift' ) };
 	} );
 
+	/**
+	 * The browser shortcut this would clash with, if any
+	 * @param {Shortcut|null} s
+	 * @param {Platform} [platform]
+	 * @returns {{keys: string, does: string, reserved?: boolean}|null}
+	 */
 	const BrowserShortcutFor = ( s, platform = PLATFORM ) =>
 	{
 		if( !s )
@@ -328,7 +328,7 @@ var { DetectPlatform, PLATFORM, ModifierNames, FormatShortcut, BROWSER_SHORTCUTS
 	 * Only active shortcuts count: one the rulebook refuses on this computer (say a Shift + Tab saved before 1.5.4)
 	 * does nothing, so the key reaches the page as usual. It stays stored, and the settings page shows why.
 	 * Warned ones stay active: a warning means it saves, but may not reach you.
-	 * Pass the verdicts when you have them; content.js works them out once per settings change.
+	 * Pass the verdicts when you have them; PressSession (key-press.js) works them out once per settings change.
 	 * @param {KeyboardEvent} e @param {Record<string, Shortcut|null>} shortcuts
 	 * @param {Record<string, {verdict: string}>} [verdicts] from JudgeSettings( shortcuts )
 	 */
