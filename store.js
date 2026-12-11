@@ -163,17 +163,21 @@ var { KeyLog, SettingsStore } = ( () =>
 		 */
 		const Start = ( { id, action, site } ) =>
 		{
+			// In a private window nothing is kept: Chrome shares the extension's storage with your normal windows, so the
+			// presses would stay after the window closed. The console still says what happened.
+			const keep = !ExtApi.extension?.inIncognitoContext;
+
 			return {
 				id,
-				record: ( result ) =>
+				record: async( result ) =>
 				{
 					console.debug( `${LOG_PREFIX} ${action} on ${site}: ${result}` );
-					return add( { id, time: new Date().toISOString(), site, action, result } );
+					return keep && add( { id, time: new Date().toISOString(), site, action, result } );
 				},
-				settle: ( result ) =>
+				settle: async( result ) =>
 				{
 					console.debug( `${LOG_PREFIX} ${action}: ${result} after all` );
-					return settle( id, result );
+					return keep && settle( id, result );
 				},
 			};
 		};

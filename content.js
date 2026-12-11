@@ -11,14 +11,16 @@
 
 ( () =>
 {
-	// Added once only. On a fresh install background.js adds this file to tabs that were already open; if the browser
-	// had done that too, a second copy would make every key press count twice.
-	if( globalThis.__popupHotkeysContent )
-	{
-		return;
-	}
-
-	globalThis.__popupHotkeysContent = true;
+	// One copy handles the keys, the newest. On install and on updates background.js adds this file to tabs that were
+	// already open, so a tab can have two: one the browser added too, or the old version's, cut off from the extension
+	// by the update (Q would open in front, settings changes wouldn't reach it, nothing would be kept for the bug report).
+	// Each copy puts its own mark here, which a newer copy in the same place replaces, and a copy acts only while the
+	// mark is still its own and its extension is still there. Chrome gives the old version's copy a place of its own,
+	// so there it's the second check that makes it stand aside. Nothing passes between the copies, so a page can't
+	// pretend to be one, and a page element named like the mark can't match it.
+	const mark = {};
+	globalThis.__popupHotkeysContent = mark;
+	const InCharge = () => globalThis.__popupHotkeysContent === mark && !!ExtApi.runtime?.id;
 
 	/** @type {Settings|null} null for the few milliseconds before they've loaded, and while they can't be read; keys are left alone then */
 	let settings = null;
@@ -153,8 +155,8 @@
 
 	document.addEventListener( 'keydown', ( e ) =>
 	{
-		// A page can fire its own key events. Only a key you pressed counts.
-		if( !e.isTrusted )
+		// A page can fire its own key events. Only a key you pressed counts, and only in the copy that's in charge.
+		if( !e.isTrusted || !InCharge() )
 		{
 			return;
 		}

@@ -5,7 +5,7 @@
 // No settings page and no clicking: each test calls the store and looks at what ended up in storage.
 
 const { test, expect } = require( '@playwright/test' );
-const { NodePage, Key, SettingsWith } = require( './helpers' );
+const { NodePage, Key, SettingsWith, OpenBackground, Install } = require( './helpers' );
 const { InstallFakeExtensionApi } = require( './fake-extension-api' );
 
 /** The store's scripts in Node, with the pretend extension storage. @param {{sync?: object, local?: object}} storage */
@@ -148,14 +148,14 @@ test.describe( 'a new install waiting for its synced settings', () =>
 
 	test( 'installing notes when, before the welcome opens; an update doesn\'t', async() =>
 	{
-		const page = NodePage( [ 'shared.js', 'background.js' ], { before: [ [ InstallFakeExtensionApi, {} ] ] } );
+		const page = OpenBackground();
 
-		await page.evaluate( () => window.__installedListeners.forEach( ( listener ) => listener( { reason: 'update', previousVersion: '1.0.0' } ) ) );
+		await Install( page, 'update' );
 		expect( ( await Stored( page ) ).local ).toEqual( {} );
 
 		const before = Date.now();
-		await page.evaluate( () => Promise.all( window.__installedListeners.map( ( listener ) => listener( { reason: 'install' } ) ) ) );
-		await expect.poll( () => page.evaluate( () => window.__createdTabs.length ) ).toBe( 1 );
+		await Install( page, 'install' );
+		expect( await page.evaluate( () => window.__createdTabs.length ) ).toBe( 1 );
 
 		const { syncWaitSince } = ( await Stored( page ) ).local;
 		expect( syncWaitSince ).toBeGreaterThanOrEqual( before );
@@ -528,11 +528,15 @@ test( 'a change that fails doesn\'t stop the next one', async() =>
 } );
 
 // The one check on a link before the Store shortcut opens it, in key-press.js and again in background.js
-test( 'only plain https links to the Steam store may be opened', async() =>
+test( 'only plain https links to a game, package or bundle on the Steam store may be opened', async() =>
 {
 	const page = await OpenStore( {} );
 	const links = [
 		'https://store.steampowered.com/app/730/', 'https://store.steampowered.com/app/730/?l=polish', 'HTTPS://STORE.STEAMPOWERED.COM/app/730/',
+		'https://store.steampowered.com/sub/54029/', 'https://store.steampowered.com/bundle/232/Valve_Complete_Pack/', 'https://store.steampowered.com/app/730',
+		'https://store.steampowered.com/', 'https://store.steampowered.com/account/', 'https://store.steampowered.com/login/?redir=app/730',
+		'https://store.steampowered.com/search/?term=app', 'https://store.steampowered.com/apps/730/', 'https://store.steampowered.com/app/',
+		'https://store.steampowered.com/app/abc/', 'https://store.steampowered.com/cart/app/730/',
 		'https://store.steampowered.com.evil.com/app/730/', 'https://store.steampowered.com@evil.com/app/730/', 'https://evil.com\\@store.steampowered.com/',
 		'https://user:pw@store.steampowered.com/app/730/', 'https://user@store.steampowered.com/', 'https://store.steampowered.com:8443/app/730/',
 		'http://store.steampowered.com/app/730/', 'javascript:alert(1)', 'data:text/html,hi', 'https://store.steampowered.com./app/730/',
@@ -541,7 +545,7 @@ test( 'only plain https links to the Steam store may be opened', async() =>
 
 	const allowed = await page.evaluate( ( links ) => links.map( ( link ) => IsSteamStoreLink( link ) ), links );
 
-	expect( allowed ).toEqual( [ true, true, true, ...Array( links.length - 3 ).fill( false ) ] );
+	expect( allowed ).toEqual( [ true, true, true, true, true, true, ...Array( links.length - 6 ).fill( false ) ] );
 } );
 
 test.describe( 'what was stored, made into settings', () =>

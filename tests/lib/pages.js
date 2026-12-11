@@ -13,13 +13,13 @@ const { InstallFakeExtensionApi } = require( '../fake-extension-api' );
 let builtManifest;
 const BuiltManifest = () => builtManifest ??= JSON.parse( fs.readFileSync( path.join( BUILT, 'manifest.json' ), 'utf8' ) );
 
-/** The content scripts the manifest runs on this address, in order */
+/** The content scripts the manifest runs on this address, in order, leaving out those it excludes here */
 const ContentScriptsFor = ( url ) =>
 {
 	const Matches = ( pattern ) => new RegExp( `^${pattern.replace( /[.?+^$()[\]{}|\\]/g, '\\$&' ).replaceAll( '*', '.*' )}$` ).test( url );
 
 	return BuiltManifest().content_scripts
-		.filter( ( entry ) => entry.matches.some( Matches ) )
+		.filter( ( entry ) => entry.matches.some( Matches ) && !( entry.exclude_matches ?? [] ).some( Matches ) )
 		.flatMap( ( entry ) => entry.js );
 };
 

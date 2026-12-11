@@ -46,21 +46,24 @@ test( 'content scripts load their helper scripts first, in order, and only run o
 	expect( script.js ).toEqual( [ 'shared.js', 'rulebook.js', 'store.js', 'hover-target.js', 'page-bridge.js', 'key-press.js', 'content.js' ] );
 	expect( script.matches ).toEqual( [ 'https://steamdb.info/*', 'https://store.steampowered.com/*' ] );
 
-	// Clicks Steam's javascript: links from the page's own context. Never on the pages where you sign in, pay or
-	// change your account: nothing there needs it, and less of the extension runs next to your password and card.
+	// Clicks Steam's javascript: links from the page's own context. Never on the pages where you sign in or up, pay, look
+	// at your cart, add funds or change your account: nothing there needs it, and less of the extension runs next to
+	// your password and card. steam-page-click.js checks the same list itself (NOT_ON), for a tab background.js adds it
+	// to while the tab moves to one of them.
 	expect( steamPageClick ).toEqual( {
 		matches: [ 'https://store.steampowered.com/*' ],
-		exclude_matches: [ 'https://store.steampowered.com/login/*', 'https://store.steampowered.com/checkout/*', 'https://store.steampowered.com/account/*' ],
+		exclude_matches: [ 'login', 'checkout', 'account', 'join', 'cart', 'steamaccount' ].map( ( page ) => `https://store.steampowered.com/${page}/*` ),
 		js: [ 'steam-page-click.js' ],
 		run_at: 'document_idle',
 		world: 'MAIN',
 	} );
 	expect( manifest.content_scripts ).toHaveLength( 2 );
+	expect( Read( 'steam-page-click.js' ) ).toContain( `const NOT_ON = [ ${steamPageClick.exclude_matches.map( ( pattern ) => `'${new URL( pattern ).pathname.replace( '*', '' )}'` ).join( ', ' )} ];` );
 	// storage for the settings and the key log. scripting only so background.js can add the content scripts to tabs
-	// that were already open on install (Chrome doesn't); it gives no access beyond the two sites above.
+	// that were already open on install and on updates (Chrome doesn't); it gives no access beyond the two sites above.
 	expect( manifest.permissions ).toEqual( [ 'storage', 'scripting' ] );
 	// The same two sites as host permissions, only so background.js can find tabs that were already open on install and
-	// add the content scripts to them: Chrome doesn't count content script sites for that. No other site, ever.
+	// on updates, and add the content scripts to them: Chrome doesn't count content script sites for that. No other site, ever.
 	expect( manifest.host_permissions ).toEqual( script.matches );
 } );
 

@@ -2,6 +2,30 @@
 
 What changed in each version. The newest is at the top.
 
+## 1.11.19
+
+### Changed
+
+- After an update, tabs that were already open get the new version right away, in Chrome too: the shortcuts follow your settings again, Q opens the store page in the background and presses are kept for the bug report, without reloading the tab. Coming from 1.11.18 or older, reload those tabs once, as before.
+- Q waits up to 5 seconds for its tab to open instead of 1, so right after a browser restart a slow start doesn't flash amber, and pressing Q again doesn't open the page twice.
+- Presses in private windows aren't kept for the bug report details.
+- Q only opens game, package and bundle pages on the Steam store.
+- The part that clicks inside Steam's own page no longer runs on the sign-up, cart and add-funds pages either.
+
+### Fixed
+
+- A page element with the right name could stop the part that clicks inside Steam's page from starting.
+- That part now ignores events that didn't come from one of your key presses.
+
+### For developers
+
+- `tests/background.node.spec.js` runs background.js in Node through the new `OpenBackground` and `Install( page, reason, previousVersion )` helpers; the install tests moved there from `store-opener.spec.js`.
+- The mock pages leave out a content script where the manifest's `exclude_matches` say so.
+- `tests/extension.spec.js` updates the real extension in place (Chrome's `Extensions.loadUnpacked`, with `--enable-unsafe-extension-debugging`) and checks open tabs run the new version once.
+- `PageBridge.STORE_ANSWER_MS` (5 s) is Q's wait, and `Follow` takes the wait as a third argument.
+- The fake extension API has `runtime.id` (gone with `contextInvalidated`), `sendThrows` and `incognito`.
+- The "custom shortcuts replace the defaults" test uses Shift + J, so it passes in Firefox on Windows too.
+
 ## 1.11.18
 
 ### Changed

@@ -160,17 +160,19 @@ var StoreRequest = ( url, background ) => ( { type: 'open-store', url, backgroun
 var IsStoreRequest = ( message ) => !!message && message.type === 'open-store';
 
 /**
- * Whether a link may be opened by the Store shortcut: only pages on the Steam store, over https, with no username,
- * password or port in the address. DecidePress (key-press.js) checks it before Store asks for a tab, and background.js
- * checks it again.
+ * Whether a link may be opened by the Store shortcut: only a game, package or bundle page on the Steam store
+ * (/app/, /sub/ or /bundle/ and its number), over https, with no username, password or port in the address. So a page
+ * can't make Q open anything else on the store, like your account. DecidePress (key-press.js) checks it before Store
+ * asks for a tab, and background.js checks it again.
  * @param {string} url
  */
 var IsSteamStoreLink = ( url ) =>
 {
 	try
 	{
-		const { protocol, hostname, username, password, port } = new URL( url );
-		return protocol === 'https:' && hostname === 'store.steampowered.com' && username === '' && password === '' && port === '';
+		const { protocol, hostname, username, password, port, pathname } = new URL( url );
+		return protocol === 'https:' && hostname === 'store.steampowered.com' && username === '' && password === '' && port === ''
+			&& /^\/(app|sub|bundle)\/\d+(\/|$)/.test( pathname );
 	}
 	catch
 	{

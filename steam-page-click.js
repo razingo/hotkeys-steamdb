@@ -21,13 +21,30 @@
 ( () =>
 {
 
-// Added once only: on a fresh install background.js adds this file to Steam tabs that were already open
-if( window.__popupHotkeysPageClick )
+// Never on the pages where you sign in or up, pay, look at your cart, add funds or change your account. The manifest
+// leaves them out (exclude_matches) and so does background.js when it adds this file to open tabs, but a tab can move to
+// one of them while that happens. tests/package-scripts.node.spec.js checks this list matches the manifest's.
+const NOT_ON = [ '/login/', '/checkout/', '/account/', '/join/', '/cart/', '/steamaccount/' ];
+
+if( NOT_ON.some( ( start ) => location.pathname.startsWith( start ) ) )
 {
 	return;
 }
 
-window.__popupHotkeysPageClick = true;
+// 1.11.18 and older mark the page with true, and never stand aside. Firefox may add this copy next to one of them after
+// an update, and both answering would count every press twice, so the old one keeps the page until it's reloaded.
+// A page element named like the mark isn't true, so it can't stop this script.
+if( window.__popupHotkeysPageClick === true )
+{
+	return;
+}
+
+// One copy answers, the newest. On install and on updates background.js adds this file to Steam tabs that were already
+// open, where the old version's copy may still be listening. Each copy puts its own mark on the page, and acts only
+// while the mark is still its own: a newer copy replaces it. A page element named like the mark can't match it.
+// Steam's own scripts could change it, but they could already do anything this script does.
+const mark = {};
+window.__popupHotkeysPageClick = mark;
 
 const Wait = ( ms ) => new Promise( ( resolve ) => setTimeout( resolve, ms ) );
 
@@ -184,11 +201,17 @@ for( const [ name, handle ] of Object.entries( HANDLERS ) )
 {
 	document.addEventListener( `hotkeys-steamdb:${name}`, ( e ) =>
 	{
-		// Read now: content.js takes the id off the element right after the event
+		// Read now: content.js takes the id off the element right after the event. An event without one isn't from
+		// content.js, and an older copy leaves it to the newest.
 		const press = PressOf( e.target );
 
+		if( !press?.id || window.__popupHotkeysPageClick !== mark )
+		{
+			return;
+		}
+
 		// If Steam changed something and a handler throws, say so at once instead of leaving the press unanswered
-		const Failed = () => press && Report( press, 'unavailable' );
+		const Failed = () => Report( press, 'unavailable' );
 
 		try
 		{

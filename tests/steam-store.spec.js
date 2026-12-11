@@ -2,7 +2,8 @@
 'use strict';
 
 const { test, expect } = require( '@playwright/test' );
-const { OpenWithContentScript, SettingsWith, KeyResults, FLASH, PAST_COOLDOWN_MS, ANSWER_MS, SCRIPT_GLOBALS, Clicks, KeysSeenByPage } = require( './helpers' );
+const path = require( 'node:path' );
+const { BUILT, OpenWithContentScript, SettingsWith, KeyResults, FLASH, PAST_COOLDOWN_MS, ANSWER_MS, SCRIPT_GLOBALS, Clicks, KeysSeenByPage } = require( './helpers' );
 const { SteamStorePage } = require( './pages/steam-game' );
 
 const URL = 'https://store.steampowered.com/app/730/CounterStrike_2/';
@@ -129,6 +130,87 @@ test( 'a handler that throws still answers "unavailable" at once', async( { page
 	}, ATTRIBUTES );
 
 	expect( heard ).toEqual( [ 'unavailable' ] );
+} );
+
+// Only content.js's own events carry a press id. Anything else on the page firing one of these names is ignored.
+test( 'an event without a press id does nothing and gets no answer', async( { page } ) =>
+{
+	await OpenWithContentScript( page, { url: URL, html: SteamStorePage() } );
+
+	const result = await page.evaluate( async() =>
+	{
+		let clicked = 0;
+		const element = document.createElement( 'button' );
+		element.addEventListener( 'click', () => clicked++ );
+		document.body.append( element );
+		const answers = [];
+
+		for( const answer of [ 'done', 'unavailable' ] )
+		{
+			document.addEventListener( `hotkeys-steamdb:${answer}:undefined`, () => answers.push( answer ) );
+			document.addEventListener( `hotkeys-steamdb:${answer}:`, () => answers.push( answer ) );
+		}
+
+		element.dispatchEvent( new CustomEvent( 'hotkeys-steamdb:click', { bubbles: true } ) );
+		element.dataset.hotkeysPress = '';
+		element.dispatchEvent( new CustomEvent( 'hotkeys-steamdb:click', { bubbles: true } ) );
+		await new Promise( ( resolve ) => setTimeout( resolve, 30 ) );
+		return { clicked, answers };
+	} );
+
+	expect( result ).toEqual( { clicked: 0, answers: [] } );
+} );
+
+/** Sends a wishlist click event as content.js would, and gives back the answers heard in a moment */
+const AnswersTo = ( page ) => page.evaluate( async() =>
+{
+	const element = document.createElement( 'button' );
+	document.body.append( element );
+	const answers = [];
+
+	for( const answer of [ 'done', 'unavailable' ] )
+	{
+		document.addEventListener( `hotkeys-steamdb:${answer}:press-1`, () => answers.push( answer ) );
+	}
+
+	element.dataset.hotkeysPress = 'press-1';
+	element.dataset.hotkeysWait = '50';
+	element.dispatchEvent( new CustomEvent( 'hotkeys-steamdb:click', { bubbles: true } ) );
+	await new Promise( ( resolve ) => setTimeout( resolve, 30 ) );
+	return answers;
+} );
+
+// Where you sign in or up, pay, look at your cart, add funds or change your account, nothing runs in Steam's own page
+for( const where of [ 'login/', 'checkout/', 'account/', 'join/', 'cart/', 'steamaccount/addfunds' ] )
+{
+	test( `the part in Steam's own page doesn't run on /${where}`, async( { page } ) =>
+	{
+		await OpenWithContentScript( page, { url: `https://store.steampowered.com/${where}`, html: SteamStorePage() } );
+
+		expect( await AnswersTo( page ) ).toEqual( [] );
+	} );
+}
+
+// background.js leaves those pages out when it adds the scripts to open tabs, but a tab can move to one meanwhile
+test( 'added to one of those pages anyway, the part in Steam\'s own page still does nothing', async( { page } ) =>
+{
+	await OpenWithContentScript( page, { url: 'https://store.steampowered.com/cart/', html: SteamStorePage() } );
+	await page.addScriptTag( { path: path.join( BUILT, 'steam-page-click.js' ) } );
+
+	expect( await AnswersTo( page ) ).toEqual( [] );
+} );
+
+// 1.11.18 and older mark the page with true and never stand aside. Firefox may add the new version's copy next to one
+// of them, and both clicking would count every press twice, so the new copy leaves the page to the old one.
+test( 'next to a copy from 1.11.18 or older, a new copy of the part in Steam\'s page stays out of the way', async( { page } ) =>
+{
+	const oldCopy = `<script>
+		window.__popupHotkeysPageClick = true;
+		document.addEventListener( 'hotkeys-steamdb:click', ( e ) => e.target.dispatchEvent( new CustomEvent( 'hotkeys-steamdb:done:' + e.target.dataset.hotkeysPress, { bubbles: true } ) ) );
+	</script>`;
+	await OpenWithContentScript( page, { url: URL, html: SteamStorePage() + oldCopy } );
+
+	expect( await AnswersTo( page ) ).toEqual( [ 'done' ] );
 } );
 
 // Say an old tab after an update, or an event renamed on one side only. It used to flash blue and say "done".
