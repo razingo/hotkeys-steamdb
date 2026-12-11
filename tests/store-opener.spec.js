@@ -107,9 +107,10 @@ test( 'background.js refuses other sites too, whoever asks', async( { page } ) =
 	expect( await CreatedTabs( page ) ).toEqual( [] );
 } );
 
-test( 'in a tab left open while the extension updated, the page opens directly, in front', async( { page } ) =>
+// Sending can throw when the extension can't be reached. Then the page opens it itself, which can only be in front.
+test( 'when the message to background.js can\'t be sent, the page opens directly, in front', async( { page } ) =>
 {
-	await Open( page, { storage: { contextInvalidated: true } } );
+	await Open( page, { storage: { sendThrows: true } } );
 	await page.keyboard.press( 'KeyQ' );
 
 	expect( await OpenedByPage( page ) ).toEqual( [ GAME ] );
@@ -129,60 +130,6 @@ test( 'when background.js\'s answer gets lost, nothing else opens: the tab may a
 
 	// Sent, then no answer: one press, one record
 	await expect.poll( () => KeyResults( page ) ).toEqual( [ 'store no-answer' ] );
-} );
-
-// The browser doesn't add the extension to tabs that were already open, so the first Q there does nothing
-test( 'installing opens the settings page with a welcome, and an update opens nothing', async( { page } ) =>
-{
-	await Open( page );
-
-	await page.evaluate( () => window.__installedListeners.forEach( ( listener ) => listener( { reason: 'update', previousVersion: '1.0.0' } ) ) );
-	expect( await CreatedTabs( page ) ).toEqual( [] );
-
-	await page.evaluate( () => window.__installedListeners.forEach( ( listener ) => listener( { reason: 'install' } ) ) );
-	await expect.poll( () => CreatedTabs( page ) ).toEqual( [ { url: 'https://extension.test/options.html?welcome' } ] );
-} );
-
-// Chrome only adds content scripts to pages loaded after installing, so the first Q in the tab you came from did nothing
-test( 'installing in Chrome adds the scripts to steamdb.info and Steam store tabs that were already open, and an update doesn\'t', async( { page } ) =>
-{
-	await Open( page );
-	await page.evaluate( () =>
-	{
-		window.__openTabs = [
-			{ id: 1, url: 'https://steamdb.info/charts/' },
-			{ id: 2, url: 'https://store.steampowered.com/app/730/' },
-			{ id: 3, url: 'https://example.com/' },
-			{ id: 4, url: 'https://store.steampowered.com/login/?redir=cart' },
-		];
-	} );
-
-	await page.evaluate( () => window.__installedListeners.forEach( ( listener ) => listener( { reason: 'update', previousVersion: '1.0.0' } ) ) );
-	expect( await page.evaluate( () => window.__injected ) ).toEqual( [] );
-
-	await page.evaluate( () => window.__installedListeners.forEach( ( listener ) => listener( { reason: 'install' } ) ) );
-	const files = [ 'shared.js', 'rulebook.js', 'store.js', 'hover-target.js', 'page-bridge.js', 'key-press.js', 'content.js' ];
-
-	await expect.poll( () => page.evaluate( () => window.__injected ) ).toEqual( [
-		{ target: { tabId: 1 }, files, world: 'ISOLATED' },
-		{ target: { tabId: 2 }, files, world: 'ISOLATED' },
-		// The sign-in page gets the listening scripts, but not the one that runs in Steam's own page
-		{ target: { tabId: 4 }, files, world: 'ISOLATED' },
-		{ target: { tabId: 2 }, files: [ 'steam-page-click.js' ], world: 'MAIN' },
-	] );
-} );
-
-test( 'in Firefox, which adds them to open tabs by itself, installing adds nothing', async( { page } ) =>
-{
-	await Open( page, { storage: { firefox: true } } );
-	await page.evaluate( () =>
-	{
-		window.__openTabs = [ { id: 1, url: 'https://steamdb.info/charts/' } ];
-		window.__installedListeners.forEach( ( listener ) => listener( { reason: 'install' } ) );
-	} );
-
-	await expect.poll( () => CreatedTabs( page ) ).toHaveLength( 1 );
-	expect( await page.evaluate( () => window.__injected ) ).toEqual( [] );
 } );
 
 // Added twice by mistake, the scripts would make every key press count twice

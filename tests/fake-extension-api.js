@@ -11,7 +11,9 @@
  * Messages the content script sends go to the real background.js, loaded into the same page by OpenWithContentScript,
  * and are also kept in window.__sentMessages. Tabs it opens end up in window.__createdTabs, as it asked for them
  * (the tab the message came from is id 7 at position 3). window.__writes counts storage writes.
- * With contextInvalidated, sendMessage throws like it does in a tab that was open while the extension updated.
+ * With contextInvalidated, the extension is gone, like it is for the old copy in a tab that was open while the
+ * extension updated: runtime has no id, and sendMessage throws. With sendThrows, only sendMessage throws. With
+ * incognito, the scripts run in a private window.
  * With replyLost, background.js gets the message but its answer never arrives. With firefox, runtime has
  * getBrowserInfo like Firefox's does. window.__refuseTabs makes tabs.create refuse, see there. tabs.query answers
  * with window.__openTabs, and scripting.executeScript calls are kept in window.__injected. contentScripts is the
@@ -23,7 +25,7 @@
  * - window.__readDelays = [ ms, ... ] holds back the next reads' answers (read now, answered later), one per read in order
  * window.__settingsReads counts reads of the settings whose answer has been handed over and acted on, so tests can
  * wait for the scripts to have their settings instead of waiting a fixed time.
- * @param {{sync?: object, local?: object, contextInvalidated?: boolean, replyLost?: boolean, firefox?: boolean, contentScripts?: object[]}} storage
+ * @param {{sync?: object, local?: object, contextInvalidated?: boolean, sendThrows?: boolean, incognito?: boolean, replyLost?: boolean, firefox?: boolean, contentScripts?: object[]}} storage
  */
 const InstallFakeExtensionApi = ( storage ) =>
 {
@@ -135,10 +137,12 @@ const InstallFakeExtensionApi = ( storage ) =>
 			local: Area( 'local' ),
 			onChanged: { addListener: ( listener ) => listeners.push( listener ) },
 		},
+		extension: { inIncognitoContext: !!storage.incognito },
 		runtime: {
+			...( !storage.contextInvalidated && { id: 'fakeextensionid' } ),
 			sendMessage: ( message ) =>
 			{
-				if( storage.contextInvalidated )
+				if( storage.contextInvalidated || storage.sendThrows )
 				{
 					throw new Error( 'Extension context invalidated.' );
 				}

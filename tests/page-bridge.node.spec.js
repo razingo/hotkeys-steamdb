@@ -379,6 +379,25 @@ test.describe( 'sending with the page\'s edges handed in', () =>
 		expect( edges.seen ).toEqual( [ 'amber', 'extension-said-no' ] );
 	} );
 
+	// After a browser restart or an update, the background script can take seconds to start. Q gives it 5 seconds, so a
+	// tab that opens late isn't shown as failed, and pressed again, opened twice. Steam's page answers in under one.
+	test( 'Q waits 5 seconds for background.js before giving up, and Steam\'s page gets 1 second', () =>
+	{
+		const Waits = () =>
+		{
+			const waits = [];
+			return { ...Edges(), waits, setTimer: ( run, ms ) => waits.push( ms ), dispatch: () => {} };
+		};
+
+		const store = Waits();
+		Store( store, () => new Promise( () => {} ) );
+		expect( store.waits ).toEqual( [ 5000 ] );
+
+		const page = Waits();
+		PageBridge.SendEvent( 'hotkeys-steamdb:click', { id: 'p4' }, page );
+		expect( page.waits ).toEqual( [ 1000 ] );
+	} );
+
 	test( 'OpenStore: when sending throws (the extension was updated under this tab) the page opens it directly', () =>
 	{
 		const edges = Edges();

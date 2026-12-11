@@ -324,15 +324,16 @@ test.describe( 'when no popup is open', () =>
 
 test.describe( 'settings', () =>
 {
+	// Shift + J, since no browser or system keeps it for itself (Ctrl + Shift + Q quits Firefox on Windows, say)
 	test( 'custom shortcuts replace the defaults', async( { page } ) =>
 	{
-		const settings = SettingsWith( { shortcuts: { wishlist: Key( 'Q', { ctrl: true, shift: true } ) } } );
+		const settings = SettingsWith( { shortcuts: { wishlist: Key( 'J', { shift: true } ) } } );
 		await OpenWithContentScript( page, { url: URL, html: SteamDbPage(), storage: { sync: { settings } } } );
 
 		await page.keyboard.press( 'KeyW' );
 		expect( ( await Clicks( page ) ).wishlist ).toBe( 0 );
 
-		await page.keyboard.press( 'Control+Shift+KeyQ' );
+		await page.keyboard.press( 'Shift+KeyJ' );
 		expect( ( await Clicks( page ) ).wishlist ).toBe( 1 );
 	} );
 
@@ -393,15 +394,19 @@ test.describe( 'settings', () =>
 		expect( ( await Clicks( page ) ).ignore ).toBe( 1 );
 	} );
 
-	test( 'after the extension updates, Q still opens the store page in tabs that were already open', async( { page } ) =>
+	// The old copy in a tab that was open while the extension updated can't reach the extension any more. background.js
+	// adds the new copy, which takes over, so the old one leaves every key alone (tests/extension.spec.js has both).
+	test( 'after the extension updates, the old copy in an open tab leaves the keys alone', async( { page } ) =>
 	{
-		// The old copy of the content script can't reach the extension any more, so it opens the page itself
 		await OpenWithContentScript( page, { url: URL, html: SteamDbPage(), storage: { contextInvalidated: true } } );
 		await page.evaluate( () => window.open = ( url ) => { window.__opened = url; } );
 
 		await page.keyboard.press( 'KeyQ' );
+		await page.keyboard.press( 'KeyW' );
 
-		expect( await page.evaluate( () => window.__opened ) ).toBe( 'https://store.steampowered.com/app/730/' );
+		expect( await page.evaluate( () => window.__opened ) ).toBeUndefined();
+		expect( ( await Clicks( page ) ).wishlist ).toBe( 0 );
+		expect( await KeysSeenByPage( page ) ).toEqual( [ 'KeyQ', 'KeyW' ] );
 	} );
 
 	// What a broken stored value becomes is tested in settings-store.node.spec.js. This checks the page still works on it.

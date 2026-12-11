@@ -40,8 +40,12 @@
 var PageBridge = ( () =>
 {
 	// Long enough for a capsule's menu to show its option, which takes up to half a second. After that, nobody's
-	// listening: an old tab after an update, say.
+	// listening.
 	const ANSWER_MS = 1000;
+
+	// How long Q waits for background.js to open the tab. Right after a browser restart or an update it can take
+	// seconds to start, and a tab that opens after Q gave up would open twice when Q is pressed again.
+	const STORE_ANSWER_MS = 5000;
 
 	// steam-page-click.js gives up this much sooner, so its "unavailable" always arrives before content.js stops
 	// waiting. content.js tells it with each event, since it can't load this file.
@@ -177,7 +181,8 @@ var PageBridge = ( () =>
 
 	/**
 	 * Follows one press while it waits for an answer, step by step, as stepOf (Step or StoreStep) decides: flashes
-	 * and settles the record when it says so, gives up after ANSWER_MS, and stops listening when it says to.
+	 * and settles the record when it says so, gives up after waitMs (ANSWER_MS, or STORE_ANSWER_MS for a store tab), and
+	 * stops listening when it says to.
 	 * An answer can come at any time: buttons and list rows answer before the event has even finished sending,
 	 * so an answer while sending is kept and goes along with { sent }.
 	 * The timers and what flashing and settling do are handed in, so the tests can run it with a pretend clock.
@@ -186,8 +191,9 @@ var PageBridge = ( () =>
 	 * @param {( phase: BridgePhase, event: object ) => BridgeStep} stepOf
 	 * @param {{flash: ( ok: boolean ) => void, settle: ( result: string ) => void, setTimer: ( run: () => void, ms: number ) => number, clearTimer: ( timer: number ) => void, finished?: () => void}} effects
 	 * finished is called once, when the press has its answer or has given up waiting
+	 * @param {number} [waitMs] how long to wait for the answer before giving up
 	 */
-	const Follow = ( stepOf, { flash, settle, setTimer, clearTimer, finished } ) =>
+	const Follow = ( stepOf, { flash, settle, setTimer, clearTimer, finished }, waitMs = ANSWER_MS ) =>
 	{
 		let phase = 'sending';
 		let timer = 0;
@@ -250,7 +256,7 @@ var PageBridge = ( () =>
 			}
 			else if( phase === 'waiting' && !wasWaiting )
 			{
-				timer = setTimer( () => Apply( { deadline: true } ), ANSWER_MS );
+				timer = setTimer( () => Apply( { deadline: true } ), waitMs );
 			}
 
 			return step;
@@ -295,17 +301,17 @@ var PageBridge = ( () =>
 	/**
 	 * Opens a Steam store page in a new tab, through background.js, which can put it next to this tab and in the
 	 * background. StoreStep decides what each outcome means: blue once a tab opened, amber when background.js says no
-	 * or doesn't answer (then nothing more is opened, since the tab may already be there).
+	 * or doesn't answer within STORE_ANSWER_MS (then nothing more is opened, since the tab may already be there).
 	 *
-	 * The extension gone: after an update, tabs that were already open keep running the old copy of content.js, which
-	 * can't reach the extension any more, and send throws right away (Chrome; Firefox stops old scripts). Then
-	 * openDirect opens it. A page can only open tabs in front, so "background tab" can't apply there.
+	 * Sending can throw when the extension can't be reached. Then openDirect opens it. A page can only open tabs in
+	 * front, so "background tab" can't apply there. (A copy left in a tab from before an update doesn't get this far:
+	 * content.js stands it aside, and the new copy background.js added takes the key.)
 	 * @param {StoreEdges} edges
 	 * @returns {string} the result for the record, as far as it's known now
 	 */
 	const OpenStore = ( edges ) =>
 	{
-		const waiting = Follow( StoreStep, edges );
+		const waiting = Follow( StoreStep, edges, STORE_ANSWER_MS );
 		let answer;
 
 		try
@@ -402,6 +408,7 @@ var PageBridge = ( () =>
 
 	return {
 		ANSWER_MS,
+		STORE_ANSWER_MS,
 		PAGE_WAIT_MS,
 		EVENTS: [ ...new Set( Object.values( HOW ).flatMap( ( { events } ) => Object.values( events ?? {} ) ) ) ],
 		HOWS: Object.keys( HOW ),

@@ -10,7 +10,7 @@ const fs = require( 'node:fs' );
 const os = require( 'node:os' );
 const path = require( 'node:path' );
 const { test, expect, chromium } = require( '@playwright/test' );
-const { BUILT } = require( './helpers' );
+const { BUILT, SettingsWith, PAST_COOLDOWN_MS } = require( './helpers' );
 const { SteamDbPage } = require( './pages/steamdb' );
 const { SteamStorePage } = require( './pages/steam-game' );
 const { SteamListPage } = require( './pages/steam-list' );
@@ -39,8 +39,10 @@ test.beforeEach( async() =>
 	extension = CopyExtension();
 	context = await chromium.launchPersistentContext( '', {
 		channel: 'chromium',
-		args: [ `--disable-extensions-except=${extension}`, `--load-extension=${extension}` ],
+		// The last one lets UpdateExtension load a new version over this one, as the browser does for an update
+		args: [ `--disable-extensions-except=${extension}`, `--load-extension=${extension}`, '--enable-unsafe-extension-debugging' ],
 	} );
+	updated = null;
 } );
 
 test.afterEach( async() =>
@@ -49,8 +51,41 @@ test.afterEach( async() =>
 	fs.rmSync( extension, { recursive: true, force: true } );
 } );
 
+/** @type {import('@playwright/test').Worker|null} the new version's background script, after UpdateExtension */
+let updated = null;
+
 /** The extension's background script */
-const Worker = async() => context.serviceWorkers()[ 0 ] ?? await context.waitForEvent( 'serviceworker' );
+const Worker = async() => updated ?? context.serviceWorkers()[ 0 ] ?? await context.waitForEvent( 'serviceworker' );
+
+/**
+ * Updates the extension in place to a newer version, with the same id, the way the browser does when the store has
+ * a new one: the copy's version goes up and Chrome loads it again. Waits for the new version's background script.
+ */
+const UpdateExtension = async() =>
+{
+	const file = path.join( extension, 'manifest.json' );
+	const manifest = JSON.parse( fs.readFileSync( file, 'utf8' ) );
+	const version = `${manifest.version}.1`;
+	fs.writeFileSync( file, JSON.stringify( { ...manifest, version }, null, '	' ) );
+
+	const cdp = await context.browser().newBrowserCDPSession();
+	await cdp.send( 'Extensions.loadUnpacked', { path: extension } );
+
+	const Running = async( worker ) => await worker.evaluate( () => chrome.runtime.getManifest().version ).catch( () => '' ) === version;
+
+	await expect.poll( async() =>
+	{
+		for( const worker of context.serviceWorkers() )
+		{
+			if( await Running( worker ) )
+			{
+				updated = worker;
+			}
+		}
+
+		return !!updated;
+	} ).toBe( true );
+};
 
 /**
  * What the bug report details recorded, "<action> <result>" for each press, read from the real browser's storage
@@ -213,6 +248,79 @@ test( 'the install step adds the content scripts to open tabs, and every key sti
 	// record says done, a second copy would have its own record by now, and its tab.
 	await expect.poll( async() => ( await Results() ).filter( ( result ) => result.startsWith( 'store ' ) ) ).toEqual( [ 'store done' ] );
 	expect( context.pages().length ).toBe( pages + 1 );
+} );
+
+// After an update, the tabs that were already open have the old copy, cut off from the extension: Q opened in front,
+// settings changes didn't reach it, nothing was kept for the bug report. background.js adds the new copy, which takes
+// over, and the old one stands aside, so every key still runs once.
+test( 'after an update, open tabs run the new version once, and follow settings changes', async() =>
+{
+	await context.route( 'https://steamdb.info/**', ( route ) => route.fulfill( { contentType: 'text/html', body: SteamDbPage() } ) );
+	await context.route( 'https://store.steampowered.com/app/**', ( route ) => route.fulfill( { contentType: 'text/html', body: SteamStorePage() } ) );
+	await context.route( 'https://store.steampowered.com/', ( route ) => route.fulfill( { contentType: 'text/html', body: '<title>Steam</title>' } ) );
+
+	const steamdb = await context.newPage();
+	await steamdb.goto( 'https://steamdb.info/charts/' );
+	const steam = await context.newPage();
+	await steam.goto( 'https://store.steampowered.com/app/730/CounterStrike_2/' );
+	await PressUntilClicked( steamdb, 'KeyW', 'wishlist' );
+	await PressUntilClicked( steam, 'KeyW', 'wishlist' );
+
+	await UpdateExtension();
+
+	// Wait for background.js to add the new copy to both tabs: the new version's scripts are there to see in the
+	// extension's own world for the page, which the old copy's world isn't
+	const worker = await Worker();
+	await expect.poll( () => worker.evaluate( async() =>
+	{
+		const tabs = await chrome.tabs.query( { url: [ 'https://steamdb.info/*', 'https://store.steampowered.com/*' ] } );
+		const found = await Promise.all( tabs.map( ( tab ) => chrome.scripting.executeScript( { target: { tabId: tab.id }, func: () => typeof SettingsStore } ) ) );
+		return found.map( ( [ { result } ] ) => result );
+	} ) ).toEqual( [ 'object', 'object' ] );
+
+	// One press is one click, on both sites: the old copy and the new one both clicking would count two. The new copy
+	// reads its settings first, so it's pressed until it works, and then three more times, past the cooldown each time.
+	const PressesCount = async( page, Clicks ) =>
+	{
+		const start = await Clicks();
+		await expect.poll( async() =>
+		{
+			await page.keyboard.press( 'KeyW' );
+			return Clicks();
+		} ).toBeGreaterThan( start );
+
+		const before = await Clicks();
+
+		for( let i = 0; i < 3; i++ )
+		{
+			await page.waitForTimeout( PAST_COOLDOWN_MS );
+			await page.keyboard.press( 'KeyW' );
+		}
+
+		await page.waitForTimeout( 500 );
+		expect( await Clicks() - before ).toBe( 3 );
+	};
+
+	await PressesCount( steamdb, () => steamdb.evaluate( () => window.clicks.wishlist ) );
+	await PressesCount( steam, () => steam.evaluate( () => window.clicks.wishlist + window.clicks.unwishlist ) );
+
+	// Q goes through the new version's background script: one tab, recorded as done. The old copy would open it itself.
+	const pages = context.pages().length;
+	await steamdb.keyboard.press( 'KeyQ' );
+	await expect.poll( () => context.pages().length ).toBe( pages + 1 );
+	await expect.poll( async() => ( await Results() ).filter( ( result ) => result.startsWith( 'store ' ) ) ).toEqual( [ 'store done' ] );
+	await steamdb.waitForTimeout( 500 );
+	expect( context.pages().length ).toBe( pages + 1 );
+
+	// A settings change reaches the old tab: with Wishlist turned off, W goes to the page
+	await worker.evaluate( ( settings ) => chrome.storage.sync.set( { settings } ), SettingsWith( { shortcuts: { wishlist: null } } ) );
+	const clicked = await steamdb.evaluate( () => window.clicks.wishlist );
+	await expect.poll( async() =>
+	{
+		await steamdb.keyboard.press( 'KeyW' );
+		return steamdb.evaluate( () => window.keysSeenByPage.includes( 'KeyW' ) );
+	} ).toBe( true );
+	expect( await steamdb.evaluate( () => window.clicks.wishlist ) ).toBe( clicked );
 } );
 
 // Chrome stops an extension's background script after about 30 seconds of quiet. The next Q has to wake it, and

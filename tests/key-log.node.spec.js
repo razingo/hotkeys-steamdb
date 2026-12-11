@@ -31,6 +31,22 @@ test.describe( 'KeyLog records', () =>
 		return { list: ( await KeyLog.read() ).map( ( r ) => `${r.action} ${r.result}${r.site === 'steamdb' ? ' (steamdb)' : ''}` ), writes: window.__writes };
 	}, presses );
 
+	// A private window shouldn't leave anything behind, and Chrome shares the extension's storage with your normal windows
+	test( 'presses in a private window are not kept, and write nothing', async() =>
+	{
+		const incognito = NodePage( [ 'shared.js', 'store.js' ], { before: [ [ InstallFakeExtensionApi, { incognito: true } ] ] } );
+
+		const after = await incognito.evaluate( async() =>
+		{
+			const press = KeyLog.Start( { id: 'press-1', action: 'store', site: 'steamdb' } );
+			await press.record( 'waiting' );
+			await press.settle( 'done' );
+			return { list: await KeyLog.read(), writes: window.__writes };
+		} );
+
+		expect( after ).toEqual( { list: [], writes: 0 } );
+	} );
+
 	test( 'a record has when, which site, which action and the result', async() =>
 	{
 		const [ record ] = await page.evaluate( async() =>

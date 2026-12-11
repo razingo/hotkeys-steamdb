@@ -110,16 +110,16 @@ Settings save immediately and apply to open tabs without reloading.
 
 ## Privacy
 
-The extension collects no data and sends no requests of its own. On Steam it only presses Steam's own buttons and menus, or uses the same options Steam's own menus use, so Steam sees the same requests as if you had clicked. A web page can't press your shortcuts for you: only keys you pressed count. Your shortcut settings are stored with your browser's extension storage. So are your last 10 shortcut presses and what came of them (when, on which of the two sites, which shortcut, and the result, with no links or games), only in this browser and never synced, for the bug report details on the About tab. **Clear the shortcut presses** there deletes them.
+The extension collects no data and sends no requests of its own. On Steam it only presses Steam's own buttons and menus, or uses the same options Steam's own menus use, so Steam sees the same requests as if you had clicked. A web page can't press your shortcuts for you: only keys you pressed count. Your shortcut settings are stored with your browser's extension storage. So are your last 10 shortcut presses and what came of them (when, on which of the two sites, which shortcut, and the result, with no links or games), only in this browser and never synced, for the bug report details on the About tab. **Clear the shortcut presses** there deletes them. Presses in private windows aren't kept.
 
-What a page on those two sites can notice: that a key you pressed was taken by a shortcut, and for that one press, which action it was and whether it flashed blue or amber. It can't see your settings, your other shortcuts or the presses kept for the bug report. The part that clicks inside Steam's own page doesn't run where you sign in, pay or change your account.
+What a page on those two sites can notice: that a key you pressed was taken by a shortcut, and for that one press, which action it was and whether it flashed blue or amber. A Steam store page can also tell that the extension is installed, without any press, because a small part of it runs inside Steam's own page to do the clicks. It can't see your settings, your other shortcuts or the presses kept for the bug report. That part doesn't run where you sign in, sign up, pay, look at your cart, add funds or change your account.
 
 Permissions:
 
 | Permission | Why |
 |------------|-----|
 | `storage` | Save your shortcut settings, and your last 10 shortcut presses for bug reports (this browser only) |
-| `scripting`, and host permissions for the same two sites | Only on a fresh install in Chrome: lets the shortcuts work in steamdb.info and Steam store tabs that were already open. Chrome needs host permissions to find those tabs. They cover only those two sites and add no install warning |
+| `scripting`, and host permissions for the same two sites | Only when the extension is installed or updated in Chrome: lets the shortcuts work in steamdb.info and Steam store tabs that were already open, with the new version right away after an update. Chrome needs host permissions to find those tabs. They cover only those two sites and add no install warning |
 | Content script on `https://steamdb.info/*` | Listen for the shortcuts on SteamDB pages |
 | Content script on `https://store.steampowered.com/*` | Listen for the shortcuts on Steam store pages |
 
