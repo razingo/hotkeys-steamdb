@@ -7,9 +7,9 @@
  * A Steam store game page, built like Steam's own markup: each button comes as an inactive and an active
  * version (e.g. "Follow" and "Following"), and only one of them is shown.
  * Like on Steam, the Wishlist buttons are javascript: links, which content scripts can't run by clicking them.
- * @param {{signedIn?: boolean, wishlisted?: boolean, following?: boolean, ignored?: boolean}} [options]
+ * @param {{signedIn?: boolean, wishlisted?: boolean, following?: boolean, ignored?: boolean, owned?: boolean}} [options]
  */
-const SteamStorePage = ( { signedIn = true, wishlisted = false, following = false, ignored = false } = {} ) =>
+const SteamStorePage = ( { signedIn = true, wishlisted = false, following = false, ignored = false, owned = false } = {} ) =>
 {
 	const hide = ( hidden ) => hidden ? 'style="display: none"' : '';
 
@@ -19,13 +19,16 @@ const SteamStorePage = ( { signedIn = true, wishlisted = false, following = fals
 			<div class="btnv6_blue_hoverfade btn_medium queue_btn_active" ${hide( !active )} onclick="clicks.un${name}++"><span>${activeLabel}</span></div>
 		</div>`;
 
-	const actions = signedIn ? `
+	// An owned game has no Wishlist button at all, like on the real page
+	const wishlistAreas = owned ? '' : `
 		<div id="add_to_wishlist_area" ${hide( wishlisted )}>
 			<a class="btnv6_blue_hoverfade btn_medium" href="javascript:void( clicks.wishlist++ )"><span>Add to your wishlist</span></a>
 		</div>
 		<div id="add_to_wishlist_area_success" ${hide( !wishlisted )}>
 			<a class="btnv6_blue_hoverfade btn_medium queue_btn_active" href="javascript:void( clicks.unwishlist++ )"><span>On Wishlist</span></a>
-		</div>
+		</div>`;
+
+	const actions = signedIn ? `${wishlistAreas}
 		${Pair( 'follow', following, 'Follow', 'Following' )}
 		<div class="queue_control_button queue_btn_ignore">
 			<button class="btnv6_blue_hoverfade btn_medium queue_btn_inactive" ${hide( ignored )} onclick="clicks.ignore++"><span>Ignore</span></button>
@@ -45,6 +48,7 @@ const SteamStorePage = ( { signedIn = true, wishlisted = false, following = fals
 	return `<!doctype html>
 		<title>Counter-Strike 2 on Steam</title>
 		<header><a class="menuitem" href="https://store.steampowered.com/wishlist/">Wishlist</a> <input id="store_nav_search_term"></header>
+		<div id="appHubAppName" class="apphub_AppName">Counter-Strike 2</div>
 		<div class="queue_actions_ctn">${actions}</div>
 		<script>
 			window.clicks = { wishlist: 0, unwishlist: 0, follow: 0, unfollow: 0, ignore: 0, unignore: 0, ignoreElsewhere: 0 };

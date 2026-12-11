@@ -105,7 +105,7 @@ test( 'steam-page-click.js answers every event page-bridge.js can send, named af
 } );
 
 // Steam changing something can make a handler throw. The press still gets its answer straight away.
-test( 'a handler that throws still answers "unavailable" at once', async( { page } ) =>
+test( 'a handler that throws still answers "script-error" at once', async( { page } ) =>
 {
 	await OpenWithContentScript( page, { url: URL, html: SteamStorePage() } );
 	const { ATTRIBUTES } = SCRIPT_GLOBALS.PageBridge;
@@ -117,7 +117,7 @@ test( 'a handler that throws still answers "unavailable" at once', async( { page
 		document.body.append( element );
 		const answers = [];
 
-		for( const answer of [ 'done', 'unavailable' ] )
+		for( const answer of [ 'done', 'unavailable', 'script-error' ] )
 		{
 			document.addEventListener( `hotkeys-steamdb:${answer}:press-throws`, () => answers.push( answer ) );
 		}
@@ -129,7 +129,7 @@ test( 'a handler that throws still answers "unavailable" at once', async( { page
 		return answers;
 	}, ATTRIBUTES );
 
-	expect( heard ).toEqual( [ 'unavailable' ] );
+	expect( heard ).toEqual( [ 'script-error' ] );
 } );
 
 // Only content.js's own events carry a press id. Anything else on the page firing one of these names is ignored.
@@ -277,6 +277,37 @@ test( 'T is left alone when there\'s no Ignore button', async( { page } ) =>
 	expect( await KeysSeenByPage( page ) ).toEqual( [ 'KeyT' ] );
 } );
 
+// Signed out, or Steam changing its page: a game page with none of its buttons. The key says so in the bug report
+// details, and the game's title flashes amber so it's clear the key was heard, with the layout in the record.
+test( 'a game page with none of its buttons: the title flashes amber and the press says why', async( { page } ) =>
+{
+	await OpenWithContentScript( page, { url: URL, html: SteamStorePage( { signedIn: false } ) } );
+	await page.keyboard.press( 'KeyW' );
+
+	await expect( page.locator( '#appHubAppName' ) ).toHaveCSS( 'outline-color', FLASH.nothingDone );
+	await expect.poll( () => KeyResults( page ) ).toEqual( [ 'wishlist no-game-buttons' ] );
+	expect( await KeysSeenByPage( page ) ).toEqual( [ 'KeyW' ] );
+} );
+
+// The record carries where on the page it happened and the page's language, so a bug report can say which layout failed
+test( 'the press\'s record has the layout and the page language', async( { page } ) =>
+{
+	await OpenWithContentScript( page, { url: URL, html: SteamStorePage().replace( '<!doctype html>', '<!doctype html><html lang="pl">' ) } );
+	await page.keyboard.press( 'KeyW' );
+
+	await expect.poll( () => KeyResults( page ) ).toEqual( [ 'wishlist done' ] );
+	expect( await page.evaluate( () => window.__storage.local.recentKeys[ 0 ] ) ).toMatchObject( { layout: 'game-page', lang: 'pl' } );
+} );
+
+test( 'a game page with some buttons but not this one flashes the title and stays not-here', async( { page } ) =>
+{
+	await OpenWithContentScript( page, { url: URL, html: SteamStorePage( { wishlisted: false, owned: true } ) } );
+	await page.keyboard.press( 'KeyW' );
+
+	await expect( page.locator( '#appHubAppName' ) ).toHaveCSS( 'outline-color', FLASH.nothingDone );
+	await expect.poll( () => KeyResults( page ) ).toEqual( [ 'wishlist not-here' ] );
+} );
+
 test( 'Q is left alone: you\'re already on the store page', async( { page } ) =>
 {
 	await OpenWithContentScript( page, { url: URL, html: SteamStorePage() } );
@@ -290,7 +321,7 @@ test( 'Q is left alone: you\'re already on the store page', async( { page } ) =>
 
 	// Nothing flashes: 1.10.0 flashed the Wishlist button amber here, as if wishlisting had failed
 	await expect.poll( () => KeyResults( page ) ).toEqual( [ 'store not-here' ] );
-	await expect( page.locator( '.queue_actions_ctn [style*="outline"]' ) ).toHaveCount( 0 );
+	await expect( page.locator( '.queue_actions_ctn [style*="outline"], #appHubAppName[style*="outline"]' ) ).toHaveCount( 0 );
 } );
 
 test( 'keys are ignored while typing in Steam\'s search box', async( { page } ) =>

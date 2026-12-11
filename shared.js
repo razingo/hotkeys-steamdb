@@ -196,6 +196,7 @@ var KEY_RESULT_KINDS = {
 	'composing': { by: [ 'gate' ] },
 	'steam-off': { by: [ 'press' ], run: 'site' },
 	'no-target': { by: [ 'press' ] },
+	'no-game-buttons': { by: [ 'press' ] },
 	'not-here': { by: [ 'press' ], run: 'site-and-key' },
 	'cooldown': { by: [ 'press' ] },
 	'not-a-store-link': { by: [ 'press' ] },
@@ -205,6 +206,7 @@ var KEY_RESULT_KINDS = {
 	'no-answer': { by: [ 'bridge' ] },
 	'extension-said-no': { by: [ 'bridge' ] },
 	'opened-directly': { by: [ 'bridge' ] },
+	'steam-failed': { by: [ 'bridge' ] },
 };
 
 /** @returns {Settings} */

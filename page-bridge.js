@@ -26,10 +26,10 @@
  * @typedef {'sending'|'waiting'|'timed-out'|'answered'} BridgePhase
  * @typedef {{sent: true, answer?: 'done'|'unavailable'} | {answer: 'done'|'unavailable'} | {deadline: true}} BridgeEvent
  *   sent: the event has been sent, with the answer if it came while sending. deadline: ANSWER_MS have passed.
- * @typedef {{phase: BridgePhase, record?: string, settle?: string, flash?: boolean, stop?: true, stopAfter?: number}} BridgeStep
+ * @typedef {{phase: BridgePhase, record?: string, settle?: string, why?: string, flash?: boolean, stop?: true, stopAfter?: number}} BridgeStep
  *   record: the result to record now (only once sent). settle: the result to correct the record to.
- *   flash: flash now, true for done (blue) and false for nothing done (amber). No flash for a late correction,
- *   so the game doesn't flash twice. stop: stop listening for answers now. stopAfter: listen this many ms more,
+ *   why: when the page couldn't do it, which part was missing (PAGE_WHYS), for the key log. flash: flash now, true for
+ *   done (blue) and false for nothing done (amber). No flash for a late correction, so the game doesn't flash twice. stop: stop listening for answers now. stopAfter: listen this many ms more,
  *   for a late answer to correct the record, then stop.
  *
  * The store opener goes the same way, with background.js's answer to "open this store page":
@@ -42,6 +42,11 @@ var PageBridge = ( () =>
 	// Long enough for a capsule's menu to show its option, which takes up to half a second. After that, nobody's
 	// listening.
 	const ANSWER_MS = 1000;
+
+	// How long W and R wait for Steam's own wishlist and ignore functions (store lists and boxes). They answer when Steam's
+	// server does, which is usually quick but has no limit: Steam gives them no timeout, so one that never calls back
+	// is amber and "no answer" after this. A late "yes" still corrects the record.
+	const STEAM_ANSWER_MS = 5000;
 
 	// How long Q waits for background.js to open the tab. Right after a browser restart or an update it can take
 	// seconds to start, and a tab that opens after Q gave up would open twice when Q is pressed again.
@@ -58,11 +63,12 @@ var PageBridge = ( () =>
 	//  - events: for send, the event that does each action this way, or '*' when one event does any action. The action
 	//    is in the event's name because extra event data from the extension needs special handling in Firefox. An
 	//    action that's missing has no event (a capsule's menu has no "Played elsewhere", say).
+	//  - answerMs: for send, how long content.js waits for the answer (ANSWER_MS unless it says more)
 	const HOW = {
 		'open': { run: 'open' },
 		'click': { run: 'click' },
 		'page-click': { run: 'send', events: { '*': 'hotkeys-steamdb:click' } },
-		'toggle': { run: 'send', events: { wishlist: 'hotkeys-steamdb:toggle-wishlist', ignore: 'hotkeys-steamdb:toggle-ignore' } },
+		'toggle': { run: 'send', events: { wishlist: 'hotkeys-steamdb:toggle-wishlist', ignore: 'hotkeys-steamdb:toggle-ignore' }, answerMs: STEAM_ANSWER_MS },
 		'capsule': { run: 'send', events: { wishlist: 'hotkeys-steamdb:capsule-wishlist', ignore: 'hotkeys-steamdb:capsule-ignore' } },
 	};
 
@@ -70,7 +76,7 @@ var PageBridge = ( () =>
 	 * What to do for this action done this way: open, click, or send. For send, the event that does it in Steam's
 	 * page, or undefined when steam-page-click.js has none. A way nobody knows is a send with no event.
 	 * @param {string} how from the hover target @param {string} action
-	 * @returns {{run: 'open'|'click'|'send', event?: string}}
+	 * @returns {{run: 'open'|'click'|'send', event?: string, answerMs?: number}}
 	 */
 	const WayOf = ( how, action ) =>
 	{
@@ -81,7 +87,7 @@ var PageBridge = ( () =>
 			return { run: way.run };
 		}
 
-		return { run: 'send', event: way?.events[ action ] ?? way?.events[ '*' ] };
+		return { run: 'send', event: way?.events[ action ] ?? way?.events[ '*' ], answerMs: way?.answerMs ?? ANSWER_MS };
 	};
 
 	// Every result a step can record or settle
@@ -92,10 +98,22 @@ var PageBridge = ( () =>
 		noAnswer: 'no-answer',
 		extensionSaidNo: 'extension-said-no',
 		openedDirectly: 'opened-directly',
+		steamFailed: 'steam-failed',
 	};
 
-	/** What each answer from the page means for the record */
-	const PAGE_ANSWERS = { done: RESULTS.done, unavailable: RESULTS.pageUnavailable };
+	/**
+	 * What each answer from the page means for the record: the result, and for a page that couldn't do it, which part
+	 * was missing. 'unavailable' says nothing more: it's what steam-page-click.js before 1.11.20 answers, and an old copy
+	 * can stay in a Firefox tab until it's reloaded.
+	 */
+	const PAGE_ANSWERS = {
+		'done': { result: RESULTS.done },
+		'unavailable': { result: RESULTS.pageUnavailable },
+		'failed': { result: RESULTS.steamFailed },
+		'no-menu-button': { result: RESULTS.pageUnavailable, why: 'no-menu-button' },
+		'no-option': { result: RESULTS.pageUnavailable, why: 'no-option' },
+		'script-error': { result: RESULTS.pageUnavailable, why: 'script-error' },
+	};
 
 	/**
 	 * The page's answer to one press, named after it, so an answer can only settle the press it's for.
@@ -121,7 +139,7 @@ var PageBridge = ( () =>
 	 * machine, and only what an answer means differs: Meaning( answer ) gives the result to record and whether it
 	 * counts as done (a blue flash). A lost answer, or none in time, opens nothing more for a store tab, since it may be
 	 * open already, and blue always means it happened.
-	 * @param {( answer: any ) => {result: string, ok: boolean}} Meaning
+	 * @param {( answer: any ) => {result: string, ok: boolean, why?: string}} Meaning
 	 * @returns {( phase: BridgePhase, event: BridgeEvent | StoreEvent ) => BridgeStep}
 	 */
 	const Machine = ( Meaning ) => ( phase, event ) =>
@@ -139,14 +157,14 @@ var PageBridge = ( () =>
 				return { phase: 'waiting', record: RESULTS.waiting };
 			}
 
-			const { result, ok } = Meaning( event.answer );
-			return { phase: 'answered', record: result, flash: ok, stop: true };
+			const { result, ok, why } = Meaning( event.answer );
+			return { phase: 'answered', record: result, ...( why && { why } ), flash: ok, stop: true };
 		}
 
 		if( phase === 'waiting' && 'answer' in event )
 		{
-			const { result, ok } = Meaning( event.answer );
-			return { phase: 'answered', settle: result, flash: ok, stop: true };
+			const { result, ok, why } = Meaning( event.answer );
+			return { phase: 'answered', settle: result, ...( why && { why } ), flash: ok, stop: true };
 		}
 
 		if( phase === 'waiting' && 'lost' in event )
@@ -162,7 +180,8 @@ var PageBridge = ( () =>
 		// It worked (or didn't) after all: the record says so, without another flash
 		if( phase === 'timed-out' && 'answer' in event )
 		{
-			return { phase: 'answered', settle: Meaning( event.answer ).result, stop: true };
+			const { result, why } = Meaning( event.answer );
+			return { phase: 'answered', settle: result, ...( why && { why } ), stop: true };
 		}
 
 		if( phase === 'timed-out' && 'lost' in event )
@@ -174,7 +193,7 @@ var PageBridge = ( () =>
 	};
 
 	/** Steam's page answered done, or said it couldn't ('unavailable') */
-	const Step = Machine( ( answer ) => ( { result: PAGE_ANSWERS[ answer ], ok: answer === 'done' } ) );
+	const Step = Machine( ( answer ) => ( { ...PAGE_ANSWERS[ answer ], ok: answer === 'done' } ) );
 
 	/** background.js answered: it opened the tab, or said no */
 	const StoreStep = Machine( ( answer ) => ( { result: answer.success ? RESULTS.done : RESULTS.extensionSaidNo, ok: !!answer.success } ) );
@@ -189,7 +208,7 @@ var PageBridge = ( () =>
 	 *  - Apply( event ): the next thing that happened. Returns the step, whose record is what to record now.
 	 *  - OnStop( cleanUp ): called once it stops listening.
 	 * @param {( phase: BridgePhase, event: object ) => BridgeStep} stepOf
-	 * @param {{flash: ( ok: boolean ) => void, settle: ( result: string ) => void, setTimer: ( run: () => void, ms: number ) => number, clearTimer: ( timer: number ) => void, finished?: () => void}} effects
+	 * @param {{flash: ( ok: boolean ) => void, settle: ( result: string, why?: string ) => void, setTimer: ( run: () => void, ms: number ) => number, clearTimer: ( timer: number ) => void, finished?: () => void}} effects
 	 * finished is called once, when the press has its answer or has given up waiting
 	 * @param {number} [waitMs] how long to wait for the answer before giving up
 	 */
@@ -235,7 +254,7 @@ var PageBridge = ( () =>
 
 			if( step.settle )
 			{
-				settle( step.settle );
+				settle( step.settle, step.why );
 			}
 
 			// The press has its answer, or gave up waiting (a late answer after that only corrects the record): once only
@@ -268,7 +287,7 @@ var PageBridge = ( () =>
 	/**
 	 * What Follow needs, and the page's own edges for sending an action to Steam's page (SendEvent) or opening a
 	 * store tab (OpenStore). content.js hands in the real ones, the tests pretend ones.
-	 * @typedef {{flash: ( ok: boolean ) => void, settle: ( result: string ) => void, setTimer: ( run: () => void, ms: number ) => number, clearTimer: ( timer: number ) => void, finished?: () => void}} FollowEdges
+	 * @typedef {{flash: ( ok: boolean ) => void, settle: ( result: string, why?: string ) => void, setTimer: ( run: () => void, ms: number ) => number, clearTimer: ( timer: number ) => void, finished?: () => void}} FollowEdges
 	 * @typedef {FollowEdges & {listen: ( type: string, handler: () => void ) => () => void, dispatch: ( name: string, attributes: Record<string, string> ) => void}} SendEdges
 	 * @typedef {FollowEdges & {send: () => Promise<{success?: boolean}|undefined>|undefined, openDirect: () => void}} StoreEdges
 	 */
@@ -283,11 +302,13 @@ var PageBridge = ( () =>
 	 * (AnswerEvent), and listen( type, handler ) gives back a way to stop listening. Buttons and list rows answer
 	 * before dispatch has finished.
 	 * @param {string} name the event, from WayOf @param {{id: string}} press @param {SendEdges} edges
-	 * @returns {string} the result for the record as far as it's known now: done, page-unavailable or waiting
+	 * @param {number} [answerMs] how long to wait for the answer (WayOf says)
+	 * @returns {BridgeStep} what to record as far as it's known now: record is done, steam-failed, page-unavailable
+	 *   (with why) or waiting
 	 */
-	const SendEvent = ( name, press, edges ) =>
+	const SendEvent = ( name, press, edges, answerMs = ANSWER_MS ) =>
 	{
-		const waiting = Follow( Step, edges );
+		const waiting = Follow( Step, edges, answerMs );
 
 		for( const answer of Object.keys( PAGE_ANSWERS ) )
 		{
@@ -295,7 +316,7 @@ var PageBridge = ( () =>
 		}
 
 		edges.dispatch( name, { [ ATTRIBUTES.press ]: press.id, [ ATTRIBUTES.wait ]: String( PAGE_WAIT_MS ) } );
-		return waiting.Apply( { sent: true } ).record;
+		return waiting.Apply( { sent: true } );
 	};
 
 	/**
@@ -338,11 +359,12 @@ var PageBridge = ( () =>
 	 *  - hold: keeps the key from the page (left out when there's no key event to hold, like a press that waited)
 	 *  - started( answered ): the cooldown starts; answered says an answer will come later (follow's finished is called then).
 	 *    flash( element, ok ) and warn(): what the plan asks to show and say.
-	 *  - start(): begins the press's record, giving back { id, record, settle }
+	 *  - start(): begins the press's record, giving back { id, record, settle }, each taking the result and, for a page that
+	 *    couldn't do it, why
 	 *  - follow( press, element ) and page( element ): the edges for OpenStore and SendEvent
 	 *  - sendStore( url, background ), openDirect( url ) and click( element ): asking background.js, opening a tab, a SteamDB click
 	 * @typedef {{hold?: () => void, started: ( answered: boolean ) => void, flash: ( element: HTMLElement, ok: boolean ) => void, warn: () => void,
-	 *   start: () => {id: string, record: ( result: string ) => void, settle: ( result: string ) => void},
+	 *   start: () => {id: string, record: ( result: string, why?: string ) => void, settle: ( result: string, why?: string ) => void},
 	 *   follow: ( press: object, element: HTMLElement ) => FollowEdges, page: ( element: HTMLElement ) => {listen: SendEdges['listen'], dispatch: SendEdges['dispatch']},
 	 *   sendStore: ( url: string, background: boolean ) => Promise<{success?: boolean}>|undefined, openDirect: ( url: string ) => void, click: ( element: HTMLElement ) => void}} PerformEdges
 	 */
@@ -402,12 +424,14 @@ var PageBridge = ( () =>
 		}
 		else
 		{
-			press.record( SendEvent( run.send, press, { ...edges.follow( press, run.flash ), ...edges.page( run.element ) } ) );
+			const sent = SendEvent( run.send, press, { ...edges.follow( press, run.flash ), ...edges.page( run.element ) }, run.answerMs );
+			press.record( sent.record, sent.why );
 		}
 	};
 
 	return {
 		ANSWER_MS,
+		STEAM_ANSWER_MS,
 		STORE_ANSWER_MS,
 		PAGE_WAIT_MS,
 		EVENTS: [ ...new Set( Object.values( HOW ).flatMap( ( { events } ) => Object.values( events ?? {} ) ) ) ],

@@ -209,6 +209,9 @@ test.describe( 'capsules', () =>
 
 		await page.hover( '.box-screenshot' );
 		await page.keyboard.press( 'KeyW' );
+
+		// Steam's own functions answer when Steam's server does, which the mock does after 300 ms
+		await page.clock.runFor( 300 );
 		await expect.poll( () => KeyResults( page ) ).toEqual( [ 'wishlist done' ] );
 		await expect( game ).toHaveCSS( 'outline-color', FLASH.done );
 

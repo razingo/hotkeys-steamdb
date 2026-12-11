@@ -73,7 +73,9 @@ var { KeyLog, SettingsStore } = ( () =>
 	 * page couldn't do it), that same record is settled with the reason instead of a second one being added. A run of
 	 * shortcut keys pressed while typing in a text box becomes one "typing" record, so typing a search can't push the
 	 * press you want to report out of the list.
-	 * @typedef {{id: string, time: string, site: 'steam'|'steamdb', action: string, result: string}} KeyRecord
+	 * layout, why and lang are for the bug report and only there when known: where on the page it happened (popup, game-page,
+	 * list-row, box, capsule or tile), which part was missing when the page couldn't do it, and the page's language.
+	 * @typedef {{id: string, time: string, site: 'steam'|'steamdb', action: string, result: string, layout?: string, why?: string, lang?: string}} KeyRecord
 	 *   result is one of the names in KEY_RESULT_KINDS (shared.js)
 	 */
 	const KeyLog = ( () =>
@@ -111,11 +113,22 @@ var { KeyLog, SettingsStore } = ( () =>
 		/**
 		 * The list after settling one record with what finally happened. Gone already (pushed out): the very same list,
 		 * so nothing is written.
-		 * @param {KeyRecord[]} recent @param {string} id @param {string} result @returns {KeyRecord[]}
+		 * @param {KeyRecord[]} recent @param {string} id @param {string} result @param {string} [why] @returns {KeyRecord[]}
 		 */
-		const SettleIn = ( recent, id, result ) => recent.some( ( record ) => record.id === id )
-			? recent.map( ( record ) => record.id === id ? { ...record, result } : record )
+		const SettleIn = ( recent, id, result, why ) => recent.some( ( record ) => record.id === id )
+			? recent.map( ( record ) => record.id === id ? { ...WithoutWhy( record ), result, ...( KnownWord( why ) && { why } ) } : record )
 			: recent;
+
+		// The extras are short plain words: layouts and reasons are lower-case words with dashes, a language is a code such as pl
+		// or pt-BR. Anything else is left out, so a page's own text (the language comes from the page) can't reach the report.
+		const KnownWord = ( word ) => typeof word === 'string' && /^[a-z][a-z-]{0,31}$/.test( word );
+		const KnownLang = ( lang ) => typeof lang === 'string' && /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})?$/.test( lang );
+		/** @param {KeyRecord} record @returns {KeyRecord} */
+		const WithoutWhy = ( record ) =>
+		{
+			const { why, ...rest } = record;
+			return rest;
+		};
 
 		// One change at a time, so a press and its late failure can't overwrite each other
 		const inTurn = InTurn();
@@ -130,6 +143,7 @@ var { KeyLog, SettingsStore } = ( () =>
 			// line to the bug report.
 			return Array.isArray( stored )
 				? stored.filter( ( record ) => record && [ 'time', 'site', 'action', 'result' ].every( ( field ) => PlainText( record[ field ] ) ) )
+					.map( ( { layout, why, lang, ...record } ) => ( { ...record, ...( KnownWord( layout ) && { layout } ), ...( KnownWord( why ) && { why } ), ...( KnownLang( lang ) && { lang } ) } ) )
 				: [];
 		};
 
@@ -151,17 +165,19 @@ var { KeyLog, SettingsStore } = ( () =>
 		/** @param {KeyRecord} record */
 		const add = ( record ) => Change( ( recent ) => AddTo( recent, record ) );
 
-		/** @param {string} id @param {string} result */
-		const settle = ( id, result ) => Change( ( recent ) => SettleIn( recent, id, result ) );
+		/** @param {string} id @param {string} result @param {string} [why] */
+		const settle = ( id, result, why ) => Change( ( recent ) => SettleIn( recent, id, result, why ) );
 
 		/**
 		 * Begins one press that was one of your shortcuts. record( result ) says what became of it: "done", or why
 		 * nothing happened. settle( result ) is for an answer that comes back after it was recorded: the same record
 		 * gets it, found by its id (PageBridge.NewPressId makes them). Both give back a promise that's done once the
 		 * change is stored.
-		 * @param {{id: string, action: string, site: 'steam'|'steamdb'}} press
+		 * layout and lang say where on the page it happened and the page's language, for the bug report; why goes with
+		 * record and settle.
+		 * @param {{id: string, action: string, site: 'steam'|'steamdb', layout?: string, lang?: string}} press
 		 */
-		const Start = ( { id, action, site } ) =>
+		const Start = ( { id, action, site, layout, lang } ) =>
 		{
 			// In a private window nothing is kept: Chrome shares the extension's storage with your normal windows, so the
 			// presses would stay after the window closed. The console still says what happened.
@@ -169,15 +185,15 @@ var { KeyLog, SettingsStore } = ( () =>
 
 			return {
 				id,
-				record: async( result ) =>
+				record: async( result, why ) =>
 				{
-					console.debug( `${LOG_PREFIX} ${action} on ${site}: ${result}` );
-					return keep && add( { id, time: new Date().toISOString(), site, action, result } );
+					console.debug( `${LOG_PREFIX} ${action} on ${site}: ${result}${why ? ` (${why})` : ''}` );
+					return keep && add( { id, time: new Date().toISOString(), site, action, result, ...( KnownWord( layout ) && { layout } ), ...( KnownWord( why ) && { why } ), ...( KnownLang( lang ) && { lang } ) } );
 				},
-				settle: async( result ) =>
+				settle: async( result, why ) =>
 				{
-					console.debug( `${LOG_PREFIX} ${action}: ${result} after all` );
-					return keep && settle( id, result );
+					console.debug( `${LOG_PREFIX} ${action}: ${result}${why ? ` (${why})` : ''} after all` );
+					return keep && settle( id, result, why );
 				},
 			};
 		};

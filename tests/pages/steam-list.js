@@ -10,9 +10,10 @@ const { FakeDynamicStore } = require( './dynamic-store' );
  * and, when signed in, an options button (.ds_options). Clicking it shows a .ds_options_tooltip menu a moment later.
  * Menu choices are recorded in window.clicks.wishlist / .ignore as app IDs; window.clicks.opened counts rows opened by a click.
  * With dynamicStore (the default), the page also has Steam's own wishlist functions, which the extension prefers.
- * @param {{signedIn?: boolean, wishlisted?: boolean, dynamicStore?: boolean}} [options]
+ * store is how Steam's server answers its functions (see FakeDynamicStore).
+ * @param {{signedIn?: boolean, wishlisted?: boolean, dynamicStore?: boolean, store?: 'succeed'|'fail'|'never'}} [options]
  */
-const SteamListPage = ( { signedIn = true, wishlisted = false, dynamicStore = true } = {} ) =>
+const SteamListPage = ( { signedIn = true, wishlisted = false, dynamicStore = true, store = 'succeed' } = {} ) =>
 {
 	const Row = ( appid, name ) => `
 		<a class="tab_item" data-ds-appid="${appid}" href="https://store.steampowered.com/app/${appid}/${name}/" style="display: block; height: 60px">
@@ -26,7 +27,7 @@ const SteamListPage = ( { signedIn = true, wishlisted = false, dynamicStore = tr
 		<div class="tab_content">${Row( 111, 'Fleshborn' )}${Row( 222, 'Me_and_You' )}</div>
 		<script>
 			window.clicks = { wishlist: [], ignore: [], opened: 0 };
-			${dynamicStore ? FakeDynamicStore( wishlisted ? [ 111 ] : [] ) : ''}
+			${dynamicStore ? FakeDynamicStore( wishlisted ? [ 111 ] : [], store ) : ''}
 			window.keysSeenByPage = [];
 			window.addEventListener( 'keydown', ( e ) => keysSeenByPage.push( e.code ) );
 

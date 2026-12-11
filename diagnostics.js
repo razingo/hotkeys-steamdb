@@ -23,6 +23,7 @@ var KEY_RESULTS = {
 	'composing': 'you were typing an accent or in another language, so the key was left to the page',
 	'steam-off': '"Also on the Steam store" is turned off',
 	'no-target': 'nothing under the mouse',
+	'no-game-buttons': 'on a game page, but its Wishlist, Follow and Ignore buttons weren\'t found (you may be signed out of Steam, or Steam changed the page)',
 	'not-here': 'the game here has no button for this (on SteamDB, Wishlist, Follow and Ignore need the SteamDB extension, and Ignore: played elsewhere only works on Steam game pages)',
 	'cooldown': 'too soon after the one before (the cooldown, which you can change in the settings)',
 	'not-a-store-link': 'the link isn\'t a Steam store page',
@@ -32,6 +33,7 @@ var KEY_RESULTS = {
 	'no-answer': 'no answer in time',
 	'extension-said-no': 'the extension wouldn\'t open it',
 	'opened-directly': 'opened without the extension\'s help, in a tab left open while it updated',
+	'steam-failed': 'Steam didn\'t save it: the request to Steam failed (you may be offline, or Steam is refusing requests for a while)',
 };
 
 /**
@@ -97,10 +99,17 @@ var BugReportDetails = ( { version, browser, platform, syncOn, settings, recent,
 	// Only a result's own sentence: a stored result named after something every object has ("toString") gets none
 	const Meaning = ( result ) => Object.hasOwn( KEY_RESULTS, result ) ? ` (${KEY_RESULTS[ result ]})` : '';
 
+	// Where on the page it happened, why the page couldn't do it, and the page's language, for the ones that say
+	const Where = ( { layout, why, lang } ) =>
+	{
+		const facts = [ layout, why, lang ].filter( Boolean );
+		return facts.length ? ` [${facts.join( ', ' )}]` : '';
+	};
+
 	if( recent )
 	{
 		lines.push( ...( recent.length
-			? recent.map( ( record ) => `  ${record.time.replace( 'T', ' ' ).slice( 0, 16 )} ${record.site} ${record.action}: ${record.result}${Meaning( record.result )}` )
+			? recent.map( ( record ) => `  ${record.time.replace( 'T', ' ' ).slice( 0, 16 )} ${record.site} ${record.action}: ${record.result}${Meaning( record.result )}${Where( record )}` )
 			: [ '  (none yet)' ] ) );
 	}
 	else
