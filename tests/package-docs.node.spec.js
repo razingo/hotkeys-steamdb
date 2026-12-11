@@ -165,3 +165,38 @@ test( 'the README describes the Steam menu shortcuts the way the settings page d
 	expect( Read( 'README.md' ).replace( /\s+/g, ' ' ) ).toContain( 'uses the same options Steam\'s own menus use' );
 	expect( Read( 'README.md' ) ).not.toContain( 'calls the functions' );
 } );
+
+// A result the README and the form tell you to look for must be one the bug report really says
+test( 'the README and the form tell you about the amber results the details say', () =>
+{
+	const readme = Read( 'README.md' ).replace( /\s+/g, ' ' );
+	const form = Read( '.github/ISSUE_TEMPLATE/bug_report.yml' ).replace( /\s+/g, ' ' );
+	const { KEY_RESULTS } = Shared( 'diagnostics.js' );
+
+	expect( readme ).toContain( 'Steam hadn\'t answered the one before yet' );
+	expect( KEY_RESULTS[ 'steam-busy' ] ).toContain( 'Steam hadn\'t answered the one before yet' );
+	expect( readme ).toContain( '"Steam didn\'t save it" in the details' );
+	expect( KEY_RESULTS[ 'steam-failed' ] ).toContain( 'Steam didn\'t save it' );
+	expect( readme ).toContain( 'Wishlist, Follow and Ignore buttons weren\'t found' );
+	expect( KEY_RESULTS[ 'no-game-buttons' ] ).toContain( 'Wishlist, Follow and Ignore buttons weren\'t found' );
+	expect( form ).toContain( 'or while Steam is still answering the one before, is ignored on purpose' );
+} );
+
+// Open tabs follow an update by themselves since 1.11.19, except from 1.11.18 or older
+test( 'the README says open tabs update by themselves, and only from 1.11.18 or older need a refresh', () =>
+{
+	const readme = Read( 'README.md' ).replace( /\s+/g, ' ' );
+
+	expect( readme ).toContain( 'Open steamdb.info and Steam store tabs pick up the new version by themselves. Only when you update from 1.11.18 or older, refresh them once.' );
+	expect( readme ).not.toContain( 'then refresh open steamdb.info and Steam store tabs' );
+	expect( readme ).toContain( 'Updating from 1.11.18 or older leaves open tabs on the previous version until they\'re reloaded; newer versions update them by themselves.' );
+} );
+
+// The extension only keeps a key from the page when it has something to do for it
+test( 'the README does not say the extension takes shortcuts over on the whole of both sites', () =>
+{
+	const readme = Read( 'README.md' ).replace( /\s+/g, ' ' );
+
+	expect( readme ).not.toContain( 'this extension takes them over' );
+	expect( readme ).toContain( 'when the shortcut has something to do (a game under the mouse, or a game page), the page doesn\'t get the key' );
+} );

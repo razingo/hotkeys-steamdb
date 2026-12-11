@@ -410,6 +410,12 @@ textarea:focus-visible {
 }
 
 .clear:disabled {
+	opacity: 0.5;
+	cursor: default;
+}
+
+/* A shortcut that is already off has nothing to turn off. It keeps its place in the row. */
+.clear.nothing:disabled {
 	visibility: hidden;
 }
 
@@ -747,10 +753,12 @@ body:not(.ready) .toggle input[role="switch"]::before {
 	margin-top: var(--space-4);
 }
 
-/* Steam's dark blue button. The footer's GitHub link has the same colours, and its shape from .btn-footer. */
+/* Steam's dark blue button. The footer's GitHub link has the same colours, and its shape from .btn-footer. The tint is
+   painted over a solid copy of the page colour, so the button reads the same inside a notice's own tint (4.2:1 in the
+   welcome and 4.4:1 in the unreadable notice without it, 4.8:1 with it). */
 .btn-steam,
 .btn-github {
-	background: var(--accent-dim);
+	background: linear-gradient(var(--accent-dim), var(--accent-dim)), var(--bg);
 	color: var(--accent);
 }
 
@@ -771,6 +779,20 @@ body:not(.ready) .toggle input[role="switch"]::before {
 	/* A long label wraps inside the button at 320px instead of pushing the page sideways */
 	max-width: 100%;
 	text-wrap: balance;
+}
+
+/* Reset is as wide as its longer text, "Click again to reset" (data-wide in options.html), so it doesn't change size
+   when it's clicked once. The longer text is drawn as nothing in the same grid cell. */
+#reset {
+	display: inline-grid;
+}
+
+#reset::after {
+	content: attr(data-wide);
+	grid-area: 1 / 1;
+	height: 0;
+	overflow: hidden;
+	visibility: hidden;
 }
 
 /* Reset waiting for its second click. Also with the mouse still over it, which is where it is after the first click. */
@@ -800,13 +822,23 @@ body:not(.ready) .toggle input[role="switch"]::before {
 	clip-path: inset(calc(-1 * var(--status-reach)) -100vmax 0);
 }
 
-/* Nothing to show, or spoken only: without the look it has when it's drawn */
-.status:empty,
+/* Spoken only: without the look it has when it's drawn, and without room */
 .status.spoken-only {
 	margin: 0;
 	padding: 0;
 	border: 0;
 	border-image: none;
+	box-shadow: none;
+}
+
+/* Nothing to show: keeps the room of one line, drawn as nothing, so a message appearing or fading doesn't move what's
+   above it (the page would grow and shrink under the mouse) */
+.status:empty {
+	box-sizing: content-box;
+	min-height: 1lh;
+	border-top-color: transparent;
+	border-image: none;
+	background: transparent;
 	box-shadow: none;
 }
 

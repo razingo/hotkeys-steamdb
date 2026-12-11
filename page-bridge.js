@@ -12,7 +12,8 @@
 // which hands in the page's edges. It doesn't touch the page, so the tests run it in Node.
 //
 // steam-page-click.js can't load this file (it runs in the page's own context), so it spells the same names out
-// itself. tests/package-scripts.node.spec.js checks both sides match.
+// itself. tests/steam-store.spec.js sends every event to the real page script and checks each gets an answer, and
+// tests/package-scripts.node.spec.js checks the shape of an answer's name.
 //
 // Only PageBridge is shared. Everything else stays inside, because in Firefox all content scripts share one
 // global space.

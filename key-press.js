@@ -109,7 +109,8 @@ var DecidePress = ( () =>
 	// shared.js (STORE_COOLDOWN_MS and STEAM_COOLDOWN), and comes in as cooldowns.
 
 	// Every result a plan can carry. typing and composing come from KeyGate, passed through. done is a SteamDB click,
-	// which happens right here. The answers that come later are page-bridge.js's.
+	// which happens right here. The answers that come later are page-bridge.js's. dropped is never in a plan: it's what a
+	// press that waited for a popup is recorded as when it's given up on (PressSession.Press).
 	const RESULTS = {
 		done: 'done',
 		typing: 'typing',
@@ -121,6 +122,8 @@ var DecidePress = ( () =>
 		notAStoreLink: 'not-a-store-link',
 		noListener: 'no-listener',
 		cooldown: 'cooldown',
+		steamBusy: 'steam-busy',
+		dropped: 'dropped',
 	};
 
 	// steamdb.info redraws its popup after a Wishlist, Follow or Ignore (the SteamDB extension tells it to), and for a
@@ -129,8 +132,10 @@ var DecidePress = ( () =>
 	const POPUP_WAIT_MS = 1000;
 
 	// How a flash looks: blue when what the key does happened, amber when the key was heard but nothing was done
-	// (the press's record in the bug report details says why), and how long it stays on
-	const FLASH = { ok: '#66c0f4', nothingDone: '#e0a100', ms: 300 };
+	// (the press's record in the bug report details says why), and how long it stays on. The ring is drawn inside the
+	// element so a parent that clips can't cut it, with a thin dark edge so it shows on light pages too. Nothing done is
+	// dashed, so where a mode replaces colours (Windows high contrast) the two still differ.
+	const FLASH = { ok: '#66c0f4', nothingDone: '#e0a100', ms: 300, width: 3, edge: '#000' };
 
 	// What KeyGate says to skip for, which is already a result (KEY_RESULT_KINDS lists them as made by the gate)
 	const PASSED_THROUGH = new Set( Object.keys( KEY_RESULT_KINDS ).filter( ( result ) => KEY_RESULT_KINDS[ result ].by.includes( 'gate' ) ) );
@@ -204,11 +209,17 @@ var DecidePress = ( () =>
 			return { ...NothingDone( RESULTS.noListener ), warn: true };
 		}
 
-		// Too soon after the previous one, or the previous one hasn't been answered yet (a second press on a capsule would
-		// close the first press's menu): the press is ignored, with an amber flash so it's clear why
+		// The previous one hasn't been answered yet (a second press on a capsule would close the first press's menu), or it's
+		// too soon after it: the press is ignored, with an amber flash so it's clear why. They're told apart, because one
+		// is Steam being slow and the other is the cooldown you can change.
 		const group = SHORTCUT_ACTIONS.find( ( { id } ) => id === action ).cooldown;
 
-		if( busy.has( group ) || now - ( lastUsed[ group ] ?? -Infinity ) < cooldowns[ group ] )
+		if( busy.has( group ) )
+		{
+			return NothingDone( RESULTS.steamBusy );
+		}
+
+		if( now - ( lastUsed[ group ] ?? -Infinity ) < cooldowns[ group ] )
 		{
 			return NothingDone( RESULTS.cooldown );
 		}
@@ -422,7 +433,7 @@ var PressSession = ( { site, findTarget, now = () => performance.now(), watch, s
 	 *        hold keeps the key from the page. edges are the page's parts for PageBridge.Perform (see PerformEdges there,
 	 *        without hold and started); this joins them to the session, so the cooldown starts and the group is freed when
 	 *        the answer comes, and holds the key when the press is carried out at once, but not after a wait, which
-	 *        already held it. A press dropped during a wait leaves a "no target" record.
+	 *        already held it. A press dropped during a wait leaves a "dropped" record.
 	 */
 	const Press = ( key, { focus, settings, hold, edges } ) =>
 	{
@@ -457,7 +468,7 @@ var PressSession = ( { site, findTarget, now = () => performance.now(), watch, s
 			hold();
 			Wait( GateFor, settings, plan, {
 				carry: ( carried, when ) => Carry( carried, when ),
-				dropped: () => edges.start( plan ).record( plan.result ),
+				dropped: () => edges.start( plan ).record( 'dropped' ),
 			} );
 			return;
 		}

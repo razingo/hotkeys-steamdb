@@ -71,7 +71,7 @@ The extension isn't in the browser stores yet. Until it is, download it from Git
 4. Click **Load unpacked** and choose that folder (the one that contains `manifest.json`).
 5. If a key does nothing in a steamdb.info or Steam store tab the browser had put to sleep, reload it.
 
-Keep the folder where it is: the browser loads the extension from it. To update, download the new ZIP from Releases, replace the folder's files with it, click the reload icon on the extension's card, then refresh open steamdb.info and Steam store tabs. Steam tabs keep running the previous version of `steam-page-click.js` until they're refreshed.
+Keep the folder where it is: the browser loads the extension from it. To update, download the new ZIP from Releases, replace the folder's files with it, and click the reload icon on the extension's card. Open steamdb.info and Steam store tabs pick up the new version by themselves. Only when you update from 1.11.18 or older, refresh them once.
 
 ### Firefox
 
@@ -96,7 +96,7 @@ Click the extension's toolbar icon, or open its **Options** from the extensions 
 
 - **Change a shortcut:** click it and press the new key or combination. <kbd>Esc</kbd> or <kbd>Tab</kbd> cancels.
 - **Turn a shortcut off:** press <kbd>Backspace</kbd> or <kbd>Delete</kbd> while it's waiting for a key, or click **×**.
-- **Browser shortcuts:** some keys belong to your browser or system, such as <kbd>Ctrl</kbd> + <kbd>T</kbd> or <kbd>Ctrl</kbd> + <kbd>W</kbd> (<kbd>Cmd</kbd> on a Mac), and can't be used. Others, such as <kbd>Ctrl</kbd> + <kbd>F</kbd> or <kbd>Space</kbd>, can be used but show a warning: on SteamDB's game popups and the Steam store, this extension takes them over. The list knows the differences between Windows, Linux and Mac, and between Chrome and Firefox.
+- **Browser shortcuts:** some keys belong to your browser or system, such as <kbd>Ctrl</kbd> + <kbd>T</kbd> or <kbd>Ctrl</kbd> + <kbd>W</kbd> (<kbd>Cmd</kbd> on a Mac), and can't be used. Others, such as <kbd>Ctrl</kbd> + <kbd>F</kbd> or <kbd>Space</kbd>, can be used but show a warning: when the shortcut has something to do (a game under the mouse, or a game page), the page doesn't get the key, so the browser's own use of it doesn't happen. Everywhere else on those sites the key works as usual. The list knows the differences between Windows, Linux and Mac, and between Chrome and Firefox.
 - **Shortcuts that won't work on this computer:** shortcuts that came in through sync are checked too. If one can't work here, its row says why and what to do: a key the browser keeps for itself, two actions on the same key (the one higher in the list wins), or a <kbd>Cmd</kbd> shortcut from a Mac, which usually does nothing on Windows or Linux. A shortcut shown in red does nothing until you change it.
   Nothing is changed for you, so it still works when you're back on the Mac.
 - **Open the store page in a background tab:** on by default, so you stay on the page you're on. Off switches to the new tab.
@@ -140,11 +140,11 @@ How it finds games on each page, how the code is organised, how to run the tests
 - You're on steamdb.info with the popup open, or on the Steam store with the mouse over a game (or on a game's page) while signed in to Steam, and you're not typing in a text field.
 - The part of the store you're on offers that action. Sale pages have no Ignore, Follow works on game pages and on boxes with their own Follow button, and "Played on Another Platform" only works on game pages.
 - If only <kbd>Q</kbd> works, and the game flashes amber when you press the others, your Steam account has to be linked to SteamDB and the SteamDB extension installed (see Requirements).
-- If it still doesn't work, the site may have changed its buttons. Please open an issue. In the settings, the **About** tab's **Copy details for a bug report** button gives you text to paste into it: which shortcuts are active and why your last 10 shortcut presses did or didn't work, each with its reason in plain words and the time to the minute. It stays on your computer until you paste it.
+- If it still doesn't work, the site may have changed its buttons. Please open an issue. In the settings, the **About** tab's **Copy details for a bug report** button gives you text to paste into it: which shortcuts are active and why your last 10 shortcut presses did or didn't work, each with its reason in plain words and the time to the minute. Each press line also says, in brackets, which kind of page the key found, why Steam's page couldn't do it when it couldn't, and the page's language, so a report points at what changed. It stays on your computer until you paste it.
 
-**A key flashes amber and does nothing.** Most often it's the cooldown: the key was pressed too soon after the one before. Wait a moment and press it again. The bug report details say "the cooldown" next to that press. If Steam starts refusing requests (the "not valid JSON" error above), turn on **Change the cooldown** in the settings and give it a longer one.
+**A key flashes amber and does nothing.** The bug report details say why next to that press. Most often it's the cooldown (the key was pressed too soon after the one before) or Steam hadn't answered the one before yet. Wait a moment and press it again. If Steam starts refusing requests (the "not valid JSON" error above, or "Steam didn't save it" in the details), turn on **Change the cooldown** in the settings and give it a longer one. On a game page, a title that flashes amber for every key means the Wishlist, Follow and Ignore buttons weren't found: sign in to Steam, and if you are signed in, please open an issue.
 
-**Something works with the mouse but not with a key after updating.** Refresh the Steam tab. Steam pages keep the previous version of the extension's page script until they're reloaded.
+**Something works with the mouse but not with a key after updating.** Refresh the Steam tab. Updating from 1.11.18 or older leaves open tabs on the previous version until they're reloaded; newer versions update them by themselves. If it still happens after a refresh, please open an issue.
 
 **Steam's wishlist list looks out of date.** Steam's own wishlist data can lag a few seconds behind a change, for example on your wishlist page. The change itself has been made.
 

@@ -159,3 +159,18 @@ test( 'when storage can\'t be read, the details say so instead of showing the de
 	expect( text ).not.toContain( 'Sync:' );
 	expect( text ).not.toContain( 'Wishlist: W' );
 } );
+
+// The sentences the bug report gives, written here as the reader should meet them, so a changed word is a change on purpose
+test( 'the new and reworded results say what really happened', async() =>
+{
+	await Open();
+
+	const sentences = await page.evaluate( () => KEY_RESULTS );
+
+	expect( sentences[ 'steam-busy' ] ).toBe( 'Steam hadn\'t answered the one before yet, so this one was ignored' );
+	expect( sentences[ 'dropped' ] ).toBe( 'the key was held back while SteamDB redrew its popup, then the settings changed or couldn\'t be read, so nothing was done' );
+	expect( sentences[ 'no-listener' ] ).toBe( 'the extension has no way to press that shortcut here (a gap in the extension, please report it)' );
+	expect( sentences[ 'opened-directly' ] ).toBe( 'opened by the page itself, because this tab had lost touch with the extension (it was left open while the extension updated, and not reloaded)' );
+	expect( sentences[ 'not-a-store-link' ] ).toBe( 'the link isn\'t a game, package or bundle page on the Steam store' );
+	expect( sentences[ 'cooldown' ] ).toBe( 'too soon after the one before (the cooldown, which you can change in the settings)' );
+} );

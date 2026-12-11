@@ -26,13 +26,15 @@ var KEY_RESULTS = {
 	'no-game-buttons': 'on a game page, but its Wishlist, Follow and Ignore buttons weren\'t found (you may be signed out of Steam, or Steam changed the page)',
 	'not-here': 'the game here has no button for this (on SteamDB, Wishlist, Follow and Ignore need the SteamDB extension, and Ignore: played elsewhere only works on Steam game pages)',
 	'cooldown': 'too soon after the one before (the cooldown, which you can change in the settings)',
-	'not-a-store-link': 'the link isn\'t a Steam store page',
-	'no-listener': 'this page has nothing that shortcut can press',
+	'steam-busy': 'Steam hadn\'t answered the one before yet, so this one was ignored',
+	'dropped': 'the key was held back while SteamDB redrew its popup, then the settings changed or couldn\'t be read, so nothing was done',
+	'not-a-store-link': 'the link isn\'t a game, package or bundle page on the Steam store',
+	'no-listener': 'the extension has no way to press that shortcut here (a gap in the extension, please report it)',
 	'waiting': 'sent, but the tab was closed or reloaded before an answer came',
 	'page-unavailable': 'Steam\'s page couldn\'t do it: the button or menu option wasn\'t there',
 	'no-answer': 'no answer in time',
 	'extension-said-no': 'the extension wouldn\'t open it',
-	'opened-directly': 'opened without the extension\'s help, in a tab left open while it updated',
+	'opened-directly': 'opened by the page itself, because this tab had lost touch with the extension (it was left open while the extension updated, and not reloaded)',
 	'steam-failed': 'Steam didn\'t save it: the request to Steam failed (you may be offline, or Steam is refusing requests for a while)',
 };
 

@@ -106,14 +106,17 @@ test.describe( 'steamdb.info popup with the SteamDB extension', () =>
 		await expect( wishlist ).toHaveCSS( 'outline-style', 'none' );
 	} );
 
-	test( 'the flash sits a little outside the button, and the button\'s own outline comes back after it', async( { page } ) =>
+	test( 'the flash is a 3px ring inside the button with a dark edge, and the button\'s own look comes back after it', async( { page } ) =>
 	{
 		const wishlist = page.locator( '.hover-buttons button', { hasText: 'Wishlist' } );
-		await wishlist.evaluate( ( el ) => { el.style.outline = '1px dotted rgb(1, 2, 3)'; el.style.outlineOffset = '-3px'; } );
+		await wishlist.evaluate( ( el ) => { el.style.outline = '1px dotted rgb(1, 2, 3)'; el.style.outlineOffset = '-3px'; el.style.boxShadow = '0 0 0 5px rgb(4, 5, 6)'; } );
 
 		await page.keyboard.press( 'KeyW' );
 		await expect( wishlist ).toHaveCSS( 'outline-color', FLASH.done );
-		await expect( wishlist ).toHaveCSS( 'outline-offset', '2px' );
+		await expect( wishlist ).toHaveCSS( 'outline-style', 'solid' );
+		await expect( wishlist ).toHaveCSS( 'outline-width', '3px' );
+		await expect( wishlist ).toHaveCSS( 'outline-offset', '-3px' );
+		await expect( wishlist ).toHaveCSS( 'box-shadow', 'rgb(0, 0, 0) 0px 0px 0px 1px' );
 
 		// A second flash before the first ends still puts back the button's own, not the first flash's
 		await page.clock.runFor( 100 );
@@ -121,6 +124,21 @@ test.describe( 'steamdb.info popup with the SteamDB extension', () =>
 		await page.clock.runFor( FLASH_MS );
 		await expect( wishlist ).toHaveCSS( 'outline-style', 'dotted' );
 		await expect( wishlist ).toHaveCSS( 'outline-offset', '-3px' );
+		await expect( wishlist ).toHaveCSS( 'box-shadow', 'rgb(4, 5, 6) 0px 0px 0px 5px' );
+	} );
+
+	// A site's own stylesheet can say outline: none !important on its buttons
+	test( 'the flash shows even when the page\'s own stylesheet turns outlines off with !important', async( { page } ) =>
+	{
+		await page.addStyleTag( { content: '.hover-buttons button { outline: none !important; box-shadow: none !important; }' } );
+		await page.keyboard.press( 'KeyW' );
+
+		const wishlist = page.locator( '.hover-buttons button', { hasText: 'Wishlist' } );
+		await expect( wishlist ).toHaveCSS( 'outline-style', 'solid' );
+		await expect( wishlist ).toHaveCSS( 'outline-width', '3px' );
+
+		await page.clock.runFor( FLASH_MS );
+		await expect( wishlist ).toHaveCSS( 'outline-style', 'none' );
 	} );
 
 	// steamdb.info redraws its popup after Wishlist, Follow or Ignore, and for a moment there's no popup at all.
@@ -296,6 +314,8 @@ test.describe( 'steamdb.info popup without the SteamDB extension', () =>
 
 		// The Store button flashes amber, and the bug report details say why
 		await expect( page.locator( '.hover-buttons a', { hasText: 'Store' } ) ).toHaveCSS( 'outline-color', FLASH.nothingDone );
+		// Dashed, so that where colours are replaced (Windows high contrast) it still differs from the solid "it worked"
+		await expect( page.locator( '.hover-buttons a', { hasText: 'Store' } ) ).toHaveCSS( 'outline-style', 'dashed' );
 		// One entry per key, so the bug report says which keys were tried
 		await expect.poll( () => KeyResults( page ) ).toEqual( [ 'wishlist not-here', 'follow not-here', 'ignore not-here' ] );
 	} );

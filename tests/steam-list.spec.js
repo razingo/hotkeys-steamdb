@@ -161,7 +161,7 @@ test.describe( 'waiting for Steam\'s answer', () =>
 		await expect( row ).toHaveCSS( 'outline-color', FLASH.nothingDone );
 	} );
 
-	test( 'while Steam hasn\'t answered, a second press is a cooldown, not a second request', async( { page } ) =>
+	test( 'while Steam hasn\'t answered, a second press is ignored as Steam still busy, not sent as a second request', async( { page } ) =>
 	{
 		await Open( page, { store: 'never' } );
 		await page.locator( '[data-ds-appid="111"]' ).hover();
@@ -170,7 +170,7 @@ test.describe( 'waiting for Steam\'s answer', () =>
 		await page.keyboard.press( 'KeyR' );
 
 		expect( await Clicks( page ) ).toMatchObject( { wishlist: [ '111' ], ignore: [] } );
-		await expect.poll( () => KeyResults( page ) ).toEqual( [ 'wishlist waiting', 'ignore cooldown' ] );
+		await expect.poll( () => KeyResults( page ) ).toEqual( [ 'wishlist waiting', 'ignore steam-busy' ] );
 	} );
 
 	test( 'a page whose Steam functions can\'t say whether a game is wishlisted or ignored uses the options menu instead', async( { page } ) =>

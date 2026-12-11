@@ -322,7 +322,7 @@ test( 'on Steam, a request that has no answer yet keeps its group shut past the 
 	session.Started( first.plan, first.at, true );
 
 	clock.time += 700;
-	expect( session.Decide( { action: 'wishlist' }, SETTINGS ).plan ).toMatchObject( { result: 'cooldown' } );
+	expect( session.Decide( { action: 'wishlist' }, SETTINGS ).plan ).toMatchObject( { result: 'steam-busy' } );
 
 	session.Finished( first.plan, first.at );
 	expect( session.Decide( { action: 'wishlist' }, SETTINGS ).plan ).toMatchObject( { result: null } );
@@ -338,7 +338,7 @@ test( 'a request nobody reports finished stops holding its group after twice the
 	session.Started( first.plan, first.at, true );
 
 	clock.time += STALE_MS - 1;
-	expect( session.Decide( { action: 'wishlist' }, SETTINGS ).plan ).toMatchObject( { result: 'cooldown' } );
+	expect( session.Decide( { action: 'wishlist' }, SETTINGS ).plan ).toMatchObject( { result: 'steam-busy' } );
 
 	clock.time += 2;
 	expect( session.Decide( { action: 'wishlist' }, SETTINGS ).plan ).toMatchObject( { result: null } );
@@ -356,7 +356,7 @@ test( 'finishing an old press does not free the group of a newer one', () =>
 	session.Finished( first.plan, first.at );
 
 	clock.time += 600;
-	expect( session.Decide( { action: 'wishlist' }, SETTINGS ).plan ).toMatchObject( { result: 'cooldown' } );
+	expect( session.Decide( { action: 'wishlist' }, SETTINGS ).plan ).toMatchObject( { result: 'steam-busy' } );
 } );
 test( 'a plan that is decided but not started leaves the cooldown alone', () =>
 {
@@ -613,7 +613,7 @@ test.describe( 'a Steam press, joined to the session', () =>
 
 		clock.time += 700;
 		press( 'KeyW' );
-		expect( seen.records.at( -1 ) ).toEqual( { action: 'wishlist', result: 'cooldown' } );
+		expect( seen.records.at( -1 ) ).toEqual( { action: 'wishlist', result: 'steam-busy' } );
 		expect( seen.dispatched ).toHaveLength( 1 );
 	} );
 } );
@@ -647,7 +647,7 @@ test.describe( 'a key waiting for a redrawn popup, when the settings change unde
 		expect( page.stopped ).toBe( 1 );
 
 		// The key was kept from the page, so the report says what became of it: once
-		expect( seen.records ).toEqual( [ { action: 'store', result: 'no-target' } ] );
+		expect( seen.records ).toEqual( [ { action: 'store', result: 'dropped' } ] );
 
 		// The timer running out later doesn't carry it out, or record it again
 		page.timer.run();
@@ -663,7 +663,7 @@ test.describe( 'a key waiting for a redrawn popup, when the settings change unde
 		page.timer.run();
 
 		expect( seen.sent ).toEqual( [] );
-		expect( seen.records ).toEqual( [ { action: 'store', result: 'no-target' } ] );
+		expect( seen.records ).toEqual( [ { action: 'store', result: 'dropped' } ] );
 	} );
 
 	test( 'the shortcut turned off meanwhile: the press is dropped, not carried out', () =>
@@ -675,7 +675,7 @@ test.describe( 'a key waiting for a redrawn popup, when the settings change unde
 		page.changed();
 
 		expect( seen.sent ).toEqual( [] );
-		expect( seen.records ).toEqual( [ { action: 'store', result: 'no-target' } ] );
+		expect( seen.records ).toEqual( [ { action: 'store', result: 'dropped' } ] );
 		expect( page.stopped ).toBe( 1 );
 	} );
 } );
