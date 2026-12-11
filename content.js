@@ -117,7 +117,7 @@
 	const edges = {
 		flash: FlashResult,
 		warn: ( plan ) => console.warn( `${LOG_PREFIX} steam-page-click.js has nothing for ${plan.action} here` ),
-		start: ( plan ) => KeyLog.Start( { id: PageBridge.NewPressId(), action: plan.action, site: SITE } ),
+		start: ( plan ) => KeyLog.Start( { id: PageBridge.NewPressId(), action: plan.action, site: SITE, layout: plan.layout, lang: document.documentElement.lang } ),
 		follow: FollowEdges,
 		page: PageEdges,
 		sendStore: ( url, background ) => ExtApi.runtime.sendMessage( StoreRequest( url, background ) ),

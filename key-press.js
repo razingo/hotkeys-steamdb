@@ -84,8 +84,9 @@ var KeyGate = ( () =>
  * @property {boolean} [warn]
  * @property {string} [cooldown]
  * @property {{element: HTMLElement, ok: boolean}} [flash]
- * @property {{open: string, background: boolean, flash: HTMLElement} | {click: HTMLElement} | {send: string, element: HTMLElement, flash: HTMLElement}} [run]
+ * @property {{open: string, background: boolean, flash: HTMLElement} | {click: HTMLElement} | {send: string, element: HTMLElement, flash: HTMLElement, answerMs: number}} [run]
  * @property {number} [wait]
+ * @property {string} [layout] which finder found the target (hover-target.js), for the key's record
  */
 
 /**
@@ -116,6 +117,7 @@ var DecidePress = ( () =>
 		steamOff: 'steam-off',
 		noTarget: 'no-target',
 		notHere: 'not-here',
+		noGameButtons: 'no-game-buttons',
 		notAStoreLink: 'not-a-store-link',
 		noListener: 'no-listener',
 		cooldown: 'cooldown',
@@ -136,7 +138,7 @@ var DecidePress = ( () =>
 	// In order: not a shortcut, Steam pages turned off, the gate's own skips, nothing under the mouse (or a popup about
 	// to come back), this page can't do it, a link or listener that can't work, and the cooldown. Whatever's left is a
 	// plan to carry out.
-	const Decide = ( gate, { site, steamOn, background = true, findTarget, now, popupSeenAt = -Infinity, lastUsed, cooldowns, busy = new Set() } ) =>
+	const DecideHere = ( gate, { site, steamOn, background = true, findTarget, now, popupSeenAt = -Infinity, lastUsed, cooldowns, busy = new Set() } ) =>
 	{
 		const { action } = gate;
 
@@ -174,12 +176,18 @@ var DecidePress = ( () =>
 
 		// A game, but this action doesn't work on it here (e.g. Wishlist without the SteamDB extension, or Ignore on a
 		// sale tile): the key is still left alone, but the game flashes amber, so it's clear the key was heard. On a game
-		// page the whole page is the game, so nothing flashes there (Q on a game page, say).
+		// page the game is its title, and Q there stays silent: Store has nothing to do on the page it is already on.
 		const todo = target.actions[ action ];
 
 		if( !todo )
 		{
-			return { action, result: RESULTS.notHere, prevent: false, ...( target.game && { flash: { element: target.game, ok: false } } ) };
+			const onGamePage = target.layout === 'game-page';
+			const flash = target.game && !( onGamePage && action === 'store' ) && { flash: { element: target.game, ok: false } };
+
+			// A game page with none of its buttons found (signed out, or Steam changed the page) says so, which is
+			// different from one that just has no button for this key (an owned game has no Wishlist)
+			const result = onGamePage && action !== 'store' && !Object.keys( target.actions ).length ? RESULTS.noGameButtons : RESULTS.notHere;
+			return { action, result, prevent: false, ...flash };
 		}
 
 		const NothingDone = ( result ) => ( { action, result, prevent: true, flash: { element: todo.flash, ok: false } } );
@@ -219,8 +227,21 @@ var DecidePress = ( () =>
 			// On Steam: a button, a game in Steam's older store sections (Steam's own functions), or one of
 			// Steam's newer capsules (sent to its "..." button, steam-page-click.js picks from its menu)
 			default:
-				return { ...go, run: { send: way.event, element: todo.element, flash: todo.flash } };
+				return { ...go, run: { send: way.event, element: todo.element, flash: todo.flash, answerMs: way.answerMs } };
 		}
+	};
+
+	// The plan also says which layout the target was found by, which goes in the key's record in the bug report details
+	const Decide = ( gate, context ) =>
+	{
+		let layout;
+		const plan = DecideHere( gate, { ...context, findTarget: () => {
+			const target = context.findTarget();
+			layout = target?.layout;
+			return target;
+		} } );
+
+		return plan && layout ? { ...plan, layout } : plan;
 	};
 
 	/**
@@ -251,10 +272,11 @@ var PressSession = ( { site, findTarget, now = () => performance.now(), watch, s
 	const lastUsed = {};
 
 	// The groups whose last press is still waiting for its answer, and when it started. page-bridge.js gives up on an answer
-	// after ANSWER_MS, so one that is never reported finished stops counting a little after that.
+	// after ANSWER_MS (STEAM_ANSWER_MS for Steam's own functions, STORE_ANSWER_MS for a store tab), so one that is never
+	// reported finished stops counting a little after the longest of those.
 	/** @type {Record<string, number>} */
 	const waitingSince = {};
-	const STALE_MS = 2 * PageBridge.ANSWER_MS;
+	const STALE_MS = 2 * Math.max( PageBridge.STEAM_ANSWER_MS, PageBridge.STORE_ANSWER_MS );
 
 	// Which shortcuts are active, worked out once per settings change instead of on every key press. The settings
 	// store hands out a new object for each change, so the object itself tells when to work them out again.

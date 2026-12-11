@@ -23,9 +23,10 @@ const CAPSULE_MENU = {
  * .capsuleWishlist / .capsuleIgnore ("remove:<app ID>" when removing), and buttons into their own counters.
  * language polish gives the capsule menu Polish options. The add options and "Preferencje" are as seen on Steam in
  * Polish; the menu closes when the page is saved, so the remove options are the likely wording, not a copy.
- * @param {{language?: 'english'|'polish'}} [options]
+ * store is how Steam's server answers its functions (see FakeDynamicStore).
+ * @param {{language?: 'english'|'polish', store?: 'succeed'|'fail'|'never'}} [options]
  */
-const SteamFrontPage = ( { language = 'english' } = {} ) => `<!doctype html>
+const SteamFrontPage = ( { language = 'english', store = 'succeed' } = {} ) => `<!doctype html>
 	<meta charset="utf-8">
 	<title>Welcome to Steam</title>
 	<header style="height: 60px"><a id="header-wishlist" href="https://store.steampowered.com/wishlist/" onclick="clicks.headerWishlist++; return false">Wishlist (2)</a> <span id="account_pulldown">Account</span></header>
@@ -55,7 +56,7 @@ const SteamFrontPage = ( { language = 'english' } = {} ) => `<!doctype html>
 			${[ [ 444, 'Doom' ], [ 555, 'Cat_Cafe' ] ].map( ( [ appid, name ] ) => `
 			<div class="capsule-ctn Panel Focusable" data-app="${appid}">
 				<div class="hover-wrap"><a class="Focusable" href="https://store.steampowered.com/app/${appid}/${name}/" style="display: block; width: 200px; height: 120px" onclick="clicks.opened++; return false"></a></div>
-				<div class="menu-ctn"><button class="menu-button" style="display: none">⋯</button></div>
+				<div class="menu-ctn"><button class="menu-button" aria-label="Wishlist and ignore options" aria-expanded="false" style="display: none">⋯</button></div>
 			</div>` ).join( '<div class="gap" style="width: 40px; height: 120px"></div>' )}
 		</div>
 		<a id="plain-game" href="https://store.steampowered.com/app/888/Plain/" style="display: block; height: 40px; margin-top: 20px" onclick="clicks.opened++; return false">A plain link to a game</a>
@@ -64,7 +65,7 @@ const SteamFrontPage = ( { language = 'english' } = {} ) => `<!doctype html>
 		window.clicks = { wishlist: [], ignore: [], boxButtonWishlist: 0, boxButtonIgnore: 0, olderBoxWishlist: 0, olderBoxIgnore: 0, headerWishlist: 0, opened: 0, capsuleWishlist: [], capsuleIgnore: [] };
 		window.keysSeenByPage = [];
 		window.addEventListener( 'keydown', ( e ) => keysSeenByPage.push( e.code ) );
-		${FakeDynamicStore( [ 333 ] )}
+		${FakeDynamicStore( [ 333 ], store )}
 
 		// Like Steam: hovering a capsule shows its "..." button, which opens a menu a moment later
 		const capsuleState = { wishlist: new Set(), ignored: new Set() };

@@ -70,6 +70,9 @@ const Game = ( page ) => page.evaluate( ( site ) =>
 	return game === undefined ? 'none' : game.dataset.dsAppid ? `game ${game.dataset.dsAppid}` : game.textContent.trim() || game.getAttribute( 'href' );
 }, SiteOf( page ) );
 
+/** Which layout found the target, named for the bug report details */
+const Layout = ( page ) => page.evaluate( ( site ) => FindHoverTarget( site )?.layout, SiteOf( page ) );
+
 test.describe( 'SteamDB popup', () =>
 {
 	test( 'with the SteamDB extension: Store opens the game, the others click their buttons', async( { page } ) =>
@@ -83,6 +86,16 @@ test.describe( 'SteamDB popup', () =>
 			ignore: { how: 'click', element: 'Ignore', flash: 'Ignore' },
 		} );
 		expect( await Game( page ), 'the game' ).toBe( 'Store' );
+	} );
+
+	// SteamDB in another language: the link still goes to the game's page on the store, and the popup still has all three buttons
+	test( 'a translated popup is found from its link to the store, not its English "Store" label', async( { page } ) =>
+	{
+		await OpenWithContentScript( page, { url: STEAMDB, html: SteamDbPage( { hint: false } ) } );
+		await page.evaluate( () => { document.querySelector( '.hover-buttons a' ).textContent = 'Sklep'; } );
+
+		expect( Object.keys( await Target( page ) ) ).toEqual( [ 'store', 'wishlist', 'follow', 'ignore' ] );
+		expect( ( await Target( page ) ).store.href ).toBe( 'https://store.steampowered.com/app/730/' );
 	} );
 
 	test( 'without it, only Store works', async( { page } ) =>
@@ -114,7 +127,7 @@ test.describe( 'Steam game page', () =>
 			ignore: { how: 'page-click', element: 'Ignore', flash: 'Ignore' },
 			ignoreElsewhere: { how: 'page-click', element: expect.stringMatching( /^Played on Another Platform/ ), flash: 'Ignore' },
 		} );
-		expect( await Game( page ), 'the game' ).toBe( 'none' );
+		expect( await Game( page ), 'the game is the page\'s title, so a key with no button here has something to flash' ).toBe( 'Counter-Strike 2' );
 	} );
 
 	test( 'once done, the buttons that undo it are the ones used', async( { page } ) =>
@@ -149,9 +162,28 @@ test.describe( 'Steam game page', () =>
 		} );
 	} );
 
-	test( 'signed out there\'s nothing to do, so there\'s no target', async( { page } ) =>
+	// The page is still a game page, with nothing on it to press: that's a target with no actions, so the key can say so
+	// (no-game-buttons) and flash the title, instead of "nothing under the mouse"
+	test( 'signed out there\'s nothing to press, but it is still a game page: no actions, the title to flash', async( { page } ) =>
 	{
 		await OpenWithContentScript( page, { url: GAME_PAGE, html: SteamStorePage( { signedIn: false } ) } );
+
+		expect( await Target( page ) ).toEqual( {} );
+		expect( await Layout( page ) ).toBe( 'game-page' );
+		expect( await Game( page ) ).toBe( 'Counter-Strike 2' );
+	} );
+
+	test( 'Steam renaming its button box leaves a game page with nothing to press, and the title still flashes', async( { page } ) =>
+	{
+		await OpenWithContentScript( page, { url: GAME_PAGE, html: SteamStorePage().replaceAll( 'queue_actions_ctn', 'renamed_ctn' ) } );
+
+		expect( await Target( page ) ).toEqual( {} );
+		expect( await Game( page ) ).toBe( 'Counter-Strike 2' );
+	} );
+
+	test( 'a page that is not a game page has no target for that', async( { page } ) =>
+	{
+		await OpenWithContentScript( page, { url: STORE_FRONT, html: SteamStorePage( { signedIn: false } ) } );
 
 		expect( await Target( page ) ).toBeNull();
 	} );
@@ -385,5 +417,80 @@ test.describe( 'the finders stop before they press the wrong game\'s button', ()
 
 		// The page's own buttons are the target, not the look-alike
 		expect( await Target( page ) ).toMatchObject( { wishlist: { element: 'Add to your wishlist' } } );
+	} );
+} );
+// Which finder found it goes into the key log, so a bug report says where on the page it happened
+test.describe( 'layout names', () =>
+{
+	const Hover = async( page, url, html, selector ) =>
+	{
+		await OpenWithContentScript( page, { url, html } );
+
+		if( selector )
+		{
+			await page.hover( selector );
+		}
+
+		return Layout( page );
+	};
+
+	test( 'each finder names itself', async( { page } ) =>
+	{
+		expect( await Hover( page, STEAMDB, SteamDbPage() ) ).toBe( 'popup' );
+		expect( await Hover( page, GAME_PAGE, SteamStorePage() ) ).toBe( 'game-page' );
+		expect( await Hover( page, STORE_FRONT, SteamListPage(), '[data-ds-appid="111"]' ) ).toBe( 'list-row' );
+		expect( await Hover( page, STORE_FRONT, SteamFrontPage(), '.box-screenshot' ) ).toBe( 'box' );
+		expect( await Hover( page, STORE_FRONT, SteamFrontPage(), '.older_box .btn_small' ) ).toBe( 'box' );
+		expect( await Hover( page, STORE_FRONT, SteamFrontPage(), 'a[href*="/app/444/"]' ) ).toBe( 'capsule' );
+		expect( await Hover( page, STORE_FRONT, SteamFrontPage(), '#plain-game' ) ).toBe( 'link' );
+
+		// A sale tile whose button says the English words is a box with its own buttons. In another language it is found by Steam's class.
+		expect( await Hover( page, SALE, SteamSalePage(), '.tile a' ) ).toBe( 'box' );
+		await page.evaluate( () => document.querySelectorAll( '.WishlistButtonText' ).forEach( ( el ) => el.textContent = '★' ) );
+		expect( await Layout( page ) ).toBe( 'tile' );
+	} );
+} );
+
+// A capsule's "..." button has to be marked as opening something. A lone unmarked button used to be taken for it, which
+// could press a carousel arrow or a Follow button instead.
+test.describe( 'a capsule\'s menu button', () =>
+{
+	const Page = ( body ) => `<!doctype html><title>Steam</title><body><div style="padding: 20px">${body}</div></body>`;
+	const GameLink = ( appid, attributes = '' ) => `<a href="https://store.steampowered.com/app/${appid}/G/" ${attributes} style="display: inline-block; height: 30px" onclick="return false">Game ${appid}</a>`;
+	const Capsule = ( inside ) => `<div class="Focusable" style="height: 80px">${GameLink( 5, 'class="Focusable" id="capsule"' )}${inside}</div>`;
+
+	test( 'a lone button with no mark is not taken for the menu', async( { page } ) =>
+	{
+		await OpenWithContentScript( page, { url: STORE_FRONT, html: Page( Capsule( '<button class="arrow">Next</button>' ) ) } );
+		await page.hover( '#capsule' );
+
+		expect( Object.keys( await Target( page ) ) ).toEqual( [ 'store' ] );
+		expect( await Layout( page ) ).toBe( 'link' );
+	} );
+
+	test( 'a button marked aria-haspopup is the menu too', async( { page } ) =>
+	{
+		await OpenWithContentScript( page, { url: STORE_FRONT, html: Page( Capsule( '<button class="menu" aria-haspopup="menu">...</button>' ) ) } );
+		await page.hover( '#capsule' );
+
+		expect( await Target( page ) ).toMatchObject( { wishlist: { how: 'capsule', element: 'button.menu' } } );
+	} );
+
+	test( 'a container that holds a second game is not one capsule, so its button is nobody\'s menu', async( { page } ) =>
+	{
+		const row = `<div class="Focusable" style="height: 80px">${GameLink( 5, 'class="Focusable" id="capsule"' )}${GameLink( 6 )}<button class="menu" aria-expanded="false">...</button></div>`;
+		await OpenWithContentScript( page, { url: STORE_FRONT, html: Page( row ) } );
+		await page.hover( '#capsule' );
+
+		expect( Object.keys( await Target( page ) ) ).toEqual( [ 'store' ] );
+	} );
+
+	test( 'a sale tile\'s Wishlist button is never the menu, even when it is a marked button', async( { page } ) =>
+	{
+		await OpenWithContentScript( page, { url: STORE_FRONT, html: Page( Capsule( '<button class="WishlistButton" aria-expanded="false">Add to wishlist</button>' ) ) } );
+		await page.hover( '#capsule' );
+
+		expect( ( await Target( page ) ).wishlist ).toMatchObject( { how: 'page-click' } );
+		expect( ( await Target( page ) ).wishlist.element ).not.toBe( 'button.menu' );
 	} );
 } );

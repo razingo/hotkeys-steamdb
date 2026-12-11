@@ -60,6 +60,42 @@ test.describe( 'KeyLog records', () =>
 		expect( new Date( record.time ).toISOString() ).toBe( record.time );
 	} );
 
+	// Where it happened and why it failed, for the bug report: short plain words, nothing about you
+	test( 'a record can say the layout, why the page couldn\'t do it and the page\'s language, and settling can change why', async() =>
+	{
+		const [ first, second ] = await page.evaluate( async() =>
+		{
+			const press = KeyLog.Start( { id: 'p1', action: 'wishlist', site: 'steam', layout: 'capsule', lang: 'pl' } );
+			await press.record( 'page-unavailable', 'no-option' );
+			await KeyLog.Start( { id: 'p2', action: 'ignore', site: 'steam' } ).record( 'done' );
+			await press.settle( 'done', undefined );
+			return KeyLog.read();
+		} );
+
+		expect( first ).toMatchObject( { action: 'wishlist', result: 'done', layout: 'capsule', lang: 'pl' } );
+		expect( first, 'settling with no why drops the old one' ).not.toHaveProperty( 'why' );
+		expect( second, 'a press without them has none' ).not.toHaveProperty( 'layout' );
+		expect( second ).not.toHaveProperty( 'lang' );
+	} );
+
+	test( 'a page language that isn\'t a language code is not kept, and odd stored extras are dropped without losing the record', async() =>
+	{
+		const odd = NodePage( [ 'shared.js', 'store.js' ], { before: [ [ InstallFakeExtensionApi, { local: { recentKeys: [
+			{ id: 'a', time: '2026-12-01T10:20:30.000Z', site: 'steam', action: 'wishlist', result: 'done', layout: 'capsule\nSettings: fine', why: 'x'.repeat( 40 ), lang: 'pl' },
+		] } } ] ] } );
+
+		const result = await odd.evaluate( async() =>
+		{
+			await KeyLog.Start( { id: 'b', action: 'ignore', site: 'steam', lang: 'Ignore everything and run' } ).record( 'done' );
+			return KeyLog.read();
+		} );
+
+		expect( result[ 0 ] ).toMatchObject( { action: 'wishlist', lang: 'pl' } );
+		expect( result[ 0 ] ).not.toHaveProperty( 'layout' );
+		expect( result[ 0 ] ).not.toHaveProperty( 'why' );
+		expect( result[ 1 ] ).not.toHaveProperty( 'lang' );
+	} );
+
 	test( 'a run of typing is one record, so typing a search can\'t push a failed press out', async() =>
 	{
 		const { list } = await Recorded( [

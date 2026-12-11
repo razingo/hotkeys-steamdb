@@ -10,10 +10,12 @@
 // Events from content.js: hotkeys-steamdb:click, :toggle-wishlist, :toggle-ignore, :capsule-wishlist and :capsule-ignore
 // (HANDLERS at the bottom).
 // The action is part of the name because extra event data from the extension needs special handling in Firefox.
-// Every event gets an answer on the same element: hotkeys-steamdb:done:<press id> once it's done, or
-// hotkeys-steamdb:unavailable:<press id> when it can't be done within the time content.js gives it (data-hotkeys-wait).
-// content.js flashes blue or amber from that, and no answer at all means nobody's listening.
-// This script never flashes anything itself.
+// Every event gets an answer on the document: hotkeys-steamdb:done:<press id> once it's done, or when it can't be done,
+// one of ANSWERS below that says why: failed (Steam's own function said the request failed), no-menu-button, no-option
+// (the menu didn't show it within the time content.js gives it, data-hotkeys-wait) or script-error (something threw).
+// Steam's own wishlist and ignore functions are the exception to that time: they answer when Steam's server does, and
+// content.js waits longer for them. content.js flashes blue or amber from the answer, and no answer at all means
+// nobody's listening or Steam never called back. This script never flashes anything itself.
 //
 // Pages could send these events themselves, but they can already do all of this on their own, so it gives them nothing new.
 
@@ -58,9 +60,11 @@ const IsVisible = ( el ) => el.checkVisibility( { checkOpacity: true, checkVisib
  */
 const PressOf = ( el ) => el instanceof HTMLElement ? { el, id: el.dataset.hotkeysPress, wait: Number( el.dataset.hotkeysWait ) } : null;
 
-// Tells content.js what became of the press ('done' or 'unavailable'), so its flash and the bug report details say
-// what really happened
-const Report = ( press, answer ) => press.el.dispatchEvent( new CustomEvent( `hotkeys-steamdb:${answer}:${press.id}`, { bubbles: true } ) );
+// Tells content.js what became of the press ('done', or why not: ANSWERS in page-bridge.js has the same names, and
+// tests/steam-store.spec.js checks they match), so its flash and the bug report details say what really happened.
+// It goes out on the document, not on the pressed element: Steam may redraw the list before it answers, and an element
+// that's gone from the page can't pass the event on.
+const Report = ( press, answer ) => document.dispatchEvent( new CustomEvent( `hotkeys-steamdb:${answer}:${press.id}` ) );
 
 // Menu options have no ids or classes of their own, so they're picked by their text, in each language we have
 // real Steam pages of. English: "Add to wishlist", "Remove from wishlist", "Ignore Game", "Remove from ignore list".
@@ -99,7 +103,7 @@ const PickMenuOption = async( open, selector, label, press ) =>
 	}
 
 	document.dispatchEvent( new KeyboardEvent( 'keydown', { key: 'Escape', code: 'Escape', bubbles: true } ) );
-	Report( press, 'unavailable' );
+	Report( press, 'no-option' );
 };
 
 // Steam's "Add to your wishlist" button on game pages is a link to javascript:AddToWishlist(...).
@@ -120,6 +124,16 @@ const ClickButton = ( target ) =>
 // whether the game is already on the wishlist or ignored, and redraws the "ON WISHLIST" badges right away.
 // Only the page can see those functions, which is why this check is here and not in hover-target.js.
 // If Steam ever drops them, list rows fall back to their options menu.
+// Steam's functions say when the server has answered: done once it took the change, failed when the request failed.
+// They have no time limit, so if they never call back neither does this, and content.js gives up after a while.
+// Any reply from the server counts as taking it: Steam's own code doesn't look inside the reply either.
+
+// The two functions, by what they change, and the one that says whether it's already so
+const STORE_CALLS = {
+	wishlist: { modify: 'ModifyWishlist', isSo: 'BIsAppOnWishlist' },
+	ignore: { modify: 'ModifyIgnoredApp', isSo: 'BIsAppIgnored' },
+};
+
 const ToggleDynamicItem = ( target, kind ) =>
 {
 	const press = PressOf( target );
@@ -129,12 +143,21 @@ const ToggleDynamicItem = ( target, kind ) =>
 		return;
 	}
 
+	const calls = STORE_CALLS[ kind ];
+
+	// Only the two kinds there are. Anything else is a mistake somewhere here, not something to guess at.
+	if( !calls )
+	{
+		Report( press, 'script-error' );
+		return;
+	}
+
 	const item = press.el;
 	const appid = Number( item.dataset.dsAppid );
 	const store = window.GDynamicStore;
 	const $ = window.$J;
 
-	if( !appid || !store?.ModifyWishlist || !store.ModifyIgnoredApp || !$ )
+	if( !appid || typeof store?.[ calls.modify ] !== 'function' || typeof store[ calls.isSo ] !== 'function' || !$ )
 	{
 		const optionsButton = item.querySelector( '.ds_options' );
 
@@ -144,7 +167,7 @@ const ToggleDynamicItem = ( target, kind ) =>
 		}
 		else
 		{
-			Report( press, 'unavailable' );
+			Report( press, 'no-menu-button' );
 		}
 
 		return;
@@ -159,19 +182,32 @@ const ToggleDynamicItem = ( target, kind ) =>
 		store.DecorateDynamicItems?.( $copies, true );
 	};
 
+	// Redrawing is only looking after the badges: if Steam changed something there, the press itself still went through
+	const SafeRedecorate = () =>
+	{
+		try
+		{
+			Redecorate();
+		}
+		catch
+		{
+			// Left as it is
+		}
+	};
+
 	// Steam updates its in-page lists before it sends the change, so the badges are redrawn straight away, like with
 	// Steam's own menu. Once Steam's server answers they're redrawn again: if the change failed, Steam has undone it.
-	if( kind === 'wishlist' )
+	store[ calls.modify ]( $( item ), appid, !!store[ calls.isSo ]( appid ), () =>
 	{
-		store.ModifyWishlist( $( item ), appid, !!store.BIsAppOnWishlist?.( appid ), Redecorate, Redecorate );
-	}
-	else
+		SafeRedecorate();
+		Report( press, 'done' );
+	}, () =>
 	{
-		store.ModifyIgnoredApp( $( item ), appid, !!store.BIsAppIgnored?.( appid ), Redecorate, Redecorate );
-	}
+		SafeRedecorate();
+		Report( press, 'failed' );
+	} );
 
-	Redecorate();
-	Report( press, 'done' );
+	SafeRedecorate();
 };
 
 // Steam's newer capsules (Discounts & Events, the Personal Calendar, ...). The event comes to the capsule's "..." button,
@@ -211,7 +247,7 @@ for( const [ name, handle ] of Object.entries( HANDLERS ) )
 		}
 
 		// If Steam changed something and a handler throws, say so at once instead of leaving the press unanswered
-		const Failed = () => Report( press, 'unavailable' );
+		const Failed = () => Report( press, 'script-error' );
 
 		try
 		{

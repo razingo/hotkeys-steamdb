@@ -58,6 +58,30 @@ test( 'the details say the version, browser, OS, every shortcut with its verdict
 	].join( '\n' ) );
 } );
 
+// Release 1.11.20: where on the page it happened, why Steam's page couldn't do it, and the page's language
+test( 'a press says its layout, why and language in brackets after its sentence, only the ones it has', async() =>
+{
+	await Open();
+
+	const text = await page.evaluate( ( platform ) => BugReportDetails( {
+		version: '1.11.20', browser: 'Chrome 140', platform, syncOn: true, settings: JSON.parse( JSON.stringify( DEFAULT_SETTINGS ) ),
+		recent: [
+			{ id: 'a', time: '2026-12-01T10:20:30.000Z', site: 'steam', action: 'wishlist', result: 'page-unavailable', layout: 'capsule', why: 'no-option', lang: 'pl' },
+			{ id: 'b', time: '2026-12-01T10:21:30.000Z', site: 'steam', action: 'wishlist', result: 'steam-failed', layout: 'list-row', lang: 'en' },
+			{ id: 'c', time: '2026-12-01T10:22:30.000Z', site: 'steam', action: 'follow', result: 'no-game-buttons', layout: 'game-page' },
+			{ id: 'd', time: '2026-12-01T10:23:30.000Z', site: 'steam', action: 'store', result: 'no-target', lang: 'de' },
+			{ id: 'e', time: '2026-12-01T10:24:30.000Z', site: 'steamdb', action: 'store', result: 'done' },
+		],
+	} ), WINDOWS_CHROME );
+
+	const lines = text.split( '\n' ).slice( -5 );
+	expect( lines[ 0 ] ).toBe( '  2026-12-01 10:20 steam wishlist: page-unavailable (Steam\'s page couldn\'t do it: the button or menu option wasn\'t there) [capsule, no-option, pl]' );
+	expect( lines[ 1 ] ).toBe( '  2026-12-01 10:21 steam wishlist: steam-failed (Steam didn\'t save it: the request to Steam failed (you may be offline, or Steam is refusing requests for a while)) [list-row, en]' );
+	expect( lines[ 2 ] ).toBe( '  2026-12-01 10:22 steam follow: no-game-buttons (on a game page, but its Wishlist, Follow and Ignore buttons weren\'t found (you may be signed out of Steam, or Steam changed the page)) [game-page]' );
+	expect( lines[ 3 ] ).toBe( '  2026-12-01 10:23 steam store: no-target (nothing under the mouse) [de]' );
+	expect( lines[ 4 ] ).toBe( '  2026-12-01 10:24 steamdb store: done (it worked)' );
+} );
+
 test( 'browsers that call themselves Chrome are told apart', async() =>
 {
 	await Open();

@@ -2,7 +2,7 @@
 'use strict';
 
 const { test, expect } = require( '@playwright/test' );
-const { OpenWithContentScript, FLASH, FLASH_MS, Clicks, KeysSeenByPage } = require( './helpers' );
+const { OpenWithContentScript, FLASH, FLASH_MS, Clicks, KeysSeenByPage, KeyResults, ANSWER_MS, PAST_COOLDOWN_MS } = require( './helpers' );
 const { SteamListPage } = require( './pages/steam-list' );
 
 const URL = 'https://store.steampowered.com/';
@@ -111,3 +111,86 @@ test( 'when the options menu never shows the choice, the row flashes amber', asy
 	expect( ( await Clicks( page ) ).wishlist ).toEqual( [] );
 } );
 
+
+// Steam's own functions answer when Steam's server does. Blue means it did, amber that it didn't or never said.
+test.describe( 'waiting for Steam\'s answer', () =>
+{
+	const Open = ( page, options ) => OpenWithContentScript( page, { url: URL, html: SteamListPage( options ) } );
+
+	test( 'W flashes blue only once Steam has answered, and the record says waiting until then', async( { page } ) =>
+	{
+		// Paused, so the mock server's 300 ms can be stepped over by hand
+		await Open( page );
+		const row = page.locator( '[data-ds-appid="111"]' );
+		await row.hover();
+		await page.keyboard.press( 'KeyW' );
+
+		await expect.poll( () => KeyResults( page ) ).toEqual( [ 'wishlist waiting' ] );
+		await expect( row ).toHaveCSS( 'outline-style', 'none' );
+
+		await page.clock.runFor( 300 );
+		await expect.poll( () => KeyResults( page ) ).toEqual( [ 'wishlist done' ] );
+		await expect( row ).toHaveCSS( 'outline-color', FLASH.done );
+	} );
+
+	test( 'Steam saying the request failed flashes amber and records steam-failed, not "the button wasn\'t there"', async( { page } ) =>
+	{
+		await Open( page, { store: 'fail' } );
+		const row = page.locator( '[data-ds-appid="222"]' );
+		await row.hover();
+		await page.keyboard.press( 'KeyR' );
+		await page.clock.runFor( 300 );
+
+		await expect.poll( () => KeyResults( page ) ).toEqual( [ 'ignore steam-failed' ] );
+		await expect( row ).toHaveCSS( 'outline-color', FLASH.nothingDone );
+		await expect( row ).not.toHaveClass( /ds_ignored/ );
+	} );
+
+	test( 'Steam never answering is amber and no-answer after 5 seconds, not after 1', async( { page } ) =>
+	{
+		await Open( page, { store: 'never' } );
+		const row = page.locator( '[data-ds-appid="111"]' );
+		await row.hover();
+		await page.keyboard.press( 'KeyW' );
+
+		await page.clock.runFor( ANSWER_MS * 4 );
+		await expect.poll( () => KeyResults( page ) ).toEqual( [ 'wishlist waiting' ] );
+
+		await page.clock.runFor( ANSWER_MS );
+		await expect.poll( () => KeyResults( page ) ).toEqual( [ 'wishlist no-answer' ] );
+		await expect( row ).toHaveCSS( 'outline-color', FLASH.nothingDone );
+	} );
+
+	test( 'while Steam hasn\'t answered, a second press is a cooldown, not a second request', async( { page } ) =>
+	{
+		await Open( page, { store: 'never' } );
+		await page.locator( '[data-ds-appid="111"]' ).hover();
+		await page.keyboard.press( 'KeyW' );
+		await page.clock.runFor( PAST_COOLDOWN_MS );
+		await page.keyboard.press( 'KeyR' );
+
+		expect( await Clicks( page ) ).toMatchObject( { wishlist: [ '111' ], ignore: [] } );
+		await expect.poll( () => KeyResults( page ) ).toEqual( [ 'wishlist waiting', 'ignore cooldown' ] );
+	} );
+
+	test( 'a page whose Steam functions can\'t say whether a game is wishlisted or ignored uses the options menu instead', async( { page } ) =>
+	{
+		await Open( page );
+		await page.evaluate( () => { delete window.GDynamicStore.BIsAppOnWishlist; delete window.GDynamicStore.BIsAppIgnored; } );
+		await page.locator( '[data-ds-appid="111"]' ).hover();
+		await page.keyboard.press( 'KeyR' );
+
+		await expect.poll( async() => ( await Clicks( page ) ).ignore ).toEqual( [ '111' ] );
+	} );
+
+	test( 'Steam\'s functions throwing is an answer too, and the badges failing to redraw does not spoil a success', async( { page } ) =>
+	{
+		await Open( page );
+		await page.evaluate( () => { window.GDynamicStore.DecorateDynamicItems = () => { throw new Error( 'Steam changed' ); }; } );
+		await page.locator( '[data-ds-appid="111"]' ).hover();
+		await page.keyboard.press( 'KeyW' );
+		await page.clock.runFor( 300 );
+
+		await expect.poll( () => KeyResults( page ) ).toEqual( [ 'wishlist done' ] );
+	} );
+} );

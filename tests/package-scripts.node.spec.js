@@ -287,3 +287,69 @@ test( 'no extension script talks to the network or other frames, or turns text i
 	expect( manifest ).not.toHaveProperty( 'web_accessible_resources' );
 	expect( manifest ).not.toHaveProperty( 'externally_connectable' );
 } );
+
+// steam-page-click.js runs in the page and can't load hover-target.js, so it spells the menu options out itself. Every
+// word of Steam's own buttons that is about the wishlist or ignoring has to match one of its two patterns, or a language
+// that the finders know would find its button and then fail to pick from the menu.
+test( 'the page script\'s menu patterns match every wishlist and ignore word the finders know', () =>
+{
+	const { FindHoverTarget } = Shared( 'hover-target.js' );
+	const source = Read( 'steam-page-click.js' );
+	const pattern = ( name ) => new RegExp( source.match( new RegExp( `\\b${name}: /(.+)/i,` ) )[ 1 ], 'i' );
+	const menu = { wishlist: pattern( 'wishlist' ), ignore: pattern( 'ignore' ) };
+	const { WORDS } = FindHoverTarget;
+
+	const wishlistWords = [ ...WORDS.addToWishlist, ...WORDS.removeFromWishlist ];
+	const ignoreWords = [ ...WORDS.ignore, ...WORDS.ignored ];
+
+	expect( wishlistWords.length ).toBeGreaterThan( 4 );
+
+	for( const word of wishlistWords )
+	{
+		expect( menu.wishlist.test( word ), `wishlist menu pattern vs "${word}"` ).toBe( true );
+	}
+
+	for( const word of ignoreWords )
+	{
+		expect( menu.ignore.test( word ), `ignore menu pattern vs "${word}"` ).toBe( true );
+	}
+} );
+
+// The finders look for these ids and classes on Steam's pages. A saved real page has each of them, or the name is on the
+// list of ones no saved page has yet, with where it was seen instead. A mock page proves the finder works on what it was
+// told to expect; this proves Steam still uses those names, as far as the saved pages show.
+test( 'every Steam id and class the finders look for is in a saved real page, or on the list of ones that are not yet', () =>
+{
+	const finders = Read( 'hover-target.js' ) + Read( 'steam-page-click.js' );
+	const saved = fs.readdirSync( path.join( ROOT, 'tests', 'fixtures' ) ).filter( ( file ) => file.endsWith( '-real.html' ) )
+		.map( ( file ) => fs.readFileSync( path.join( ROOT, 'tests', 'fixtures', file ), 'utf8' ) ).join( '\n' );
+
+	const LOOKED_FOR = [
+		'queue_actions_ctn', 'queue_btn_follow', 'queue_btn_ignore', 'queue_ignore_menu_option_owned_elsewhere',
+		'add_to_wishlist_area', 'add_to_wishlist_area_success', 'appHubAppName', 'apphub_AppName',
+		'data-ds-appid', 'ds_options', 'Focusable', 'WishlistButton',
+		'home_content_single_ctn', 'game_area_description', 'review_box', 'apphub_Card',
+	];
+
+	// Not in any saved page. Each has a reason, and goes when a saved page has it. The two wishlist areas are only on a
+	// game that isn't owned (the saved game is), the title was trimmed away with the rest of the page header, and the
+	// last four are ways to tell text people wrote from Steam's own buttons.
+	const NOT_SAVED_YET = new Set( [
+		'add_to_wishlist_area', 'add_to_wishlist_area_success', 'appHubAppName', 'apphub_AppName',
+		'home_content_single_ctn', 'game_area_description', 'review_box', 'apphub_Card',
+	] );
+
+	for( const name of LOOKED_FOR )
+	{
+		expect( finders, `${name} is in hover-target.js or steam-page-click.js` ).toContain( name );
+
+		if( NOT_SAVED_YET.has( name ) )
+		{
+			expect( saved, `${name} is in a saved page now: take it off the list` ).not.toContain( name );
+		}
+		else
+		{
+			expect( saved, `${name} is in no saved real page` ).toContain( name );
+		}
+	}
+} );

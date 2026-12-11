@@ -18,9 +18,9 @@ const menu = { name: 'menu button' };
 const STORE_LINK = 'https://store.steampowered.com/app/730/';
 
 /** A hover target with these actions (and the element that is the game, if any), and how many times it was looked for */
-const Target = ( actions, game ) =>
+const Target = ( actions, game, layout ) =>
 {
-	const target = { searched: 0, find: () => ( target.searched++, { actions, game } ) };
+	const target = { searched: 0, find: () => ( target.searched++, { actions, game, layout } ) };
 	return target;
 };
 
@@ -127,6 +127,37 @@ test( 'on a game page, which names no game element, not-here flashes nothing', (
 	expect( Decide( { action: 'store' }, { site: 'steam', target: gamePage } ) ).toEqual( { action: 'store', result: 'not-here', prevent: false } );
 } );
 
+// A game page names its title as the game. Q there stays silent (Store has nothing to do on its own page), any other key
+// with no button flashes the title, and a page with none of its buttons found says so with its own result
+test.describe( 'on a game page', () =>
+{
+	const title = { name: 'title' };
+	const GamePage = ( actions ) => Target( actions, title, 'game-page' );
+	const wishlist = { how: 'page-click', element: button, flash: button };
+
+	test( 'a key with no button here flashes the title amber', () =>
+	{
+		expect( Decide( { action: 'follow' }, { site: 'steam', target: GamePage( { wishlist } ) } ) ).toEqual( { action: 'follow', result: 'not-here', prevent: false, flash: { element: title, ok: false }, layout: 'game-page' } );
+	} );
+
+	test( 'Q stays silent, with or without buttons', () =>
+	{
+		expect( Decide( { action: 'store' }, { site: 'steam', target: GamePage( { wishlist } ) } ) ).toEqual( { action: 'store', result: 'not-here', prevent: false, layout: 'game-page' } );
+		expect( Decide( { action: 'store' }, { site: 'steam', target: GamePage( {} ) } ) ).toEqual( { action: 'store', result: 'not-here', prevent: false, layout: 'game-page' } );
+	} );
+
+	test( 'none of its buttons found: no-game-buttons, and the title flashes', () =>
+	{
+		expect( Decide( { action: 'wishlist' }, { site: 'steam', target: GamePage( {} ) } ) ).toEqual( { action: 'wishlist', result: 'no-game-buttons', prevent: false, flash: { element: title, ok: false }, layout: 'game-page' } );
+	} );
+
+	test( 'the layout goes on every plan that found a target', () =>
+	{
+		expect( Decide( { action: 'wishlist' }, { site: 'steam', target: GamePage( { wishlist } ) } ) ).toMatchObject( { layout: 'game-page', run: { send: 'hotkeys-steamdb:click' } } );
+		expect( Decide( { action: 'wishlist' }, { target: NOTHING } ) ).not.toHaveProperty( 'layout' );
+	} );
+} );
+
 // It flashes once background.js answers (page-bridge.js), so blue always means a tab opened
 test( 'Store opens the link, starting its own cooldown, and doesn\'t flash until it knows how that went', () =>
 {
@@ -169,8 +200,8 @@ test( 'on Steam each way of doing it is sent as its own event, and flashes only 
 	} );
 	const Sent = ( action ) => Decide( { action }, { site: 'steam', target } );
 
-	expect( Sent( 'wishlist' ) ).toEqual( { action: 'wishlist', result: null, prevent: true, cooldown: 'steam-request', run: { send: 'hotkeys-steamdb:click', element: button, flash: button } } );
-	expect( Sent( 'ignore' ) ).toMatchObject( { run: { send: 'hotkeys-steamdb:toggle-ignore', element: game, flash: game } } );
+	expect( Sent( 'wishlist' ) ).toEqual( { action: 'wishlist', result: null, prevent: true, cooldown: 'steam-request', run: { send: 'hotkeys-steamdb:click', element: button, flash: button, answerMs: PageBridge.ANSWER_MS } } );
+	expect( Sent( 'ignore' ) ).toMatchObject( { run: { send: 'hotkeys-steamdb:toggle-ignore', element: game, flash: game, answerMs: PageBridge.STEAM_ANSWER_MS } } );
 	expect( Sent( 'ignore' ) ).not.toHaveProperty( 'flash' );
 
 	// A capsule's menu has no "Played elsewhere", so nothing in the page would answer
@@ -297,13 +328,16 @@ test( 'on Steam, a request that has no answer yet keeps its group shut past the 
 	expect( session.Decide( { action: 'wishlist' }, SETTINGS ).plan ).toMatchObject( { result: null } );
 } );
 
-test( 'a request nobody reports finished stops holding its group after twice the answer time', () =>
+// Steam's own functions get the longest wait, so the fallback has to outlast it, or a press still waiting would free its group
+const STALE_MS = 2 * PageBridge.STEAM_ANSWER_MS;
+
+test( 'a request nobody reports finished stops holding its group after twice the longest answer time', () =>
 {
 	const { clock, session } = SteamSession();
 	const first = session.Decide( { action: 'wishlist' }, SETTINGS );
 	session.Started( first.plan, first.at, true );
 
-	clock.time += 1999;
+	clock.time += STALE_MS - 1;
 	expect( session.Decide( { action: 'wishlist' }, SETTINGS ).plan ).toMatchObject( { result: 'cooldown' } );
 
 	clock.time += 2;
@@ -316,7 +350,7 @@ test( 'finishing an old press does not free the group of a newer one', () =>
 	const first = session.Decide( { action: 'wishlist' }, SETTINGS );
 	session.Started( first.plan, first.at, true );
 
-	clock.time += 2100;
+	clock.time += STALE_MS + 100;
 	const second = session.Decide( { action: 'wishlist' }, SETTINGS );
 	session.Started( second.plan, second.at, true );
 	session.Finished( first.plan, first.at );
@@ -654,7 +688,7 @@ test( 'a new settings object means the shortcuts are judged again', () =>
 	expect( seen.sent ).toHaveLength( 1 );
 
 	// Past the cooldown and the wait for an answer, so only the settings decide
-	clock.time += 2100;
+	clock.time += STALE_MS + 100;
 	seen.settings = NormalizeSettings( { shortcuts: { store: null } } );
 	press( 'KeyQ' );
 	expect( seen.sent, 'Store is off now' ).toHaveLength( 1 );
@@ -675,7 +709,7 @@ test( 'the shortcuts are judged once per settings object, however many keys are 
 	const { clock, seen, press } = Pressing( { Make: scripts.PressSession } );
 
 	press( 'KeyQ' );
-	clock.time += 2100;
+	clock.time += STALE_MS + 100;
 	press( 'KeyQ' );
 	press( 'KeyZ' );
 	expect( judged ).toBe( 1 );

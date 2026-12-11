@@ -2,6 +2,25 @@
 
 What changed in each version. The newest is at the top.
 
+## 1.11.20
+
+### Changed
+
+- W and R on a store list, a recommendation box or a sale page now wait up to 5 seconds for Steam's own answer, and flash blue only once Steam's server has taken the change. If Steam says the request failed, or never answers, the game flashes amber and the bug report details say which.
+- On a game page, a key with no button there flashes the game's title amber (Q stays silent, you're already on the store page). A game page where none of Wishlist, Follow and Ignore can be found, because you're signed out of Steam or Steam changed the page, is recorded as that, not as "nothing here".
+- SteamDB's popup is found from its link to the game's store page, so a translated SteamDB still works.
+- The bug report details add where on the page a press happened and the page's language, after the sentence, like `[capsule, no-option, pl]`.
+
+### Fixed
+
+- A capsule's "..." menu button had to be marked as opening a menu: a carousel arrow, a Follow button or a sale tile's Wishlist button beside it can no longer be taken for it, and a container with two games is never one capsule.
+- The older boxes' own buttons also find the Polish Follow, Following, Ignore, Ignored and Add to wishlist.
+
+### For developers
+
+- The fake GDynamicStore in `tests/pages/dynamic-store.js` can succeed, fail or never answer (`store: 'succeed' | 'fail' | 'never'`), and `tests/pages/steam-game.js` can build an owned game.
+- `tests/package-scripts.node.spec.js` checks that the page script's menu patterns match every word of the finders' label table, and that each Steam id and class the finders look for is in a saved real page or on the list of ones that aren't yet.
+
 ## 1.11.19
 
 ### Changed

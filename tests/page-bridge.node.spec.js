@@ -39,6 +39,21 @@ test( 'a button answers while it\'s being sent: recorded and flashed straight aw
 	expect( Run( { sent: true, answer: 'unavailable' } ) ).toEqual( [ { phase: 'answered', record: 'page-unavailable', flash: false, stop: true } ] );
 } );
 
+// Steam's own functions can say the request failed, and the page can say which part of its work was missing
+test( 'Steam saying no is its own result, and the page saying what was missing goes along as why', () =>
+{
+	expect( Run( { sent: true, answer: 'failed' } ) ).toEqual( [ { phase: 'answered', record: 'steam-failed', flash: false, stop: true } ] );
+	expect( Run( { sent: true, answer: 'no-menu-button' } ) ).toEqual( [ { phase: 'answered', record: 'page-unavailable', why: 'no-menu-button', flash: false, stop: true } ] );
+	expect( Run( { sent: true }, { answer: 'no-option' } ).at( -1 ) ).toEqual( { phase: 'answered', settle: 'page-unavailable', why: 'no-option', flash: false, stop: true } );
+	expect( Run( { sent: true, answer: 'script-error' } )[ 0 ] ).toMatchObject( { record: 'page-unavailable', why: 'script-error' } );
+} );
+
+// Steam's server can take a while, and a late "no" still corrects the record, like a late "yes"
+test( 'a late answer from Steam that it failed corrects the record to steam-failed, without a flash', () =>
+{
+	expect( Run( { sent: true }, { deadline: true }, { answer: 'failed' } ).at( -1 ) ).toEqual( { phase: 'answered', settle: 'steam-failed', stop: true } );
+} );
+
 test( 'a capsule\'s menu answers later: waiting first, then settled and flashed', () =>
 {
 	expect( Run( { sent: true }, { answer: 'done' } ) ).toEqual( [
@@ -200,13 +215,16 @@ test( 'each way of doing something says what to do, and in Steam\'s page has its
 {
 	expect( PageBridge.WayOf( 'open', 'store' ) ).toEqual( { run: 'open' } );
 	expect( PageBridge.WayOf( 'click', 'follow' ) ).toEqual( { run: 'click' } );
-	expect( PageBridge.WayOf( 'page-click', 'wishlist' ) ).toEqual( { run: 'send', event: 'hotkeys-steamdb:click' } );
-	expect( PageBridge.WayOf( 'toggle', 'wishlist' ) ).toEqual( { run: 'send', event: 'hotkeys-steamdb:toggle-wishlist' } );
-	expect( PageBridge.WayOf( 'capsule', 'ignore' ) ).toEqual( { run: 'send', event: 'hotkeys-steamdb:capsule-ignore' } );
-	expect( PageBridge.WayOf( 'capsule', 'ignoreElsewhere' ) ).toEqual( { run: 'send', event: undefined } );
+	expect( PageBridge.WayOf( 'page-click', 'wishlist' ) ).toEqual( { run: 'send', event: 'hotkeys-steamdb:click', answerMs: PageBridge.ANSWER_MS } );
+	expect( PageBridge.WayOf( 'capsule', 'ignore' ) ).toEqual( { run: 'send', event: 'hotkeys-steamdb:capsule-ignore', answerMs: PageBridge.ANSWER_MS } );
+	expect( PageBridge.WayOf( 'capsule', 'ignoreElsewhere' ) ).toMatchObject( { run: 'send', event: undefined } );
+
+	// Steam's own functions answer when Steam's server does, so they get longer than a button or a menu
+	expect( PageBridge.WayOf( 'toggle', 'wishlist' ) ).toEqual( { run: 'send', event: 'hotkeys-steamdb:toggle-wishlist', answerMs: PageBridge.STEAM_ANSWER_MS } );
+	expect( PageBridge.STEAM_ANSWER_MS ).toBe( 5000 );
 
 	// A way nobody knows is a send with nothing to send, so key-press.js flashes amber instead of sending it
-	expect( PageBridge.WayOf( 'made-up', 'wishlist' ) ).toEqual( { run: 'send', event: undefined } );
+	expect( PageBridge.WayOf( 'made-up', 'wishlist' ) ).toMatchObject( { run: 'send', event: undefined } );
 	expect( PageBridge.EVENTS ).toHaveLength( 5 );
 } );
 
@@ -312,9 +330,10 @@ test.describe( 'sending with the page\'s edges handed in', () =>
 	{
 		const edges = Edges();
 		let sent;
-		const record = PageBridge.SendEvent( 'hotkeys-steamdb:click', { id: 'p1' }, { ...edges, dispatch: ( name, attributes ) => { sent = { name, attributes }; } } );
+		const { record } = PageBridge.SendEvent( 'hotkeys-steamdb:click', { id: 'p1' }, { ...edges, dispatch: ( name, attributes ) => { sent = { name, attributes }; } } );
 
-		expect( [ ...edges.listeners.keys() ] ).toEqual( [ 'hotkeys-steamdb:done:p1', 'hotkeys-steamdb:unavailable:p1' ] );
+		expect( [ ...edges.listeners.keys() ] ).toEqual( PageBridge.ANSWERS.map( ( answer ) => `hotkeys-steamdb:${answer}:p1` ) );
+		expect( PageBridge.ANSWERS ).toEqual( [ 'done', 'unavailable', 'failed', 'no-menu-button', 'no-option', 'script-error' ] );
 		expect( sent ).toEqual( { name: 'hotkeys-steamdb:click', attributes: { hotkeysPress: 'p1', hotkeysWait: String( PageBridge.PAGE_WAIT_MS ) } } );
 		expect( record ).toBe( 'waiting' );
 		expect( edges.Timers() ).toBe( 1 );
@@ -323,7 +342,7 @@ test.describe( 'sending with the page\'s edges handed in', () =>
 	test( 'SendEvent: a button answers while the event is still being sent, so it is recorded and flashed at once and the listeners go', () =>
 	{
 		const edges = Edges();
-		const record = PageBridge.SendEvent( 'hotkeys-steamdb:click', { id: 'p2' }, { ...edges, dispatch: () => edges.listeners.get( 'hotkeys-steamdb:done:p2' )() } );
+		const { record } = PageBridge.SendEvent( 'hotkeys-steamdb:click', { id: 'p2' }, { ...edges, dispatch: () => edges.listeners.get( 'hotkeys-steamdb:done:p2' )() } );
 
 		expect( record ).toBe( 'done' );
 		expect( edges.seen ).toContain( 'blue' );
@@ -335,7 +354,7 @@ test.describe( 'sending with the page\'s edges handed in', () =>
 	test( 'SendEvent: a menu answers later, which settles the record and flashes once', () =>
 	{
 		const edges = Edges();
-		const record = PageBridge.SendEvent( 'hotkeys-steamdb:capsule-ignore', { id: 'p3' }, { ...edges, dispatch: () => {} } );
+		const { record } = PageBridge.SendEvent( 'hotkeys-steamdb:capsule-ignore', { id: 'p3' }, { ...edges, dispatch: () => {} } );
 		expect( record ).toBe( 'waiting' );
 
 		edges.listeners.get( 'hotkeys-steamdb:unavailable:p3' )();
@@ -396,6 +415,11 @@ test.describe( 'sending with the page\'s edges handed in', () =>
 		const page = Waits();
 		PageBridge.SendEvent( 'hotkeys-steamdb:click', { id: 'p4' }, page );
 		expect( page.waits ).toEqual( [ 1000 ] );
+
+		// Steam's own wishlist and ignore functions answer when Steam's server does
+		const steam = Waits();
+		PageBridge.SendEvent( 'hotkeys-steamdb:toggle-wishlist', { id: 'p5' }, steam, PageBridge.STEAM_ANSWER_MS );
+		expect( steam.waits ).toEqual( [ 5000 ] );
 	} );
 
 	test( 'OpenStore: when sending throws (the extension was updated under this tab) the page opens it directly', () =>
@@ -443,6 +467,21 @@ test.describe( 'carrying out a press', () =>
 
 		expect( seen ).toEqual( [ 'hold', 'started', 'flash wishlist blue', 'start', 'click button' ] );
 		expect( records ).toEqual( [ 'done' ] );
+	} );
+
+	test( 'the answer\'s why goes into the record with the result', () =>
+	{
+		const { records, edges } = Edges();
+		const listeners = {};
+		edges.page = () => ( { listen: ( type, handler ) => { listeners[ type ] = handler; return () => {}; }, dispatch: () => listeners[ 'hotkeys-steamdb:no-menu-button:p1' ]() } );
+		const whys = [];
+		const start = edges.start;
+		edges.start = () => { const press = start(); return { ...press, record: ( result, why ) => { whys.push( why ); press.record( result ); } }; };
+
+		PageBridge.Perform( { prevent: true, result: null, run: { send: 'hotkeys-steamdb:toggle-wishlist', element: 'row', flash: 'row', answerMs: 5000 } }, edges );
+
+		expect( records ).toEqual( [ 'page-unavailable' ] );
+		expect( whys ).toEqual( [ 'no-menu-button' ] );
 	} );
 
 	test( 'a press sent to Steam\'s page doesn\'t flash first: the page\'s answer does, and the record says waiting until then', () =>
