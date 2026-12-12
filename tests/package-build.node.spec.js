@@ -80,6 +80,26 @@ test( 'version is a plain x.y.z number, as the stores require', () =>
 	expect( manifest.version ).toMatch( /^\d+\.\d+\.\d+$/ );
 } );
 
+// A folder under someone's home: a Windows drive's Users folder (with either slash, any case), or home or Users with a
+// name after it
+const OWN_COMPUTER = /[A-Z]:[\\/]+Users[\\/]|[\\/]home[\\/][a-z]|[\\/]Users[\\/][a-z]/i;
+
+test( 'the pattern for paths from someone\'s own computer catches them in any slash and case, and nothing else', () =>
+{
+	// Built from pieces, so this file doesn't hold a path like that itself
+	const Path = ( slash, ...parts ) => parts.join( slash );
+
+	for( const line of [ Path( '\\', 'C:', 'Users', 'someone', 'project' ), Path( '/', 'c:', 'users', 'someone' ), Path( '\\\\', 'D:', 'Users', 'x' ), Path( '/', '', 'home', 'someone', '.config' ), Path( '/', '', 'Home', 'Someone' ), Path( '/', '', 'Users', 'Someone', 'Documents' ), Path( '\\', '', 'Users', 'someone' ) ] )
+	{
+		expect( line, line ).toMatch( OWN_COMPUTER );
+	}
+
+	for( const line of [ 'https://store.steampowered.com/app/730/', 'Users can press Q to open the store page', 'the home page of a game', 'C:\\Program Files\\Mozilla Firefox', 'user/home' ] )
+	{
+		expect( line, line ).not.toMatch( OWN_COMPUTER );
+	}
+} );
+
 // Nothing tracked should point at someone's own computer: a leftover script once carried a Windows user folder
 test( 'no file in the repository has a path from someone\'s own computer in it', () =>
 {
@@ -91,7 +111,7 @@ test( 'no file in the repository has a path from someone\'s own computer in it',
 
 	for( const file of text )
 	{
-		expect( Read( file ), file ).not.toMatch( /\b[A-Z]:[\/]+Users[\/]|\/home\/[a-z]|\/Users\/[A-Za-z]/ );
+		expect( Read( file ), file ).not.toMatch( OWN_COMPUTER );
 	}
 } );
 
@@ -193,5 +213,29 @@ test( 'the workflows keep no checkout token, install without scripts and only th
 	{
 		expect( release.match( new RegExp( right, 'g' ) ), right ).toHaveLength( 1 );
 		expect( tests ).not.toContain( right );
+	}
+} );
+
+// The release builds the ZIP again and checks it against the one the tests ran on. The same files make the same ZIP
+// only with the same PowerShell and .NET, so every job runs on one named runner image, not "latest" (which GitHub moves
+// on its own). A move to a newer image is then one edit, in every job at once.
+test( 'every job in the workflows runs on the same pinned runner image', () =>
+{
+	const images = [];
+
+	for( const file of [ 'tests.yml', 'release.yml' ] )
+	{
+		for( const [ , image ] of Read( `.github/workflows/${file}` ).matchAll( /^\s*runs-on: (\S+)/gm ) )
+		{
+			images.push( `${file}: ${image}` );
+		}
+	}
+
+	expect( images.length, 'tests.yml has one job and release.yml two' ).toBe( 3 );
+
+	for( const image of images )
+	{
+		expect( image, 'not a "latest" image' ).not.toMatch( /latest/ );
+		expect( image.split( ': ' )[ 1 ], image ).toBe( images[ 0 ].split( ': ' )[ 1 ] );
 	}
 } );

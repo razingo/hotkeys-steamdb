@@ -1,3 +1,4 @@
+// @ts-check
 'use strict';
 
 // Needs: nothing from the other files
@@ -34,7 +35,7 @@
  *   for a late answer to correct the record, then stop.
  *
  * The store opener goes the same way, with background.js's answer to "open this store page":
- * @typedef {{threw: true} | {sent: true} | {answer: {success?: boolean}} | {lost: true} | {deadline: true}} StoreEvent
+ * @typedef {{threw: true} | {sent: true, answer?: undefined} | {answer: {success?: boolean}} | {lost: true} | {deadline: true}} StoreEvent
  *   threw: sending threw straight away, which happens in a tab left open while the extension updated: the page
  *   opens it directly instead. lost: the answer won't come (the message port closed).
  */
@@ -215,6 +216,7 @@ var PageBridge = ( () =>
 	 */
 	const Follow = ( stepOf, { flash, settle, setTimer, clearTimer, finished }, waitMs = ANSWER_MS ) =>
 	{
+		/** @type {BridgePhase} */
 		let phase = 'sending';
 		let timer = 0;
 		let stopped = false;
@@ -375,7 +377,7 @@ var PageBridge = ( () =>
 	 * flash and warn as the plan says, begin the record, then run it and record how it went as far as that's known.
 	 * An unknown way to run is refused before anything is done, so a new kind of press can't be sent as an event
 	 * with no name.
-	 * @param {{prevent?: boolean, flash?: {element: HTMLElement, ok: boolean}, warn?: boolean, result: string|null, run?: object}} plan
+	 * @param {PressPlan} plan
 	 * @param {PerformEdges} edges
 	 */
 	const Perform = ( plan, edges ) =>

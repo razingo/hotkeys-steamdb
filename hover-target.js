@@ -1,3 +1,4 @@
+// @ts-check
 'use strict';
 
 // Needs: nothing from the other files
@@ -29,8 +30,8 @@
  *  - capsule: the option in the ... menu of one of Steam's newer capsules (element is that ... button)
  * @typedef {{how: 'open', href: string, flash: HTMLElement} | {how: 'click'|'page-click'|'toggle'|'capsule', element:
  * HTMLElement, flash: HTMLElement}} HoverAction
- * @typedef {{actions: Record<string, HoverAction>, game?: HTMLElement, layout: string}} HoverTarget
- *   game: the element that is the game, flashed amber when a key has no button on it here. Each layout says which
+ * @typedef {{appid?: string, actions: Record<string, HoverAction>, game?: HTMLElement, layout: string}} HoverTarget
+ *   appid: the game's id, when the layout knows it. game: the element that is the game, flashed amber when a key has no button on it here. Each layout says which
  *   it is (the popup's Store button, a list row, the game's link, a game page's title).
  *   layout: which finder found it, for the bug report details: popup, game-page, list-row, box, capsule, tile or link.
  *   A game page with nothing to press on it still is a target, with no actions, so a key there can say so.
@@ -173,27 +174,30 @@ var FindHoverTarget = ( () =>
 	// Turns the buttons a layout found into the layout's target: Store opens its link, the rest get pressed the way
 	// `how` says (click on SteamDB, page-click on Steam). appid is the game, when the layout knows it; game is the element
 	// that is the game; layout names the finder. Nothing to press means no target here (GamePage is the exception, below).
-	/** @param {'click'|'page-click'} how @param {Record<string, Element|undefined>} buttons @param {{appid?: string, game?: HTMLElement, layout: string}} about @returns {{appid?: string, actions: Record<string, HoverAction>, game?: HTMLElement, layout: string}|null} */
+	/** @param {'click'|'page-click'} how @param {Record<string, Element|undefined>} buttons @param {{appid?: string, game?: Element, layout: string}} about @returns {{appid?: string, actions: Record<string, HoverAction>, game?: HTMLElement, layout: string}|null} */
 	const PressButtons = ( how, buttons, { appid, game, layout } ) =>
 	{
 		/** @type {Record<string, HoverAction>} */
 		const actions = {};
 
-		for( const [ action, element ] of Object.entries( buttons ) )
+		for( const [ action, found ] of Object.entries( buttons ) )
 		{
-			if( !element )
+			if( !found )
 			{
 				continue;
 			}
 
+			// Steam's and SteamDB's buttons and links are all HTML elements, as the finders look for them
+			const element = /** @type {HTMLElement} */ ( found );
+
 			// An option in Steam's closed Ignore menu can't show a flash, so the Ignore button shows it
-			const flash = IsVisible( element ) ? element : ( buttons.ignore ?? element );
-			const href = action === 'store' ? element.closest( 'a[href]' )?.href : undefined;
+			const flash = /** @type {HTMLElement} */ ( IsVisible( element ) ? element : ( buttons.ignore ?? element ) );
+			const href = action === 'store' ? /** @type {HTMLAnchorElement|null} */ ( element.closest( 'a[href]' ) )?.href : undefined;
 
 			actions[ action ] = href ? { how: 'open', href, flash } : { how, element, flash };
 		}
 
-		return Object.keys( actions ).length ? { appid, actions, game, layout } : null;
+		return Object.keys( actions ).length ? { appid, actions, game: /** @type {HTMLElement|undefined} */ ( game ), layout } : null;
 	};
 
 	// SteamDB's game popup, found from its Store button: a link to the game's page on the Steam store (whatever it says,
@@ -390,7 +394,8 @@ var FindHoverTarget = ( () =>
 		// The event goes to the "..." button, the flash stays on the game you're looking at
 		if( menuButton )
 		{
-			return {
+			/** @type {HoverTarget} */
+			const capsule = {
 				appid,
 				game: link,
 				layout: 'capsule',
@@ -400,6 +405,8 @@ var FindHoverTarget = ( () =>
 					ignore: { how: 'capsule', element: menuButton, flash: link },
 				},
 			};
+
+			return capsule;
 		}
 
 		const tileButton = TileWishlistButton( link ) ?? undefined;

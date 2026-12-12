@@ -10,6 +10,10 @@
 # while the newest section still has an empty line in it.
 # If there's a bump.local.ps1 next to this script (for files kept outside git), it runs last. See the end.
 # The stores refuse a version that isn't higher than the published one, so this refuses those as well.
+#
+# If a run stopped half way (manifest.json is written first), give the exact version again: the files that are
+# already at that version are left as they are, and the ones that still have the old version are changed.
+# patch, minor and major always make a new version, since the words can't say it's a re-run.
 
 param(
 	[Parameter( Mandatory = $true )]
@@ -50,39 +54,72 @@ else
 	throw "Give patch, minor, major or a version like 1.9.0, not '$To'"
 }
 
-if( [version] $new -le [version] $current )
+# The same version as the manifest's, given exactly, is a re-run of a bump that stopped half way
+$again = [version] $new -eq [version] $current -and $To -match '^\d+\.\d+\.\d+$'
+
+if( [version] $new -lt [version] $current -or ( [version] $new -eq [version] $current -and -not $again ) )
 {
 	throw "$new isn't higher than the current version, $current. The stores would refuse it."
+}
+
+$changelog = Read-Text 'CHANGELOG.md'
+$hasSection = $changelog -match "(?m)^## $( [regex]::Escape( $new ) )$"
+
+# The version before this one: the manifest's, or on a re-run the next heading in the changelog below the new one,
+# since the manifest has already moved
+$from = $current
+
+if( $again )
+{
+	$from = $new
+
+	foreach( $match in [regex]::Matches( $changelog, '(?m)^## (\d+\.\d+\.\d+)$' ) )
+	{
+		if( $match.Groups[ 1 ].Value -ne $new )
+		{
+			$from = $match.Groups[ 1 ].Value
+			break
+		}
+	}
 }
 
 # Everything is worked out and checked first, and only then written. A failed check changes nothing; the writes themselves go one file after another.
 
 # manifest.json: only the version line changes, the rest keeps its formatting
-$manifestNew = $manifestText -replace "`"version`": `"$( [regex]::Escape( $current ) )`"", "`"version`": `"$new`""
+$manifestNew = $manifestText
 
-# A -replace that matches nothing changes nothing and says nothing, so check it really did what it should
-if( $manifestNew -eq $manifestText -or ( $manifestNew | ConvertFrom-Json ).version -ne $new )
+if( -not $again )
 {
-	throw "Couldn't change the version line in manifest.json from $current to $new"
+	$manifestNew = $manifestText -replace "`"version`": `"$( [regex]::Escape( $current ) )`"", "`"version`": `"$new`""
+
+	# A -replace that matches nothing changes nothing and says nothing, so check it really did what it should
+	if( $manifestNew -eq $manifestText -or ( $manifestNew | ConvertFrom-Json ).version -ne $new )
+	{
+		throw "Couldn't change the version line in manifest.json from $current to $new"
+	}
 }
 
 # The bug report form's example for "Extension version"
 $formFile = '.github/ISSUE_TEMPLATE/bug_report.yml'
 $form = Read-Text $formFile
-$formLine = "placeholder: $( [regex]::Escape( $current ) )`n"
+$formNew = $form
 
-if( $form -notmatch $formLine )
+if( $form -notmatch "placeholder: $( [regex]::Escape( $new ) )`n" )
 {
-	throw "Couldn't find 'placeholder: $current' in $formFile"
+	$formLine = "placeholder: $( [regex]::Escape( $from ) )`n"
+
+	if( $form -notmatch $formLine )
+	{
+		throw "Couldn't find 'placeholder: $from' in $formFile"
+	}
+
+	$formNew = $form -replace $formLine, "placeholder: $new`n"
 }
 
-$formNew = $form -replace $formLine, "placeholder: $new`n"
-
 # A new section at the top of the changelog, unless there is one already
-$changelog = Read-Text 'CHANGELOG.md'
 $changelogNew = $null
 
-if( $changelog -notmatch "(?m)^## $( [regex]::Escape( $new ) )$" )
+if( -not $hasSection )
 {
 	$heading = if( $To -eq 'patch' ) { 'Fixed' } else { 'Added' }
 	$section = "## $new`n`n### $heading`n`n- `n`n"
@@ -96,11 +133,25 @@ if( $changelog -notmatch "(?m)^## $( [regex]::Escape( $new ) )$" )
 	$changelogNew = $changelog.Insert( $first + 1, $section )
 }
 
-Write-Text 'manifest.json' $manifestNew
-Write-Host "manifest.json: $current -> $new"
+if( $manifestNew -ne $manifestText )
+{
+	Write-Text 'manifest.json' $manifestNew
+	Write-Host "manifest.json: $current -> $new"
+}
+else
+{
+	Write-Host "manifest.json already at $new, left as it is"
+}
 
-Write-Text $formFile $formNew
-Write-Host "${formFile}: $current -> $new"
+if( $formNew -ne $form )
+{
+	Write-Text $formFile $formNew
+	Write-Host "${formFile}: $from -> $new"
+}
+else
+{
+	Write-Host "$formFile already at $new, left as it is"
+}
 
 if( $changelogNew )
 {
@@ -118,5 +169,5 @@ $hook = Join-Path $root 'bump.local.ps1'
 
 if( Test-Path $hook )
 {
-	. $hook -Current $current -New $new
+	. $hook -Current $from -New $new
 }

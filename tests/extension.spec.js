@@ -4,10 +4,10 @@
 // Loads the real, packaged extension into Chromium and uses it on fake steamdb.info and Steam store pages.
 // This covers what the other tests fake: the manifest, the background script, opening the store tab,
 // and content scripts running in their own context, separate from the page's scripts.
-// Playwright can only load extensions into Chromium, so this doesn't run for Firefox.
+// Playwright can only load extensions into Chromium, so playwright.config.js runs this file in its own project,
+// chromium-extension, and the Firefox project leaves it out.
 
 const fs = require( 'node:fs' );
-const os = require( 'node:os' );
 const path = require( 'node:path' );
 const { test, expect, chromium } = require( '@playwright/test' );
 const { BUILT, SettingsWith, PAST_COOLDOWN_MS } = require( './helpers' );
@@ -17,15 +17,26 @@ const { SteamListPage } = require( './pages/steam-list' );
 const { SteamFrontPage } = require( './pages/steam-front' );
 const { SteamSalePage } = require( './pages/steam-sale' );
 
-test.skip( ( { browserName } ) => browserName !== 'chromium', 'Playwright can only load extensions into Chromium' );
-
 // The real extension runs on the browser's own clock, which the pretend clock of the other tests can't reach. So a
-// cooldown isn't waited out: a key is pressed until it works (PressUntilClicked).
+// cooldown isn't waited out: a key is pressed until it works (PressUntil).
+
+// Some things only some Chromiums can say (that the background script was stopped, what install warnings a manifest
+// would show). On your own computer the test says it was skipped; on the CI runner a skip would hide that nothing was
+// checked, so there it fails.
+const CannotCheck = ( why ) =>
+{
+	if( process.env.CI )
+	{
+		throw new Error( `${why}. A skip would hide that this wasn't checked.` );
+	}
+
+	test.skip( true, why );
+};
 
 /** A fresh copy of the built extension (dist/extension, the same files as the ZIP), so each test starts clean */
-const CopyExtension = () =>
+const CopyExtension = ( testInfo ) =>
 {
-	const dir = fs.mkdtempSync( path.join( os.tmpdir(), 'hotkeys-steamdb-' ) );
+	const dir = testInfo.outputPath( 'extension' );
 	fs.cpSync( BUILT, dir, { recursive: true } );
 	return dir;
 };
@@ -34,9 +45,9 @@ const CopyExtension = () =>
 let context;
 let extension = '';
 
-test.beforeEach( async() =>
+test.beforeEach( async( {}, testInfo ) =>
 {
-	extension = CopyExtension();
+	extension = CopyExtension( testInfo );
 	context = await chromium.launchPersistentContext( '', {
 		channel: 'chromium',
 		// The last one lets UpdateExtension load a new version over this one, as the browser does for an update
@@ -89,19 +100,37 @@ const UpdateExtension = async() =>
 
 /**
  * What the bug report details recorded, "<action> <result>" for each press, read from the real browser's storage
- * through the background script. In the other tests storage is a stand-in; this is the real one.
+ * through the background script. In the other tests storage is a stand-in; this is the real one. Give an action to
+ * get only that one's records.
+ * @param {string} [action]
  */
-const Results = async() => ( await ( await Worker() ).evaluate( async() => ( await chrome.storage.local.get( 'recentKeys' ) ).recentKeys ?? [] ) )
+const ResultsOf = async( action ) => ( await ( await Worker() ).evaluate( async() => ( await chrome.storage.local.get( 'recentKeys' ) ).recentKeys ?? [] ) )
+	.filter( ( record ) => !action || record.action === action )
 	.map( ( record ) => `${record.action} ${record.result}` );
 
-/** Content scripts start at document_idle: press the key until the extension handles it (the page sees it until then) */
-const PressUntilClicked = async( page, key, counter ) =>
+const Results = () => ResultsOf();
+
+/**
+ * Content scripts start at document_idle: press the key until the extension handles it (the page sees it until then),
+ * which is when Read goes above what it was. Read is the name of a counter the mock page keeps in window.clicks (a number
+ * or a list, counted by its length), or a function run in the page. hover is a selector to point the mouse at first.
+ * @param {import('@playwright/test').Page} page @param {string} key @param {string|(() => number)} Read
+ * @param {{hover?: string, interval?: number}} [options]
+ */
+const PressUntil = async( page, key, Read, { hover, interval } = {} ) =>
 {
+	if( hover )
+	{
+		await page.hover( hover );
+	}
+
 	await expect.poll( async() =>
 	{
 		await page.keyboard.press( key );
-		return page.evaluate( ( name ) => window.clicks[ name ], counter );
-	}, { timeout: 10_000 } ).toBeGreaterThan( 0 );
+		return page.evaluate( typeof Read === 'string'
+			? ( name ) => { const value = window.clicks[ name ]; return typeof value === 'number' ? value : value.length; }
+			: Read, typeof Read === 'string' ? Read : undefined );
+	}, { timeout: 10_000, ...( interval && { intervals: [ interval ] } ) } ).toBeGreaterThan( 0 );
 };
 
 test( 'on steamdb.info, the packaged extension presses buttons and opens the store page in a new tab', async() =>
@@ -110,12 +139,12 @@ test( 'on steamdb.info, the packaged extension presses buttons and opens the sto
 	await context.route( 'https://store.steampowered.com/**', ( route ) => route.fulfill( { contentType: 'text/html', body: '<title>Steam</title>' } ) );
 
 	// The background script started without errors
-	const worker = context.serviceWorkers()[ 0 ] ?? await context.waitForEvent( 'serviceworker' );
+	const worker = await Worker();
 	expect( worker.url() ).toMatch( /^chrome-extension:\/\/[a-p]{32}\/background\.js$/ );
 
 	const page = await context.newPage();
 	await page.goto( 'https://steamdb.info/charts/' );
-	await PressUntilClicked( page, 'KeyW', 'wishlist' );
+	await PressUntil( page, 'KeyW', 'wishlist' );
 
 	const storeTab = context.waitForEvent( 'page' );
 	await page.keyboard.press( 'KeyQ' );
@@ -132,8 +161,8 @@ test( 'on a Steam store page, the packaged extension presses Wishlist (a javascr
 
 	const page = await context.newPage();
 	await page.goto( 'https://store.steampowered.com/app/730/CounterStrike_2/' );
-	await PressUntilClicked( page, 'KeyW', 'wishlist' );
-	await PressUntilClicked( page, 'KeyE', 'follow' );
+	await PressUntil( page, 'KeyW', 'wishlist' );
+	await PressUntil( page, 'KeyE', 'follow' );
 
 	expect( await page.evaluate( () => window.clicks ) ).toMatchObject( { wishlist: 1, follow: 1 } );
 
@@ -147,29 +176,11 @@ test( 'in a Steam store list, the packaged extension picks "Add to your wishlist
 
 	const page = await context.newPage();
 	await page.goto( 'https://store.steampowered.com/' );
-	await page.hover( '[data-ds-appid="111"]' );
-
-	// Content scripts start at document_idle: press until the extension handles it
-	await expect.poll( async() =>
-	{
-		await page.keyboard.press( 'KeyW' );
-		return page.evaluate( () => window.clicks.wishlist.length );
-	}, { timeout: 10_000, intervals: [ 100 ] } ).toBeGreaterThan( 0 );
+	await PressUntil( page, 'KeyW', 'wishlist', { hover: '[data-ds-appid="111"]', interval: 100 } );
 
 	expect( ( await page.evaluate( () => window.clicks.wishlist ) )[ 0 ] ).toBe( '111' );
 	await expect.poll( Results ).toEqual( expect.arrayContaining( [ 'wishlist done' ] ) );
 } );
-
-/** Hovers a game and presses a key until the extension has started and the counter moves */
-const HoverAndPressUntil = async( page, selector, key, Counter ) =>
-{
-	await page.hover( selector );
-	await expect.poll( async() =>
-	{
-		await page.keyboard.press( key );
-		return page.evaluate( Counter );
-	}, { timeout: 10_000, intervals: [ 150 ] } ).toBeGreaterThan( 0 );
-};
 
 test( 'on Steam\'s front page, the packaged extension uses a capsule\'s "..." menu', async() =>
 {
@@ -177,7 +188,7 @@ test( 'on Steam\'s front page, the packaged extension uses a capsule\'s "..." me
 
 	const page = await context.newPage();
 	await page.goto( 'https://store.steampowered.com/' );
-	await HoverAndPressUntil( page, 'a[href*="/app/555/"]', 'KeyW', () => window.clicks.capsuleWishlist.length );
+	await PressUntil( page, 'KeyW', 'capsuleWishlist', { hover: 'a[href*="/app/555/"]', interval: 150 } );
 
 	expect( ( await page.evaluate( () => window.clicks.capsuleWishlist ) )[ 0 ] ).toBe( '555' );
 
@@ -191,7 +202,7 @@ test( 'on a Steam sale page, the packaged extension presses a tile\'s wishlist b
 
 	const page = await context.newPage();
 	await page.goto( 'https://store.steampowered.com/specials' );
-	await HoverAndPressUntil( page, '.tile[data-app="1111"] img', 'KeyW', () => window.clicks.wishlist.length );
+	await PressUntil( page, 'KeyW', 'wishlist', { hover: '.tile[data-app="1111"] img', interval: 150 } );
 
 	expect( ( await page.evaluate( () => window.clicks.wishlist ) )[ 0 ] ).toBe( '1111' );
 	await expect.poll( Results ).toEqual( expect.arrayContaining( [ 'wishlist done' ] ) );
@@ -213,8 +224,8 @@ test( 'the install step adds the content scripts to open tabs, and every key sti
 	await steam.goto( 'https://store.steampowered.com/app/730/CounterStrike_2/' );
 
 	// Both pages already have the scripts from the manifest. Wait until they're running, as in a tab open before install.
-	await PressUntilClicked( steamdb, 'KeyW', 'wishlist' );
-	await PressUntilClicked( steam, 'KeyW', 'wishlist' );
+	await PressUntil( steamdb, 'KeyW', 'wishlist' );
+	await PressUntil( steam, 'KeyW', 'wishlist' );
 
 	// The real install step, AddToOpenTabs in background.js, adds them all a second time. Chrome has to let it find
 	// the tabs and add the scripts (1.11.0 found no tabs until it had host permissions).
@@ -246,7 +257,7 @@ test( 'the install step adds the content scripts to open tabs, and every key sti
 
 	// Each copy records its press as it hears the key, and settles it once background.js has opened the tab. So once Q's
 	// record says done, a second copy would have its own record by now, and its tab.
-	await expect.poll( async() => ( await Results() ).filter( ( result ) => result.startsWith( 'store ' ) ) ).toEqual( [ 'store done' ] );
+	await expect.poll( () => ResultsOf( 'store' ) ).toEqual( [ 'store done' ] );
 	expect( context.pages().length ).toBe( pages + 1 );
 } );
 
@@ -263,8 +274,8 @@ test( 'after an update, open tabs run the new version once, and follow settings 
 	await steamdb.goto( 'https://steamdb.info/charts/' );
 	const steam = await context.newPage();
 	await steam.goto( 'https://store.steampowered.com/app/730/CounterStrike_2/' );
-	await PressUntilClicked( steamdb, 'KeyW', 'wishlist' );
-	await PressUntilClicked( steam, 'KeyW', 'wishlist' );
+	await PressUntil( steamdb, 'KeyW', 'wishlist' );
+	await PressUntil( steam, 'KeyW', 'wishlist' );
 
 	await UpdateExtension();
 
@@ -308,7 +319,7 @@ test( 'after an update, open tabs run the new version once, and follow settings 
 	const pages = context.pages().length;
 	await steamdb.keyboard.press( 'KeyQ' );
 	await expect.poll( () => context.pages().length ).toBe( pages + 1 );
-	await expect.poll( async() => ( await Results() ).filter( ( result ) => result.startsWith( 'store ' ) ) ).toEqual( [ 'store done' ] );
+	await expect.poll( () => ResultsOf( 'store' ) ).toEqual( [ 'store done' ] );
 	await steamdb.waitForTimeout( 500 );
 	expect( context.pages().length ).toBe( pages + 1 );
 
@@ -332,7 +343,7 @@ test( 'Q opens the store page when the background script has been stopped', asyn
 
 	const page = await context.newPage();
 	await page.goto( 'https://steamdb.info/charts/' );
-	await PressUntilClicked( page, 'KeyW', 'wishlist' );
+	await PressUntil( page, 'KeyW', 'wishlist' );
 
 	// Stop it the way the browser does when it's been quiet, and watch Chrome say it's stopped
 	const cdp = await context.newCDPSession( page );
@@ -347,7 +358,11 @@ test( 'Q opens the store page when the background script has been stopped', asyn
 
 	// Waits for Chrome to report on it, instead of a fixed time. Some Chromiums never do.
 	const reported = await expect.poll( () => status, { timeout: 2000 } ).not.toBe( '' ).then( () => true, () => false );
-	test.skip( !reported, 'Chrome did not report on the background script here, so it can not be shown stopped' );
+	if( !reported )
+	{
+		CannotCheck( 'Chrome did not report on the background script here, so it can not be shown stopped' );
+	}
+
 	await expect.poll( () => status, { timeout: 5000 } ).toBe( 'stopped' );
 
 	const storeTab = context.waitForEvent( 'page' );
@@ -363,7 +378,7 @@ test( 'Q opens the store page when the background script has been stopped', asyn
 // Asking for the two sites as host permissions must not show people anything new when they install or update
 test( 'host permissions for the content scripts\' two sites add no install warning', async() =>
 {
-	const worker = context.serviceWorkers()[ 0 ] ?? await context.waitForEvent( 'serviceworker' );
+	const worker = await Worker();
 
 	const warnings = await worker.evaluate( async() =>
 	{
@@ -382,7 +397,11 @@ test( 'host permissions for the content scripts\' two sites add no install warni
 		};
 	} );
 
-	test.skip( warnings === null, 'This Chromium doesn\'t let the extension ask for its install warnings' );
+	if( warnings === null )
+	{
+		CannotCheck( 'This Chromium doesn\'t let the extension ask for its install warnings' );
+	}
+
 	console.log( 'Install warnings:', JSON.stringify( warnings ) );
 	expect( warnings.with ).toEqual( warnings.without );
 } );

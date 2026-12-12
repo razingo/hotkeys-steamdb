@@ -2,6 +2,20 @@
 
 What changed in each version. The newest is at the top.
 
+## 1.11.22
+
+Nothing changes for people using the extension. This version is for whoever works on it.
+
+### For developers
+
+- `hover-target.js`, `key-press.js`, `page-bridge.js` and `content.js` start with `// @ts-check` now, and `npm run typecheck` (and GitHub) checks them with the rest. The press plan and the edges `content.js` hands in are typedefs, and `DecidePress` has a case for sending and throws on a way of running a press it doesn't know, instead of sending it to Steam's page.
+- The tests that need the real extension are their own Playwright project, `chromium-extension`, so Firefox no longer reports nine skipped tests. On GitHub, the two that depend on what Chromium can report (the stopped background script, the install warnings) fail instead of skipping.
+- A second `npm test` in the same folder stops at once and says which run has `dist/`, instead of deleting the first run's build.
+- Temporary folders for the build, bump and extension tests are in `test-results/`, which Playwright empties, not left in the system temp folder. One `PressUntil` and one `ResultsOf` in `tests/extension.spec.js` replace the copies.
+- The check for paths from someone's own computer catches backslashes and any letter case, and the pattern has its own test.
+- `bump.ps1` can be run again with the exact version after a run that stopped half way: files already at the version are left alone, the others are changed.
+- Every job in both workflows runs on `ubuntu-24.04`, not `ubuntu-latest`, and a test checks they all match. The docs say the ZIP is the same byte for byte only with the same PowerShell and .NET, and the files table lists `.npmrc` and `dependabot.yml`.
+
 ## 1.11.21
 
 ### Changed
