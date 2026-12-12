@@ -5,15 +5,14 @@
 // tests are reading it. No browser needed, so it runs once.
 
 const fs = require( 'node:fs' );
-const os = require( 'node:os' );
 const path = require( 'node:path' );
 const crypto = require( 'node:crypto' );
 const { test, expect } = require( '@playwright/test' );
 const { ROOT, RunPowerShell, SHIPPED } = require( './helpers' );
 
-test( 'the same files build the same ZIP, whatever their modified times are', () =>
+test( 'the same files build the same ZIP, whatever their modified times are', ( {}, testInfo ) =>
 {
-	const dir = fs.mkdtempSync( path.join( os.tmpdir(), 'hotkeys-build-' ) );
+	const dir = testInfo.outputPath( 'build' );
 
 	for( const file of [ ...SHIPPED, 'build.ps1' ] )
 	{

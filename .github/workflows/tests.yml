@@ -21,7 +21,9 @@ concurrency:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    # A named image, not ubuntu-latest: the ZIP is the same byte for byte only under the same PowerShell and .NET, which
+    # the release checks (docs/ARCHITECTURE.md). Every job uses this one, and a test checks that.
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     outputs:
       zip-sha256: ${{ steps.zip.outputs.sha256 }}
@@ -45,7 +47,7 @@ jobs:
       - name: Check the packages' signatures
         run: npm audit signatures
 
-      # shared.js, store.js and rulebook.js start with // @ts-check; this checks them, quick and before the long part
+      # The scripts that start with // @ts-check (all but steam-page-click.js, see docs/ARCHITECTURE.md) are checked here, quick and before the long part
       - name: Check the types
         run: npm run typecheck
 

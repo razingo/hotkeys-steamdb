@@ -1,3 +1,4 @@
+// @ts-check
 'use strict';
 
 // Needs: SHORTCUT_ACTIONS, KEY_RESULT_KINDS, CooldownsOf and IsSteamStoreLink from shared.js; ActionForKey and JudgeSettings from rulebook.js; PageBridge from page-bridge.js
@@ -87,6 +88,12 @@ var KeyGate = ( () =>
  * @property {{open: string, background: boolean, flash: HTMLElement} | {click: HTMLElement} | {send: string, element: HTMLElement, flash: HTMLElement, answerMs: number}} [run]
  * @property {number} [wait]
  * @property {string} [layout] which finder found the target (hover-target.js), for the key's record
+ *
+ * What content.js hands to PressSession.Press: PerformEdges (page-bridge.js) except the parts the session adds itself.
+ * hold and started come from the session, and warn, start and follow are asked about the plan being carried out.
+ * @typedef {Parameters<typeof PageBridge.Perform>[1]} PerformEdges
+ * @typedef {Omit<PerformEdges, 'hold'|'started'|'warn'|'start'|'follow'> & {warn: ( plan: PressPlan ) => void,
+ *   start: ( plan: PressPlan ) => ReturnType<PerformEdges['start']>, follow: PerformEdges['follow']}} PressEdges
  */
 
 /**
@@ -237,8 +244,12 @@ var DecidePress = ( () =>
 
 			// On Steam: a button, a game in Steam's older store sections (Steam's own functions), or one of
 			// Steam's newer capsules (sent to its "..." button, steam-page-click.js picks from its menu)
-			default:
+			case 'send':
 				return { ...go, run: { send: way.event, element: todo.element, flash: todo.flash, answerMs: way.answerMs } };
+
+			// WayOf only says open, click or send. A new kind has to be handled above, not sent to Steam's page by default.
+			default:
+				throw new Error( `key-press.js doesn't know how to run ${/** @type {string} */ ( way.run )}` );
 		}
 	};
 
@@ -429,7 +440,7 @@ var PressSession = ( { site, findTarget, now = () => performance.now(), watch, s
 	 * @param {{code: string, ctrlKey: boolean, altKey: boolean, shiftKey: boolean, metaKey: boolean, repeat?: boolean, isComposing?: boolean}} key
 	 *        a KeyboardEvent works
 	 * @param {{focus: {tag: string, type?: string, editable?: boolean}, settings: () => Settings|null, hold: () => void,
-	 *   edges: object}} press
+	 *   edges: PressEdges}} press
 	 *        hold keeps the key from the page. edges are the page's parts for PageBridge.Perform (see PerformEdges there,
 	 *        without hold and started); this joins them to the session, so the cooldown starts and the group is freed when
 	 *        the answer comes, and holds the key when the press is carried out at once, but not after a wait, which

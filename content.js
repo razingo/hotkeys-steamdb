@@ -1,3 +1,4 @@
+// @ts-check
 'use strict';
 
 // Needs: StoreRequest, LOG_PREFIX and ExtApi from shared.js; SettingsStore and KeyLog from store.js;
