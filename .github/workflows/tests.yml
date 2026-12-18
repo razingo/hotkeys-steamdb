@@ -47,7 +47,7 @@ jobs:
       - name: Check the packages' signatures
         run: npm audit signatures
 
-      # The scripts that start with // @ts-check (all but steam-page-click.js, see docs/ARCHITECTURE.md) are checked here, quick and before the long part
+      # The scripts that start with // @ts-check (docs/ARCHITECTURE.md lists them) are checked here, quick and before the long part
       - name: Check the types
         run: npm run typecheck
 

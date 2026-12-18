@@ -372,7 +372,7 @@ var FindHoverTarget = ( () =>
 			return marked;
 		}
 
-		// Otherwise by its English text. Visible text only, so a wrapper around a hidden button doesn't count as the button.
+		// Otherwise by its text, in English or Polish. Visible text only, so a wrapper around a hidden button doesn't count as the button.
 		const matching = Shown( container, 'div, span, button, a' ).filter( ( el ) => !el.closest( USER_TEXT ) && LABELS.tileWishlist.test( VisibleTextOf( el ) ) );
 		return Innermost( matching )[ 0 ];
 	} );
@@ -424,8 +424,8 @@ var FindHoverTarget = ( () =>
 			return null;
 		}
 
-		// Found by Steam's own ids and classes, which are the same in every language. The English labels are only a
-		// fallback, in case Steam renames those.
+		// Found by Steam's own ids and classes, which are the same in every language. The labels, in English or Polish,
+		// are only a fallback, in case Steam renames those.
 		const candidates = Shown( container, STEAM_CLICKABLE );
 		const ShownIn = ( areas ) => Innermost( [ ...document.querySelectorAll( areas ) ].flatMap( ( area ) => Shown( area, STEAM_CLICKABLE ) ) )[ 0 ];
 		const ByLabel = ( action ) => Innermost( candidates.filter( ( el ) => LABELS.loose[ action ].test( LabelOf( el ) ) ) )[ 0 ];

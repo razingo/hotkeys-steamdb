@@ -8,8 +8,8 @@ body:
       value: |
         Thanks for reporting! A few things to check first:
         - **On steamdb.info:** the game popup is open. Wishlist, Follow and Ignore also need the [SteamDB extension](https://github.com/SteamDatabase/BrowserExtension) and your Steam account linked to SteamDB (**Sign in** on steamdb.info).
-        - **On the Steam store:** you're signed in to Steam, the mouse is over a game (or you're on a game's page), and "Also on the Steam store" is on in the settings. Not every part of the store has every action, see [Shortcuts](https://github.com/razingo/hotkeys-steamdb#shortcuts).
-        - **Right after updating the extension:** refresh the page first.
+        - **On the Steam store:** the mouse is over a game (or you're on a game's page), you're signed in to Steam (only Store works without), and "Also on the Steam store" is on in the settings. Not every part of the store has every action, see [Shortcuts](https://github.com/razingo/hotkeys-steamdb#shortcuts).
+        - **Right after updating the extension from 1.11.18 or older:** refresh the page first. Newer versions update open tabs by themselves.
         - **The game flashes amber:** the key was heard but nothing was done. A key pressed during its cooldown, or while Steam is still answering the one before, is ignored on purpose. Wait a moment and try again, see [Troubleshooting](https://github.com/razingo/hotkeys-steamdb#troubleshooting).
         - **Details from the extension help a lot:** in the extension's settings, open the **About** tab and click **Copy details for a bug report**, then paste them below. They show which shortcuts are active, why your last few presses did or didn't work (with the kind of page and its language), and your browser, system and extension version.
         - **Issues are public.** Don't paste anything private: no passwords, cookies or links with tokens in them, and nothing from a page that shows your account. A security problem goes [here instead](https://github.com/razingo/hotkeys-steamdb/security/advisories/new).
@@ -125,7 +125,7 @@ body:
     attributes:
       label: Extension version
       description: Shown on the About tab of the extension's settings. Skip this if you pasted the details above.
-      placeholder: 1.11.22
+      placeholder: 1.11.23
 
   - type: textarea
     id: screenshots

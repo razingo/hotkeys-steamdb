@@ -111,6 +111,8 @@ test.describe( 'steamdb.info popup with the SteamDB extension', () =>
 		const wishlist = page.locator( '.hover-buttons button', { hasText: 'Wishlist' } );
 		await wishlist.evaluate( ( el ) => { el.style.outline = '1px dotted rgb(1, 2, 3)'; el.style.outlineOffset = '-3px'; el.style.boxShadow = '0 0 0 5px rgb(4, 5, 6)'; } );
 
+		// The pretend clock stands still, so the flash stays on while it's checked
+		await page.clock.pauseAt( await page.evaluate( () => Date.now() + 2000 ) );
 		await page.keyboard.press( 'KeyW' );
 		await expect( wishlist ).toHaveCSS( 'outline-color', FLASH.done );
 		await expect( wishlist ).toHaveCSS( 'outline-style', 'solid' );
