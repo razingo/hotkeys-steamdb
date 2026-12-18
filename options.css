@@ -803,7 +803,7 @@ body:not(.ready) .toggle input[role="switch"]::before {
 }
 
 /* The message line sticks to the bottom of the window, so it's in view in the toolbar popup too, which is too short
-   for the whole page. It takes no room while empty, but stays on the page, so screen readers keep listening to it. */
+   for the whole page. It keeps its room while empty and stays on the page, so screen readers keep listening to it. */
 .status {
 	position: sticky;
 	bottom: 0;
@@ -832,8 +832,9 @@ body:not(.ready) .toggle input[role="switch"]::before {
 }
 
 /* Nothing to show: keeps the room of one line, drawn as nothing, so a message appearing or fading doesn't move what's
-   above it (the page would grow and shrink under the mouse) */
+   above it (the page would grow and shrink under the mouse). Clicks go through it, to the control it lies over. */
 .status:empty {
+	pointer-events: none;
 	box-sizing: content-box;
 	min-height: 1lh;
 	border-top-color: transparent;

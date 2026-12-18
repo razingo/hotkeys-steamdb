@@ -2,6 +2,22 @@
 
 What changed in each version. The newest is at the top.
 
+## 1.11.23
+
+### Changed
+
+- The README links to the Chrome Web Store and Firefox Add-ons. It also says more about why a key does nothing or flashes amber, which shortcuts need Steam in English or Polish, how to allow the Steam store in Firefox, and what is kept about your last 10 shortcut presses.
+- The bug report form asks you to refresh the page only after an update from 1.11.18 or older.
+
+### Fixed
+
+- In the settings, a click at the bottom edge of the window reaches the switch or button there again. Since 1.11.21 the message line lay over it, empty and invisible, and took the click. In the toolbar popup that was the "Open the store page in a background tab" switch.
+
+### For developers
+
+- `docs/ARCHITECTURE.md`: the steps for a new setting, shortcut or kind of Steam page name every place and test they touch, wrong facts are corrected, and the two longest paragraphs are lists.
+- Two tests that look at the flash stop the pretend clock first, so they no longer fail by chance on a busy computer.
+
 ## 1.11.22
 
 Nothing changes for people using the extension. This version is for whoever works on it.

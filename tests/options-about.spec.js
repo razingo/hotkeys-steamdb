@@ -162,6 +162,28 @@ test( 'in a popup sized window, the About tab\'s message shows at the bottom edg
 	await expect( page.locator( '#status' ) ).toBeInViewport();
 } );
 
+// The message line keeps its room while it's empty. In the toolbar popup it lies over a switch before you scroll, and
+// it once took the click meant for it.
+test( 'a click on a switch under the empty message line reaches the switch', async( { page } ) =>
+{
+	await page.setViewportSize( POPUP );
+	await OpenOptionsPage( page );
+
+	const background = page.locator( '#store-in-background' );
+	await expect( background ).toBeChecked();
+
+	// A window that ends just below the middle of the switch, so the line is sure to lie over it
+	const top = await background.boundingBox();
+	await page.setViewportSize( { width: POPUP.width, height: Math.round( top.y + top.height / 2 + 10 ) } );
+
+	const [ box, status ] = await Promise.all( [ background.boundingBox(), page.locator( '#status' ).boundingBox() ] );
+	const middle = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+	expect( middle.y, 'the message line lies over the middle of the switch' ).toBeGreaterThan( status.y );
+
+	await page.mouse.click( middle.x, middle.y );
+	await expect( background ).not.toBeChecked();
+} );
+
 test( 'in a popup sized window, neither tab scrolls sideways', async( { page } ) =>
 {
 	await page.setViewportSize( POPUP );

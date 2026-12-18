@@ -220,6 +220,8 @@ test( 'when nothing in the page answers, the press flashes amber after a second 
 	await page.evaluate( () => window.addEventListener( 'hotkeys-steamdb:click', ( e ) => e.stopPropagation(), true ) );
 	const button = page.locator( '#add_to_wishlist_area a' );
 
+	// The pretend clock stands still, so the flash stays on while it's checked
+	await page.clock.pauseAt( await page.evaluate( () => Date.now() + 2000 ) );
 	await page.keyboard.press( 'KeyW' );
 	await expect.poll( () => KeyResults( page ) ).toEqual( [ 'wishlist waiting' ] );
 	await expect( button ).toHaveCSS( 'outline-style', 'none' );
